@@ -8,11 +8,21 @@
   import { createShelfOpeningBuilder, type OpeningFaceRange } from '$lib/models/shelfOpeningGeometry';
   import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
   import type { BufferGeometry } from 'three';
+  import ShelfTrimPrototype from './ShelfTrimPrototype.svelte';
+  import { resolveShelfDrawer } from '$lib/models/shelfStorage';
+  import { defaultShelfManufacturing } from '$lib/models/shelfManufacturing';
+  import { planShelfTopTrims } from '$lib/models/shelfTopTrim';
+  import { planShelfBottomSupports } from '$lib/models/shelfBottomSupport';
   let { onOpenModule }: { onOpenModule: () => void } = $props();
   const project = $derived(getProject());
   const modules = $derived(project.shelfModules ?? []);
   const layout = $derived(layoutShelfOpening(modules, getProjectCardSizes(project)));
+  const topTrimPlan = $derived(planShelfTopTrims(modules, getProjectCardSizes(project)));
+  const bottomSupportPlan = $derived(planShelfBottomSupports(modules, getProjectCardSizes(project)));
   const selected = $derived(modules.find(module => module.id === project.selectedShelfModuleId));
+  const referenceDrawer = $derived(modules.find(module => module.type === 'card-drawer'));
+  const trimRowHeight = $derived(referenceDrawer?.type === 'card-drawer' ? resolveShelfDrawer(referenceDrawer.params, getProjectCardSizes(project)).bodyHeight : 0);
+  const trimPrintSettings = $derived({ ...defaultShelfManufacturing, ...(selected?.type === 'card-drawer' ? selected.params.manufacturing : undefined), bambuProcess: project.shelfExportProcess ?? 'standard' });
   const mergeNeighbours = $derived(selected ? shelfMergeNeighbours(selected.id) : []);
   const mergeCandidates = $derived(mergeNeighbours.filter(item => !item.differences.length));
   const selectedPlaced = $derived(layout.placed.find(module => module.id === selected?.id));
@@ -27,6 +37,7 @@
   let removing = $state(false);
   let view = $state<'2d' | '3d'>('3d');
   let alignment = $state<'front' | 'rear'>('front');
+  let showTrims = $state(true);
   let geometry = $state<BufferGeometry | null>(null);
   const buildOpening = createShelfOpeningBuilder();
   let geometryError = $state('');
@@ -36,7 +47,7 @@
     let next: BufferGeometry | null = null;
     try {
       const ranges: OpeningFaceRange[] = [];
-      next = jscadToBufferGeometry(buildOpening(modules, getProjectCardSizes(project), ranges, alignment));
+      next = jscadToBufferGeometry(buildOpening(modules, getProjectCardSizes(project), ranges, alignment, showTrims));
       next.userData.baseColors = next.getAttribute('color').array.slice();
       faceRanges = ranges;
       geometryError = '';
@@ -62,7 +73,7 @@
 
 <section class="openingView" aria-label="KALLAX opening layout">
   <header>
-    <HelpRow><h2>KALLAX opening</h2><HelpTip label="About the opening layout">3D shows the actual assembled shells, drawers and handles. Rotate and zoom to inspect them; choose a drawer using Selected drawer. The 2D layout is a front schematic with clickable drawers, identification windows and handle colours. Modules are arranged left to right from the bottom with 1.5 mm fitting margin. Adding or removing a drawer repacks the opening. Exposed top/right connectors are included in the fit calculation. Furniture boards are visual context only and are never exported. Measure your furniture before printing.</HelpTip></HelpRow>
+    <HelpRow><h2>KALLAX opening</h2><HelpTip label="About the opening layout">3D shows the actual assembled shells, drawers and handles. Rotate and zoom to inspect them; choose a drawer using Selected drawer. The 2D layout is a front schematic with clickable drawers, identification windows and handle colours. Shell bodies are centred horizontally for equal visible side spaces, with 1.5 mm bottom fitting margin. The right connector occupies part of its side space, within the trim socket. Adding or removing a drawer repacks the opening. Furniture boards and prototype trims are excluded from project exports. Measure your furniture before printing.</HelpTip></HelpRow>
     <span>335 × 335 mm · depth {KALLAX_REFERENCE.depth} mm</span>
     <div class="actions" role="group" aria-label="Opening view">
       <button aria-pressed={view === '2d'} onclick={() => view = '2d'}>2D layout</button>
@@ -81,6 +92,9 @@
         {#each modules as module}<option value={module.id}>{module.name}</option>{/each}
       </select></label>
     </div>
+    <HelpRow><button aria-pressed={showTrims} onclick={() => showTrims = !showTrims}>Side trims · prototype</button><HelpTip label="About prototype side trims">V2 trims have equal visible body widths and fronts flush with the shells. They attach to existing dovetails: male on the left, female on the right. Carriers extend 35 mm behind the front, leaving 0.5 mm clearance from furniture. Inspect / print side trims offers individual 3MF samples with insertion instructions. Project exports exclude these prototypes. Physical fit of V2 still needs testing.</HelpTip></HelpRow>
+    <ShelfTrimPrototype trims={layout.trims} rowHeight={trimRowHeight} settings={trimPrintSettings} topTrims={topTrimPlan.pieces} topTrimError={topTrimPlan.error} bottomSupports={bottomSupportPlan.pieces} bottomSupportError={bottomSupportPlan.error} />
+    {#if layout.placed.length}<output>Front side space · {layout.sideGap.toFixed(1)} mm each{showTrims ? ' · trims preview only' : ''}</output>{/if}
   </header>
   <div class="drawing">
     <div class="openingCanvas" class:hidden={view !== '3d'}>
@@ -90,7 +104,8 @@
     </div>
     {#if view === '2d'}
     <svg viewBox="-15 -15 365 365" role="group" aria-label="Front view of the KALLAX opening">
-      <rect width="335" height="335" fill="var(--contrastLow)" stroke="#b8ab94" stroke-width="9" />
+      <rect x="-9" y="-9" width="353" height="353" fill="#b8ab94" />
+      <rect width="335" height="335" fill="var(--contrastLow)" />
       {#each layout.placed as module (module.id)}
         <g role="button" tabindex="0" aria-label={`Select ${module.name}`} aria-pressed={module.id === selected?.id}
           onclick={() => { removing = false; selectShelfModule(module.id); }}
@@ -110,6 +125,14 @@
           <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 20} text-anchor="middle" fill="#e8f0f5" font-size="6">{modules.findIndex(item => item.id === module.id) + 1}</text>
         </g>
       {/each}
+      {#if showTrims}
+        {#each layout.trims as trim}
+          <rect aria-label={`${trim.side} prototype side trim`} x={trim.x} y={trim.y} width={trim.width} height={trim.height} fill="#405c6e" />
+        {/each}
+        {#each topTrimPlan.pieces as trim}
+          <rect aria-label={`Top prototype trim ${trim.index + 1}`} x={trim.x} y={335 - trim.z - trim.height} width={trim.width} height={trim.height} fill="#405c6e" />
+        {/each}
+      {/if}
     </svg>
     {/if}
   </div>

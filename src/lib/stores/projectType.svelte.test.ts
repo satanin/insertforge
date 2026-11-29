@@ -5,13 +5,52 @@ import { getProjectCardSizes } from '$lib/utils/projectCards';
 import { createShelfManufacturing } from '$lib/models/shelfManufacturing';
 import { resolveShelfDrawer } from '$lib/models/shelfStorage';
 import referenceProject from '../../../static/projects/kallax-4x3-vertical-v1.json?raw';
-import { populateKallaxOpening, convertShelfDrawers, shelfMergeCandidates, shelfMergeNeighbours, canAddShelfModule, applyShelfProjectOptions, setShelfDrawerCustomSetting } from './project.svelte';
+import { populateKallaxOpening, convertShelfDrawers, shelfMergeCandidates, shelfMergeNeighbours, canAddShelfModule, applyShelfProjectOptions, setShelfDrawerCustomSetting, setShelfExportProcess } from './project.svelte';
 import { layoutShelfOpening } from '$lib/models/shelfLayout';
 import { createShelfOpeningBuilder, type OpeningFaceRange } from '$lib/models/shelfOpeningGeometry';
 import jscad from '@jscad/modeling';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 describe('project types', () => {
+  it('persists the plate process at project level without changing modules or merge candidates', () => {
+    createNewProject('shelf-storage', 'KALLAX', true);
+    const id = getProject().shelfModules![1].id;
+    const modules = JSON.stringify(getProject().shelfModules);
+    const candidates = shelfMergeCandidates(id);
+    setShelfExportProcess('draft');
+    expect(JSON.stringify(getProject().shelfModules)).toBe(modules);
+    expect(shelfMergeCandidates(id)).toEqual(candidates);
+    importProject(importProjectFromJson(exportProjectToJson(getProject())));
+    expect(getProject().shelfExportProcess).toBe('draft');
+  });
+  it('centres shell bodies for equal trims while reserving right connector clearance', () => {
+    createNewProject('shelf-storage', 'KALLAX', true);
+    const modules = getProject().shelfModules!;
+    const cards = getProjectCardSizes(getProject());
+    const layout = layoutShelfOpening(modules, cards);
+    const first = modules.find(module => module.type === 'card-drawer')!;
+    if (first.type !== 'card-drawer') throw new Error('Expected drawer');
+    const r = resolveShelfDrawer(first.params, cards);
+    const left = Math.min(...layout.placed.map(module => module.x));
+    const right = Math.max(...layout.placed.map(module => module.x + module.width));
+    expect(left).toBeCloseTo(335 - right);
+    expect(layout.sideGap).toBeCloseTo(left);
+    expect(layout.trims).toHaveLength(2);
+    expect(layout.trims[0].width).toBeCloseTo(layout.trims[1].width);
+    expect(layout.trims[0].width).toBeCloseTo(6.6);
+    expect(right + r.stackKeyHeight).toBeLessThanOrEqual(333.5);
+    expect(layout.trims[0].x).toBe(0.5);
+    expect(layout.trims[1].x + layout.trims[1].width).toBeCloseTo(334.5);
+    const before = exportProjectToJson(getProject());
+    const build = createShelfOpeningBuilder();
+    const originalRanges: OpeningFaceRange[] = [], trimRanges: OpeningFaceRange[] = [];
+    build(modules, cards, originalRanges);
+    build(modules, cards, trimRanges, 'front', true);
+    expect(trimRanges.map(range => range.id)).toEqual(originalRanges.map(range => range.id));
+    expect(trimRanges[0].start).toBeGreaterThan(originalRanges[0].start);
+    expect(trimRanges.map(range => range.end - range.start)).toEqual(originalRanges.map(range => range.end - range.start));
+    expect(exportProjectToJson(getProject())).toBe(before);
+  });
   it('moves the full assembly in rear view while keeping different drawer fronts aligned', () => {
     createNewProject('shelf-storage', 'KALLAX', true);
     applyShelfProjectOptions({ depth: 250 });

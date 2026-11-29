@@ -44,7 +44,7 @@
   let projectExportMessage = $state('');
   let projectExportWarnings = $state<string[]>([]);
   const printerReference = $derived(selected?.type === 'card-drawer' ? selected : modules.find(module => module.type === 'card-drawer'));
-  const projectPrintSettings = $derived({ ...defaultShelfManufacturing, ...printerReference?.params.manufacturing });
+  const projectPrintSettings = $derived({ ...defaultShelfManufacturing, ...printerReference?.params.manufacturing, bambuProcess: project.shelfExportProcess ?? 'standard' });
   let showProjectPreview = $state(false);
   let platePreviewScope = $state<'module' | 'project'>('project');
   const projectPreview = $derived.by(() => {

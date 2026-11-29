@@ -10,8 +10,7 @@ import { getProjectCardSizes } from './projectCards';
 import { prepareShelfMesh } from './prepareShelfMesh';
 import { group3mf } from './group3mf';
 import { sanitizeExportName } from './exportNames';
-// Blank configuration exported by Bambu Studio 2.6.1.55, without a machine preset.
-import bambuDefaults from '$lib/data/bambu3mfDefaults.json';
+import { bambuPlateConfiguration } from './bambu3mfConfig';
 
 const escapeXml = (text: string) => text.replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
@@ -78,7 +77,13 @@ export function planShelfProjectPlates(project: Project, settings: ShelfManufact
 
 /** Bambu plate assignments supplement a welded, standards-based 3MF mesh archive. */
 export async function buildShelfProjectExport(project: Project, settings: ShelfManufacturingSettings) {
-  const plan = planShelfProjectPlates(project, settings);
+  const exportSettings = { ...settings, bambuProcess: project.shelfExportProcess ?? settings.bambuProcess };
+  const plan = planShelfProjectPlates(project, exportSettings);
+  return buildShelfPlatesExport(plan, exportSettings, project.name, project);
+}
+
+/** Shared plate metadata writer, also used by standalone accessory sets. */
+export async function buildShelfPlatesExport(plan: { plates: ProjectPlate[]; warnings: string[] }, settings: ShelfManufacturingSettings, name: string, project?: Project) {
   const objects = plan.plates.flatMap((plate, index) => plate.pieces.map(piece => ({
     ...piece, plate: index,
     geometry: prepareShelfMesh(jscad.transforms.translate(plateOffset(index, plan.plates.length, settings), piece.geometry))
@@ -106,17 +111,9 @@ export async function buildShelfProjectExport(project: Project, settings: ShelfM
       } else await writer.add(entry.filename, new BlobReader(await entry.getData!(new BlobWriter())));
     }
     await writer.add('Metadata/model_settings.config', new TextReader(modelSettings));
-    await writer.add('Metadata/project_settings.config', new TextReader(JSON.stringify({
-      ...bambuDefaults,
-      printable_area: [`0x0`, `${settings.bedWidth}x0`, `${settings.bedWidth}x${settings.bedDepth}`, `0x${settings.bedDepth}`],
-      printable_height: String(settings.buildHeight), bed_exclude_area: [], print_sequence: 'by layer',
-      printer_settings_id: 'InsertForge print volume', printer_model: '', printer_variant: '0.4',
-      print_settings_id: 'InsertForge parts', filament_settings_id: ['Generic PLA'],
-      inherits_group: ['', '', ''], different_settings_to_system: ['', '', ''],
-      nozzle_diameter: ['0.4'], filament_colour: ['#A8B9C8'], filament_type: ['PLA']
-    })));
-    await writer.add('Metadata/insertforge-project.json', new TextReader(JSON.stringify(project, null, 2)));
-    return { blob: await writer.close(), filename: `${sanitizeExportName(project.name)}-all-parts.3mf`,
+    await writer.add('Metadata/project_settings.config', new TextReader(JSON.stringify(bambuPlateConfiguration(settings))));
+    if (project) await writer.add('Metadata/insertforge-project.json', new TextReader(JSON.stringify(project, null, 2)));
+    return { blob: await writer.close(), filename: `${sanitizeExportName(name)}-all-parts.3mf`,
       plateCount: plan.plates.length, warnings: plan.warnings };
   } finally { await reader.close(); }
 }

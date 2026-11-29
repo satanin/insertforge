@@ -12,6 +12,9 @@ export interface ShelfManufacturingSettings {
   jointClearance: number;
   jointStyle?: 'keys' | 'lap-keys' | 'divider-dovetail';
   floorKeys?: boolean;
+  bambuProcess?: 'standard' | 'draft';
+  /** Export-only outer brim width; absent preserves the native automatic brim. */
+  bambuBrimWidth?: number;
 }
 export const defaultShelfManufacturing: ShelfManufacturingSettings = {
   split: false, bedWidth: 250, bedDepth: 250, buildHeight: 250, margin: 5, jointClearance: 0.15,

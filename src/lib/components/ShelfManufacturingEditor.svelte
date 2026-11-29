@@ -3,7 +3,7 @@
   import type { CardSize } from '$lib/types/project';
   import type { ShelfDrawerModule } from '$lib/models/shelfStorage';
   import { defaultShelfManufacturing, resolveShelfManufacturing, shelfManufacturingSets, type ShelfManufacturingSettings, type createShelfManufacturing } from '$lib/models/shelfManufacturing';
-  import { updateShelfModule } from '$lib/stores/project.svelte';
+  import { updateShelfModule, getProject, setShelfExportProcess } from '$lib/stores/project.svelte';
   import { exportShelfManufacturing } from '$lib/utils/exportShelfModule';
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
@@ -37,6 +37,12 @@
       {/each}
     </div>
     </details>
+    <HelpRow><label>3MF plate process
+      <select value={getProject().shelfExportProcess ?? 'standard'} onchange={e => setShelfExportProcess(e.currentTarget.value as 'standard' | 'draft')}>
+        <option value="standard">Bambu 0.20 Standard · 0.4 mm</option>
+        <option value="draft">Bambu 0.28 Extra Draft · 0.4 mm</option>
+      </select>
+    </label><HelpTip label="About 3MF plate process">Plate and project files include process settings based on the official Bambu standard-nozzle presets, instead of slow generic speeds. Standard is the default; Extra Draft uses 0.28 mm layers. Select your actual printer and filament in Bambu Studio. This setting does not alter geometry, plate positions or fit. Individual mesh exports keep the slicer's own process.</HelpTip></HelpRow>
     {#if settings.split}
       <HelpRow><label>Drawer joint design<select value={settings.jointStyle} onchange={e => updateShelfModule(module.id, { manufacturing: { ...settings, jointStyle: e.currentTarget.value as ShelfManufacturingSettings['jointStyle'] } })}>
         <option value="divider-dovetail">Dovetail</option>

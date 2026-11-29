@@ -11,10 +11,16 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
   const margin = 1.5;
   const occupied: { x: number; y: number; width: number }[] = [];
   if (!reference?.valid || !reference.stacking) {
-    return { placed, unplaced: modules.map(module => ({ id: module.id, name: module.name, reason: 'Needs a valid stacking drawer reference.' })) };
+    return { placed, unplaced: modules.map(module => ({ id: module.id, name: module.name, reason: 'Needs a valid stacking drawer reference.' })), sideGap: 0, trims: [] };
   }
-  const columns = Math.max(0, Math.floor((KALLAX_REFERENCE.width - 2 * margin - reference.stackKeyHeight) / reference.cellWidth));
+  // Body centring must still leave the fitting margin beyond the right male.
+  const columns = Math.max(0, Math.floor((KALLAX_REFERENCE.width - 2 * (margin + reference.stackKeyHeight)) / reference.cellWidth));
   const rows = Math.max(0, Math.floor((KALLAX_REFERENCE.height - 2 * margin - reference.stackKeyHeight) / reference.bodyHeight));
+  // Centre shell bodies so the visible side trims have equal widths. The right
+  // connector fits inside that side's trim; capacity still reserves its envelope.
+  // Keep cells
+  // stable when adding/removing drawers, rather than centring each partial row.
+  const sideGap = (KALLAX_REFERENCE.width - columns * reference.cellWidth) / 2;
   // Reserve saved cells first so adding a module cannot displace converted drawers.
   const ordered = [...modules].sort((a, b) => Number(b.type === 'card-drawer' && !!b.placement) - Number(a.type === 'card-drawer' && !!a.placement));
   for (const module of ordered) {
@@ -51,10 +57,17 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
       continue;
     }
     occupied.push(position);
-    placed.push({ id: module.id, name: module.name, column: position.x, row: position.y, x: margin + position.x * reference.cellWidth,
+    placed.push({ id: module.id, name: module.name, column: position.x, row: position.y, x: sideGap + position.x * reference.cellWidth,
       y: KALLAX_REFERENCE.height - margin - (position.y + 1) * reference.bodyHeight,
       width: r.bodyWidth, height: r.bodyHeight, color: module.params.handleColor ?? '#df9756', columns: r.columns,
       labelWindow: r.labelWindow, labelWindows: r.labelWindows, wideHandle: module.params.wideHandle === true });
   }
-  return { placed, unplaced };
+  const usedRows = Math.max(0, ...placed.map(module => module.row + 1));
+  const height = usedRows * reference.bodyHeight + reference.stackKeyHeight;
+  // Equal visible widths; the right socket masks its connector within the trim.
+  const trims = usedRows && columns && sideGap > 0.5 ? [
+    { side: 'left', x: 0.5, y: KALLAX_REFERENCE.height - margin - height, width: sideGap - 0.5, height },
+    { side: 'right', x: sideGap + columns * reference.cellWidth, y: KALLAX_REFERENCE.height - margin - height, width: sideGap - 0.5, height }
+  ] : [];
+  return { placed, unplaced, sideGap, trims };
 }

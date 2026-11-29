@@ -3650,6 +3650,12 @@ function newShelfDrawerParams(columns: 1 | 2): ShelfDrawerParams {
   return params;
 }
 
+export function setShelfExportProcess(process: 'standard' | 'draft'): void {
+  if (project.projectType !== 'shelf-storage' || (process !== 'standard' && process !== 'draft')) return;
+  project.shelfExportProcess = process;
+  autosave();
+}
+
 export function applyShelfProjectOptions(options: Partial<import('$lib/types/project').ShelfProjectOptions>): { error: string; count: number } {
   if (project.projectType !== 'shelf-storage') return { error: 'Open a shelf storage project.', count: 0 };
   if (('depth' in options && (typeof options.depth !== 'number' || !Number.isFinite(options.depth) || options.depth < 45 || options.depth > 1000))

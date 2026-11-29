@@ -85,6 +85,8 @@
 - `HANDOFF.md` debe actuar como lista de trabajo, no como documento largo de diseno.
 - Los exports 3MF de JSCAD deben pasar por `group3mf`, incluso sin grupos: comparte vertices exactamente coincidentes por malla para evitar trazos perdidos en Bambu Studio. Mantener un cuerpo de texto por pieza; no sustituir la prueba real de laminado por un chequeo manifold.
 
+- Los 3MF con placas usan procesos basados en los snapshots oficiales Bambu Standard0,20 / Extra Draft0,28 (boquilla0,4), seleccionados a nivel de proyecto. No volver a usar velocidades/aceleración genéricas de `bambu3mfDefaults.json` como proceso final ni eliminar la configuración necesaria para preservar placas. No importar presets personales o macros de una máquina para corregir el proceso. Ver `docs/design/3mf-print-processes.md` y mantener pruebas de geometría/placas y comparación de laminado cuando se cambien estos perfiles.
+
 ## Branch notes
 
 - Estantería integrada en `main` por autorización del usuario el2026-11-24; `codex/shelf-storage` conserva el desarrollo de esta línea. `Project.projectType` distingue `insert` (predeterminado/archivos antiguos) y `shelf-storage`. Se elige al crear, no convierte el proyecto abierto. Los módulos de estantería no pertenecen a `Layer`; separar conjunto ensamblado y piezas de fabricación. Ver `docs/plans/shelf-storage.md`.

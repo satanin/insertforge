@@ -309,6 +309,7 @@ export interface ShelfProjectOptions { depth: number; labelWindow: boolean; }
 
 export interface Project {
   shelfOptions?: ShelfProjectOptions;
+  shelfExportProcess?: 'standard' | 'draft';
   shelfModules?: import('$lib/models/shelfStorage').ShelfModule[];
   selectedShelfModuleId?: string | null;
   // Missing in older files: interpreted as an insert project.

@@ -3,6 +3,96 @@ import { readFileSync } from 'node:fs';
 const reference = JSON.parse(readFileSync(new URL('../static/projects/kallax-4x3-vertical-v1.json', import.meta.url), 'utf8'));
 test.use({ actionTimeout: 10_000 });
 
+test('3MF plate process is a project preference and survives reload without changing modules', async ({ page }) => {
+  await page.addInitScript(project => {
+    if (!localStorage.getItem('counter-tray-project')) localStorage.setItem('counter-tray-project', JSON.stringify(project));
+    localStorage.setItem('insertforge-interface', 'modern');
+  }, reference);
+  await page.goto('/');
+  const modules = await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules);
+  const process = page.getByRole('combobox', { name: '3MF plate process', exact: true });
+  await expect(process).toHaveValue('standard');
+  await process.selectOption('draft');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfExportProcess)).toBe('draft');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules)).toEqual(modules);
+  await page.reload();
+  await expect(process).toHaveValue('draft');
+});
+
+test('centred opening offers optional prototype side trims in both views', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(project => {
+    const single = project.shelfModules.find((module: { type: string }) => module.type === 'card-drawer');
+    project.shelfModules = Array.from({ length: 12 }, (_, index) => ({ ...single, id: `trim-example-${index}`, name: `Card drawer ${index + 1}`, placement: undefined, params: { ...single.params, columns: 1 } }));
+    project.selectedShelfModuleId = project.shelfModules[0].id;
+    localStorage.setItem('counter-tray-project', JSON.stringify(project));
+    localStorage.setItem('insertforge-interface', 'modern');
+  }, reference);
+  await page.goto('/');
+  const opening = page.getByRole('region', { name: 'KALLAX opening layout' });
+  const toggle = opening.getByRole('button', { name: 'Side trims · prototype' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(opening.getByText(/Front side space/)).toContainText('7.1 mm each');
+  await expect(opening.locator('canvas').first()).toBeVisible();
+  await opening.getByRole('button', { name: 'Front', exact: true }).click();
+  await page.screenshot({ path: '/tmp/insertforge-side-trims-3d.png' });
+  await opening.getByRole('button', { name: '2D layout', exact: true }).click();
+  await expect(opening.locator('rect[aria-label$="prototype side trim"]')).toHaveCount(2);
+  await page.screenshot({ path: '/tmp/insertforge-side-trims-2d.png' });
+  await toggle.click();
+  await expect(opening.locator('rect[aria-label$="prototype side trim"]')).toHaveCount(0);
+  await opening.getByRole('button', { name: '3D opening', exact: true }).click();
+  await expect(opening.locator('canvas').first()).toBeVisible();
+  await expect(opening.locator('[role="alert"]')).toHaveCount(0);
+  await opening.getByRole('button', { name: 'Inspect / print side trims' }).click();
+  const trimDialog = page.getByRole('dialog', { name: 'Side trims · print prototype' });
+  await expect(trimDialog.locator('canvas').first()).toBeVisible();
+  await expect(trimDialog.getByRole('button', { name: /Download left · section-/ })).toHaveCount(3);
+  const completeDownload = page.waitForEvent('download', { timeout: 60_000 });
+  await trimDialog.getByRole('button', { name: 'Download all parts · one plate · 3MF', exact: true }).click();
+  const completeFile = await completeDownload;
+  expect(completeFile.suggestedFilename()).toBe('kallax-side-trims-rounded-hook-v7-one-plate.3mf');
+  await completeFile.saveAs('/tmp/kallax-side-trims-rounded-hook-v7-one-plate.3mf');
+  await page.screenshot({ path: '/tmp/insertforge-complete-trims.png' });
+  const centralDownload = page.waitForEvent('download');
+  await trimDialog.getByRole('button', { name: 'Download left · section-2-of-3 · 3MF', exact: true }).click();
+  expect((await centralDownload).suggestedFilename()).toContain('section-2-of-3-through-extraction');
+  await trimDialog.getByRole('button', { name: 'Extraction hook', exact: true }).click();
+  await page.screenshot({ path: '/tmp/insertforge-extraction-hook.png' });
+  const hookDownload = page.waitForEvent('download');
+  await trimDialog.getByRole('button', { name: 'Download hook · 3MF', exact: true }).click();
+  const hookFile = await hookDownload;
+  expect(hookFile.suggestedFilename()).toBe('kallax-trim-through-hook-v7-rounded.3mf');
+  await hookFile.saveAs('/tmp/kallax-trim-through-hook-v7-rounded.3mf');
+  await trimDialog.getByRole('button', { name: '40 mm dovetail sample', exact: true }).click();
+  await expect(trimDialog.getByText('Left · male · print dimensions')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await trimDialog.getByRole('button', { name: 'Download right · 3MF' }).click();
+  expect((await download).suggestedFilename()).toContain('dovetail-v6-front-down-right-6.60x40.00mm.3mf');
+  await trimDialog.getByRole('button', { name: /One row/ }).click();
+  await expect(trimDialog.getByRole('button', { name: /One row/ })).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: '/tmp/insertforge-trim-print-preview.png' });
+  await trimDialog.getByRole('button', { name: 'Top trims', exact: true }).click();
+  await expect(trimDialog.getByText('Top 2 · left to right · print dimensions')).toBeVisible();
+  const topDownload = page.waitForEvent('download');
+  await trimDialog.getByRole('button', { name: 'Download top trims · one plate · 3MF', exact: true }).click();
+  const topFile = await topDownload;
+  expect(topFile.suggestedFilename()).toBe('kallax-top-trims-v2-two-halves-plus2mm-one-plate.3mf');
+  await topFile.saveAs('/tmp/kallax-top-trims-v2-two-halves-plus2mm-one-plate.3mf');
+  await page.screenshot({ path: '/tmp/insertforge-top-trims.png' });
+  await trimDialog.getByRole('button', { name: 'Bottom supports', exact: true }).click();
+  await expect(trimDialog.getByText('Bottom rear 2 · 5 mm level · print dimensions')).toBeVisible();
+  const bottomDownload = page.waitForEvent('download', { timeout: 30_000 });
+  await trimDialog.getByRole('button', { name: 'Download bottom supports · one plate · 3MF', exact: true }).click();
+  const bottomFile = await bottomDownload;
+  expect(bottomFile.suggestedFilename()).toBe('kallax-bottom-supports-v2-thick-walls-one-plate.3mf');
+  await bottomFile.saveAs('/tmp/kallax-bottom-supports-v2-thick-walls-one-plate.3mf');
+  await page.screenshot({ path: '/tmp/insertforge-bottom-supports.png' });
+  await trimDialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(trimDialog).not.toBeVisible();
+});
+
 for (const width of [1280, 1920]) {
   test(`Selected module camera controls do not overlap the orientation cube or KALLAX reference at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
