@@ -247,7 +247,9 @@ export function createShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]
     const sites: KeySite[] = [];
     cuts.forEach((y, seam) => {
       if (part === 'shell') {
-        for (const z of [r.bodyHeight * 0.2, r.bodyHeight * 0.8]) {
+        const verticalSites = Array.from({ length: r.rows }, (_, row) =>
+          [(row + 0.2) * r.cellHeight, (row + 0.8) * r.cellHeight]).flat();
+        for (const z of verticalSites) {
           sites.push({ id: `s${seam}`, wall: 'side', x: 0, y, z, thickness: r.panelThickness },
             { id: `s${seam}`, wall: 'side', x: r.bodyWidth - r.shellSkin, y, z, thickness: r.shellSkin, outerMax: true });
         }

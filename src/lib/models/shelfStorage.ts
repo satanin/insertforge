@@ -17,6 +17,7 @@ export interface ShelfDrawerParams {
   manufacturing?: ShelfManufacturingSettings;
   bottomTracks?: boolean;
   columns?: 1 | 2 | 3;
+  rows?: 1 | 2;
   centerDivider?: boolean;
   /** Number of longitudinal compartments when dividers are enabled; defaults to module width. */
   interiorRows?: 2 | 3;
@@ -106,7 +107,6 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
   const labelSleeveMargin = 1.5;
   const labelWidth = labelCardWidth + 2 * labelSleeveMargin;
   const labelHeight = labelCardHeight + 2 * labelSleeveMargin;
-  const labelZ = p.drawerFloor;
   const columns = p.columns ?? 1;
   if (![1, 2, 3].includes(columns)) errors.push('Choose a single, double or triple-width drawer.');
   const centerDivider = columns > 1 && p.centerDivider !== false;
@@ -125,15 +125,22 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
     : [(drawerWidth - labelSlotWidth) / 2];
   const wideHandle = columns > 1 && p.wideHandle === true;
   const labelHandleGap = 0.85;
-  const drawerHeight = Math.max(p.drawerFloor + systemCardHeight + p.headroom,
-    labelZ + labelHeight + handleDrop + labelHandleGap);
+  const rows = p.rows ?? 1;
+  if (rows !== 1 && rows !== 2) errors.push('Choose a standard or double-height drawer.');
+  const standardDrawerHeight = Math.max(p.drawerFloor + systemCardHeight + p.headroom,
+    p.drawerFloor + labelHeight + handleDrop + labelHandleGap);
+  const bottomTracks = p.bottomTracks !== false;
+  const trackHeight = bottomTracks ? 0.5 : 0, trackWidth = Math.max(3, p.drawerWall);
+  const drawerZ = panelThickness + trackHeight;
+  const cellHeight = drawerZ + standardDrawerHeight + p.slidingClearance + roofThickness;
+  const extraHeight = rows === 2 ? cellHeight : 0;
+  const drawerHeight = standardDrawerHeight + extraHeight;
+  const labelZ = p.drawerFloor + extraHeight;
   const availableCardWidth = (drawerWidth - 2 * p.drawerWall - (centerDivider ? (compartments - 1) * p.drawerWall : 0)) / cardRows - 2 * p.cardClearance;
   const availableCardHeight = drawerHeight - p.drawerFloor - p.headroom;
   if (content.cardWidth > availableCardWidth + 1e-6 || content.cardHeight > availableCardHeight + 1e-6)
     errors.push(`These cards need ${content.cardWidth.toFixed(1)} × ${content.cardHeight.toFixed(1)} mm; this drawer allows ${availableCardWidth.toFixed(1)} × ${availableCardHeight.toFixed(1)} mm per row including the configured clearances and headroom. Choose another format, sleeve or orientation.`);
   const handleStopZ = drawerHeight - handleWall - HANDLE_GAP;
-  const bottomTracks = p.bottomTracks !== false;
-  const trackHeight = bottomTracks ? 0.5 : 0, trackWidth = Math.max(3, p.drawerWall);
   if (2 * trackWidth >= drawerWidth || drawerWidth < 26 || drawerHeight < p.drawerFloor + 30 || content.cardHeight < 14)
     errors.push('Card format is too small for the handle and bearing tracks.');
   const lipClearance = 2, lipThickness = 2.4;
@@ -141,10 +148,9 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
   const lipRootThickness = lipThickness + sideGap + p.drawerWall;
   const frontOverhang = 0;
   const bodyWidth = drawerWidth + panelThickness + shellSkin + 2 * sideGap;
-  const drawerZ = panelThickness + trackHeight;
   // Only bottom/left contain female sockets and need the thicker backing.
-  const bodyHeight = drawerZ + drawerHeight + p.slidingClearance + roofThickness;
-  const sideHeight = p.drawerFloor + systemCardHeight * 0.5;
+  const bodyHeight = cellHeight + extraHeight;
+  const sideHeight = p.drawerFloor + systemCardHeight * 0.5 + extraHeight;
   const rampStart = Math.min(drawerDepth * 0.15, frontThickness + 14);
   const rampEnd = Math.min(drawerDepth - p.drawerWall, rampStart + Math.min(55, drawerDepth * 0.35));
   const lipStart = rampEnd + p.slidingClearance;
@@ -152,7 +158,7 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
   const stackKeyHeight = stacking ? JOINT_HEIGHT : 0;
   return { valid: errors.length === 0, errors,
     width: bodyWidth + stackKeyHeight, depth: p.depth, height: bodyHeight + stackKeyHeight,
-    bodyWidth, bodyHeight, cellWidth, columns, centerDivider, compartments, cardRows, labelWindows, labelSlotXs, wideHandle, drawerWidth, drawerDepth, drawerHeight, drawerZ,
+    bodyWidth, bodyHeight, cellWidth, cellHeight, columns, rows, centerDivider, compartments, cardRows, labelWindows, labelSlotXs, wideHandle, drawerWidth, drawerDepth, drawerHeight, drawerZ,
     capacity: content.capacity * cardRows, capacityPerRow: content.capacity, cardWidth: content.cardWidth, cardHeight: content.cardHeight,
     cardThickness: content.cardThickness, frontThickness, panelThickness, shellSkin, roofThickness, socketWebThickness, bottomTracks, trackHeight, trackWidth,
     frontReserve, handleWall, handleTongueThickness, handleDrop, handleRise, handleSeatDepth, handleBayDepth,
@@ -237,8 +243,11 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[]) 
       male.push(translate([x, 0, r.bodyHeight], rail));
       female.push(translate([x, 0, 0], socket));
     }
-    male.push(translate([r.bodyWidth, 0, r.bodyHeight / 2], rotateY(Math.PI / 2, rail)));
-    female.push(translate([0, 0, r.bodyHeight / 2], rotateY(Math.PI / 2, socket)));
+    for (let row = 0; row < r.rows; row++) {
+      const z = (row + 0.5) * r.cellHeight;
+      male.push(translate([r.bodyWidth, 0, z], rotateY(Math.PI / 2, rail)));
+      female.push(translate([0, 0, z], rotateY(Math.PI / 2, socket)));
+    }
   }
   const shellBase = union(floor, leftWall, rightWall, back, roof, ...tracks, guideLips, ...male);
   const shell = female.length ? subtract(shellBase, ...female) : shellBase;

@@ -22,7 +22,7 @@
   const bottomSupportPlan = $derived(planShelfBottomSupports(modules, getProjectCardSizes(project)));
   const selected = $derived(modules.find(module => module.id === project.selectedShelfModuleId));
   const referenceDrawer = $derived(modules.find(module => module.type === 'card-drawer'));
-  const trimRowHeight = $derived(referenceDrawer?.type === 'card-drawer' ? resolveShelfDrawer(referenceDrawer.params, getProjectCardSizes(project)).bodyHeight : 0);
+  const trimRowHeight = $derived(referenceDrawer?.type === 'card-drawer' ? resolveShelfDrawer(referenceDrawer.params, getProjectCardSizes(project)).cellHeight : 0);
   const trimPrintSettings = $derived({ ...defaultShelfManufacturing, ...(selected?.type === 'card-drawer' ? selected.params.manufacturing : undefined) });
   const mergeNeighbours = $derived(selected ? shelfMergeNeighbours(selected.id) : []);
   const mergeCandidates = $derived(mergeNeighbours.filter(item => !item.differences.length));
@@ -119,11 +119,11 @@
           {#if module.labelWindow}
             {#each Array(module.labelWindows) as _, index}
               <rect aria-label="Identification window" x={module.x + 10 + index * (module.width - 16) / module.labelWindows} y={module.y + 24}
-                width={(module.width - 16) / module.labelWindows - 4} height={module.height - 54} rx="1" fill="#d9c7a7" />
+                width={(module.width - 16) / module.labelWindows - 4} height={module.height / module.rows - 54} rx="1" fill="#d9c7a7" />
             {/each}
           {/if}
           <rect x={module.x + (module.wideHandle ? 7 : module.width * 0.18)} y={module.y + 8} width={module.wideHandle ? module.width - 14 : module.width * 0.64} height="12" rx="1" fill={module.color} />
-          <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 8} text-anchor="middle" fill="#e8f0f5" font-size="8">{module.columns === 3 ? 'Triple' : module.columns === 2 ? 'Double' : 'Single'}</text>
+          <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 8} text-anchor="middle" fill="#e8f0f5" font-size="8">{module.rows === 2 ? `${module.columns} × 2` : module.columns === 3 ? 'Triple' : module.columns === 2 ? 'Double' : 'Single'}</text>
           <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 20} text-anchor="middle" fill="#e8f0f5" font-size="6">{modules.findIndex(item => item.id === module.id) + 1}</text>
           {#if module.id === selected?.id}
             <rect class="selectionOutline" x={module.x + 1.5} y={module.y + 1.5} width={module.width - 3} height={module.height - 3} rx="1" />
@@ -143,12 +143,17 @@
   </div>
   {#if geometryError}<p role="alert">{geometryError}</p>{/if}
   <footer>
-    <output>{layout.placed.length} drawers in opening · {layout.placed.filter(module => module.columns === 1).length} single · {layout.placed.filter(module => module.columns === 2).length} double{#if layout.placed.some(module => module.columns === 3)} · {layout.placed.filter(module => module.columns === 3).length} triple{/if}</output>
+    <output>{layout.placed.length} drawers in opening · {layout.placed.filter(module => module.rows === 1 && module.columns === 1).length} single · {layout.placed.filter(module => module.rows === 1 && module.columns === 2).length} double{#if layout.placed.some(module => module.rows === 1 && module.columns === 3)} · {layout.placed.filter(module => module.rows === 1 && module.columns === 3).length} triple{/if}{#if layout.placed.some(module => module.rows === 2)} · {layout.placed.filter(module => module.rows === 2).length} double-height{/if}</output>
     <div class="actions" aria-label="Add drawers">
       {#if !modules.length}<button onclick={populateKallaxOpening}>Use default · 10 single + 1 double</button>{/if}
       <button disabled={!canAddSingle} onclick={() => { removing = false; addShelfModule(1, true); }}>+ Single drawer</button>
       <button disabled={!canAddDouble} onclick={() => { removing = false; addShelfModule(2, true); }}>+ Double drawer</button>
       <button disabled={!canAddTriple} onclick={() => { removing = false; addShelfModule(3, true); }}>+ Triple drawer</button>
+    </div>
+    <div class="actions" role="group" aria-label="Add double-height drawers">
+      {#each [1, 2, 3] as columns}
+        <button disabled={!canAddShelfModule(columns as 1 | 2 | 3, 2)} onclick={() => { removing = false; addShelfModule(columns as 1 | 2 | 3, true, 2); }}>+ Drawer {columns} × 2</button>
+      {/each}
     </div>
     {#if !canAddSingle && !canAddDouble}
       <output class="spaceStatus">No space for another drawer with the current settings. Delete a drawer to free cells.</output>
@@ -167,7 +172,7 @@
     {#if removing && selected}
       <div class="deletePrompt" role="group" aria-label="Confirm drawer deletion"><strong>Delete {selected.name}?</strong><div class="actions"><button class="shelfDanger" onclick={() => { removeShelfModule(selected.id); removing = false; }}>Confirm delete</button><button onclick={() => removing = false}>Cancel</button></div></div>
     {/if}
-    {#if selected?.type === 'card-drawer' && selectedPlaced}
+    {#if selected?.type === 'card-drawer' && selectedPlaced?.rows === 1}
       <HelpRow>
         <div class="actions">
           {#if selectedPlaced.columns > 1}

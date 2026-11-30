@@ -19,10 +19,10 @@ export function planShelfTopTrims(modules: ShelfModule[], cards: CardSize[]): { 
   if (reference?.type !== 'card-drawer' || !layout.placed.length) return { pieces: [], error: 'Add stacking drawers first.' };
   const r = resolveShelfDrawer(reference.params, cards);
   const columns = Math.round((KALLAX_REFERENCE.width - 2 * layout.sideGap) / r.cellWidth);
-  const topRow = Math.max(...layout.placed.map(piece => piece.row));
-  const occupied = layout.placed.filter(piece => piece.row === topRow).reduce((sum, piece) => sum + piece.columns, 0);
+  const topRow = Math.max(...layout.placed.map(piece => piece.row + piece.rows));
+  const occupied = layout.placed.filter(piece => piece.row + piece.rows === topRow).reduce((sum, piece) => sum + piece.columns, 0);
   if (occupied !== columns) return { pieces: [], error: 'Fill the upper row before adding top trims.' };
-  const z = 1.5 + (topRow + 1) * r.bodyHeight;
+  const z = 1.5 + topRow * r.cellHeight;
   const height = KALLAX_REFERENCE.height - 0.5 - z + TOP_TRIM_FIT_CORRECTION;
   if (height < 4) return { pieces: [], error: 'Less than 4 mm available above shells: insufficient backing for the roof dovetail.' };
   const seam = 0.2;

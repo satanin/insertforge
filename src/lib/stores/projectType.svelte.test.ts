@@ -12,6 +12,25 @@ import jscad from '@jscad/modeling';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 describe('project types', () => {
+  it.each([1, 2, 3] as const)('adds and reloads a %i×2 drawer beside standard modules without overlapping cells', columns => {
+    createNewProject('shelf-storage', 'Tall drawers', false);
+    const tall = addShelfModule(columns, true, 2)!;
+    expect(tall.params.manufacturing).toMatchObject({ bedWidth: 256, bedDepth: 256, buildHeight: 256, margin: 5 });
+    for (let count = 0; count < 12 - columns * 2; count++) expect(addShelfModule(1, true)).toBeDefined();
+    expect(canAddShelfModule(1)).toBe(false);
+    const project = getProject();
+    const cards = getProjectCardSizes(project);
+    const layout = layoutShelfOpening(project.shelfModules!, cards);
+    expect(layout.unplaced).toEqual([]);
+    const cells = layout.placed.flatMap(item => Array.from({ length: item.rows * item.columns }, (_, offset) =>
+      `${item.column + offset % item.columns},${item.row + Math.floor(offset / item.columns)}`));
+    expect(cells).toHaveLength(12);
+    expect(new Set(cells).size).toBe(12);
+    expect(shelfMergeCandidates(tall.id)).toEqual([]);
+    expect(convertShelfDrawers(tall.id)).toBe(false);
+    importProject(importProjectFromJson(exportProjectToJson(project)));
+    expect(layoutShelfOpening(getProject().shelfModules!, cards).placed).toEqual(layout.placed);
+  });
   it('merges double plus single into an open triple, shares the smaller print margin, persists and splits in place', () => {
     createNewProject('shelf-storage', 'Triple', true);
     const project = getProject();

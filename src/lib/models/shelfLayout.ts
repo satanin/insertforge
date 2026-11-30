@@ -6,16 +6,17 @@ import { KALLAX_REFERENCE } from './shelfReference';
 export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
   const drawers = modules.filter(module => module.type === 'card-drawer');
   const reference = drawers[0] && resolveShelfDrawer(drawers[0].params, cards);
-  const placed: { id: string; name: string; column: number; row: number; x: number; y: number; width: number; height: number; color: string; drawerColor: string; shellColor: string; columns: number; labelWindow: boolean; labelWindows: number; wideHandle: boolean }[] = [];
+  const placed: { id: string; name: string; column: number; row: number; x: number; y: number; width: number; height: number; color: string; drawerColor: string; shellColor: string; columns: number; rows: number; labelWindow: boolean; labelWindows: number; wideHandle: boolean }[] = [];
   const unplaced: { id: string; name: string; reason: string }[] = [];
   const margin = 1.5;
-  const occupied: { x: number; y: number; width: number }[] = [];
+  type CellRect = { x: number; y: number; width: number; height: number };
+  const occupied: CellRect[] = [];
   if (!reference?.valid || !reference.stacking) {
     return { placed, unplaced: modules.map(module => ({ id: module.id, name: module.name, reason: 'Needs a valid stacking drawer reference.' })), sideGap: 0, trims: [] };
   }
   // Body centring must still leave the fitting margin beyond the right male.
   const columns = Math.max(0, Math.floor((KALLAX_REFERENCE.width - 2 * (margin + reference.stackKeyHeight)) / reference.cellWidth));
-  const rows = Math.max(0, Math.floor((KALLAX_REFERENCE.height - 2 * margin - reference.stackKeyHeight) / reference.bodyHeight));
+  const rows = Math.max(0, Math.floor((KALLAX_REFERENCE.height - 2 * margin - reference.stackKeyHeight) / reference.cellHeight));
   // Centre shell bodies so the visible side trims have equal widths. The right
   // connector fits inside that side's trim; capacity still reserves its envelope.
   // Keep cells
@@ -29,25 +30,28 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
       continue;
     }
     const r = resolveShelfDrawer(module.params, cards);
-    if (!r.valid || !r.stacking || Math.abs(r.cellWidth - reference.cellWidth) > 0.01 || Math.abs(r.bodyHeight - reference.bodyHeight) > 0.01) {
+    if (!r.valid || !r.stacking || Math.abs(r.cellWidth - reference.cellWidth) > 0.01 || Math.abs(r.cellHeight - reference.cellHeight) > 0.01) {
       unplaced.push({ id: module.id, name: module.name, reason: 'Different or invalid cell pitch. Review system settings.' });
       continue;
     }
-    let position: { x: number; y: number; width: number } | undefined;
+    let position: CellRect | undefined;
+    const fits = (x: number, y: number) => Number.isInteger(x) && Number.isInteger(y)
+      && x >= 0 && y >= 0 && x + r.columns <= columns && y + r.rows <= rows
+      && !occupied.some(cell => x < cell.x + cell.width && x + r.columns > cell.x
+        && y < cell.y + cell.height && y + r.rows > cell.y);
     if (module.placement) {
       const { column: x, row: y } = module.placement;
-      if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x + r.columns <= columns && y >= 0 && y < rows
-        && !occupied.some(cell => cell.y === y && x < cell.x + cell.width && x + r.columns > cell.x)) {
-        position = { x, y, width: r.columns };
+      if (fits(x, y)) {
+        position = { x, y, width: r.columns, height: r.rows };
       } else {
         unplaced.push({ id: module.id, name: module.name, reason: 'Saved cells overlap or exceed this opening.' });
         continue;
       }
     }
-    for (let y = 0; y < rows && !position; y++) {
+    for (let y = 0; y <= rows - r.rows && !position; y++) {
       for (let x = 0; x <= columns - r.columns; x++) {
-        if (!occupied.some(cell => cell.y === y && x < cell.x + cell.width && x + r.columns > cell.x)) {
-          position = { x, y, width: r.columns };
+        if (fits(x, y)) {
+          position = { x, y, width: r.columns, height: r.rows };
           break;
         }
       }
@@ -58,14 +62,14 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
     }
     occupied.push(position);
     placed.push({ id: module.id, name: module.name, column: position.x, row: position.y, x: sideGap + position.x * reference.cellWidth,
-      y: KALLAX_REFERENCE.height - margin - (position.y + 1) * reference.bodyHeight,
-      width: r.bodyWidth, height: r.bodyHeight, color: module.params.handleColor ?? '#df9756', columns: r.columns,
+      y: KALLAX_REFERENCE.height - margin - (position.y + r.rows) * reference.cellHeight,
+      width: r.bodyWidth, height: r.bodyHeight, color: module.params.handleColor ?? '#df9756', columns: r.columns, rows: r.rows,
       drawerColor: module.params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
       shellColor: module.params.shellColor ?? DEFAULT_SHELF_SHELL_COLOR,
       labelWindow: r.labelWindow, labelWindows: r.labelWindows, wideHandle: module.params.wideHandle === true });
   }
-  const usedRows = Math.max(0, ...placed.map(module => module.row + 1));
-  const height = usedRows * reference.bodyHeight + reference.stackKeyHeight;
+  const usedRows = Math.max(0, ...placed.map(module => module.row + module.rows));
+  const height = usedRows * reference.cellHeight + reference.stackKeyHeight;
   // Equal visible widths; the right socket masks its connector within the trim.
   const trims = usedRows && columns && sideGap > 0.5 ? [
     { side: 'left', x: 0.5, y: KALLAX_REFERENCE.height - margin - height, width: sideGap - 0.5, height },

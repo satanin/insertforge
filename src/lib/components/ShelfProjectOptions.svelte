@@ -9,6 +9,7 @@
   let { projectFiles, projectExport }: { projectFiles?: Snippet; projectExport?: Snippet } = $props();
   const project = $derived(getProject());
   const drawers = $derived((project.shelfModules ?? []).filter(module => module.type === 'card-drawer'));
+  const standardDrawers = $derived(drawers.filter(module => module.params.rows !== 2));
   const depth = $derived(project.shelfOptions?.depth ?? drawers[0]?.params.depth ?? defaultShelfDrawerParams.depth);
   const labelWindow = $derived(project.shelfOptions?.labelWindow ?? (drawers[0]?.params.labelWindow !== false));
   let error = $state(''), message = $state('');
@@ -35,9 +36,10 @@
     {@render projectFiles?.()}
     <div class="dimensionSummary">
       <DimensionReadout label="Drawers" value={String(drawers.length)} />
-      <DimensionReadout label="Single drawers" value={String(drawers.filter(module => (module.params.columns ?? 1) === 1).length)} />
-      <DimensionReadout label="Double drawers" value={String(drawers.filter(module => module.params.columns === 2).length)} />
-      {#if drawers.some(module => module.params.columns === 3)}<DimensionReadout label="Triple drawers" value={String(drawers.filter(module => module.params.columns === 3).length)} />{/if}
+      <DimensionReadout label="Single drawers" value={String(standardDrawers.filter(module => (module.params.columns ?? 1) === 1).length)} />
+      <DimensionReadout label="Double drawers" value={String(standardDrawers.filter(module => module.params.columns === 2).length)} />
+      {#if standardDrawers.some(module => module.params.columns === 3)}<DimensionReadout label="Triple drawers" value={String(standardDrawers.filter(module => module.params.columns === 3).length)} />{/if}
+      {#if drawers.length > standardDrawers.length}<DimensionReadout label="Double-height drawers" value={String(drawers.length - standardDrawers.length)} />{/if}
     </div>
   </div>
   <details open>

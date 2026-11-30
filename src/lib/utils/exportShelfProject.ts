@@ -92,17 +92,19 @@ export function planShelfProjectPlates(project: Project, settings: ShelfManufact
     let model: ReturnType<typeof createShelfManufacturing>;
     try { model = createShelfManufacturing({ ...module.params, manufacturing }, cards); }
     catch (error) { throw new Error(`${module.name}: ${error instanceof Error ? error.message : 'Invalid manufacturing settings.'}`); }
+    const { columns, rows } = model.resolved;
+    const sizeName = rows === 2 ? `${columns}×${rows}` : columns === 3 ? 'Triple' : columns === 2 ? 'Double' : 'Single';
     for (const set of shelfManufacturingSets(model, true)) {
       if (!set.fits) warnings.push(`${module.name} · ${set.name} contains a part exceeding the printer volume.`);
       const candidate: ProjectPlate[] = [];
       for (let index = 0; index < set.plates; index++) {
         candidate.push({ name: '', part: set.part,
           pieces: set.pieces.filter(piece => piece.plateIndex === index).map((piece, number) => ({
-            name: `${model.resolved.columns === 3 ? 'Triple' : model.resolved.columns === 2 ? 'Double' : 'Single'} · ${piece.name} · ${module.params.depth} mm · ${number + 1}`,
+            name: `${sizeName} · ${piece.name} · ${module.params.depth} mm · ${number + 1}`,
             geometry: jscad.transforms.translate([-index * (settings.bedWidth + 20), 0, 0], piece.geometry)
           })) });
       }
-      addSet(candidate, quantity, `${model.resolved.columns === 3 ? 'Triple' : model.resolved.columns === 2 ? 'Double' : 'Single'} ${set.name} · ${module.params.depth} mm · design ${design}`);
+      addSet(candidate, quantity, `${sizeName} ${set.name} · ${module.params.depth} mm · design ${design}`);
     }
   }
   for (const set of sets.values()) set.plates.forEach((plate, index) => plates.push({ ...plate, quantity: set.quantity,

@@ -19,6 +19,28 @@ const bounds = jscad.measurements.measureBoundingBox;
 const generalize = jscad.modifiers.generalize as unknown as (options: { snap: boolean; triangulate: boolean; simplify?: boolean }, geometry: Geom3) => Geom3;
 
 describe('depth section manufacturing', () => {
+  it.each([1, 2, 3] as const)('fits the %i×2 shell, drawer and handle in 256 mm and mates with standard shells', columns => {
+    const manufacturing = { ...params.manufacturing, bedWidth: 256, bedDepth: 256, buildHeight: 256,
+      jointStyle: 'lap-keys' as const };
+    const tall = { ...params, depth: 380, columns, rows: 2 as const, centerDivider: false, wideHandle: columns > 1, manufacturing };
+    const model = createShelfManufacturing(tall, cards);
+    const resolved = model.resolved;
+    expect(resolved.height).toBeCloseTo(221.5);
+    expect(resolved.width).toBeCloseTo(columns * 80.2 + 2.4);
+    expect(model.shellCount).toBe(2);
+    expect(model.drawerCount).toBe(2);
+    expect(shelfManufacturingSets(model, true).every(set => set.fits)).toBe(true);
+    const drawerSections = model.assembly.filter(piece => piece.part === 'drawer');
+    expect(Math.abs(volume(jscad.booleans.intersect(...drawerSections.map(piece => piece.geometry))))).toBeLessThan(1e-5);
+    const { shell } = createShelfDrawerParts(tall, cards);
+    const standard = createShelfDrawerParts({ ...params, depth: 380 }, cards);
+    for (const z of [0, resolved.cellHeight]) {
+      for (const x of [-standard.resolved.bodyWidth, resolved.bodyWidth]) {
+        const neighbour = jscad.transforms.translate([x, 0, z], standard.shell);
+        expect(Math.abs(volume(jscad.booleans.intersect(shell, neighbour)))).toBeLessThan(1e-5);
+      }
+    }
+  });
   it('divides a triple into two equal compartments without resizing its shell or overlapping the printed sections', () => {
     const p = { ...params, depth: 380, columns: 3 as const, centerDivider: true, interiorRows: 2 as const,
       labelWindows: 2 as const, wideHandle: true, manufacturing: { ...params.manufacturing, margin: 3 } };

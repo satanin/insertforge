@@ -32,7 +32,7 @@ export function createShelfOpeningBuilder() {
     ];
     if (showTrims) for (const trim of layout.trims) {
       const reference = modules.find(module => module.type === 'card-drawer');
-      const rowHeight = reference?.type === 'card-drawer' ? resolveShelfDrawer(reference.params, cards).bodyHeight : trim.height;
+      const rowHeight = reference?.type === 'card-drawer' ? resolveShelfDrawer(reference.params, cards).cellHeight : trim.height;
       if (trim.width >= MIN_TRIM_WIDTH && trim.height >= rowHeight) {
         for (const section of planShelfTrimSections(trim.height, rowHeight)) geometries.push(jscad.colors.colorize([...shelfPartRgb(trimColor, DEFAULT_SHELF_TRIM_COLOR), 1],
           jscad.transforms.translate([trim.x, depthOffset, h - trim.y - trim.height + section.index * rowHeight],

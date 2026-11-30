@@ -18,6 +18,24 @@ function fullOpening() {
   return project;
 }
 
+it('exports the widest double-height drawer with plates named for its footprint', async () => {
+  const project = fullOpening();
+  const source = project.shelfModules![0];
+  if (source.type !== 'card-drawer') throw new Error('Expected drawer');
+  const settings = { ...defaultShelfManufacturing, bedWidth: 256, bedDepth: 256, buildHeight: 256,
+    split: true, jointStyle: 'lap-keys' as const };
+  project.shelfModules = [{ ...source, params: { ...source.params, columns: 3, rows: 2,
+    centerDivider: false, wideHandle: true, manufacturing: settings } }];
+  const result = await buildShelfProjectExport(project, settings);
+  expect(result.warnings).toEqual([]);
+  const reader = new ZipReader(new BlobReader(result.blob));
+  try {
+    const config = (await reader.getEntries()).find(entry => entry.filename === 'Metadata/model_settings.config');
+    if (!config || config.directory) throw new Error('Missing plate metadata');
+    expect(await config.getData!(new TextWriter())).toContain('3×2 Shell');
+  } finally { await reader.close(); }
+}, 15000);
+
 it('packs a triple with all connectors inside a 250 mm bed and labels its unique plates correctly', () => {
   const project = fullOpening();
   const source = project.shelfModules![0];

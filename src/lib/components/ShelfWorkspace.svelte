@@ -243,6 +243,9 @@
         <button disabled={!canAddShelfModule(1)} onclick={() => addShelfModule(1, true)}>+ Add card drawer</button>
         <button disabled={!canAddShelfModule(2)} onclick={() => addShelfModule(2, true)}>+ Add double drawer · 2×1</button>
         <button disabled={!canAddShelfModule(3)} onclick={() => addShelfModule(3, true)}>+ Add triple drawer · 3×1</button>
+        {#each [1, 2, 3] as columns}
+          <button disabled={!canAddShelfModule(columns as 1 | 2 | 3, 2)} onclick={() => addShelfModule(columns as 1 | 2 | 3, true, 2)}>+ Drawer {columns} × 2</button>
+        {/each}
         <button disabled={!modules.some(m => m.type === 'card-drawer' && m.params.stackingEnabled !== false)} onclick={() => { shelfFit = false; addShelfFrame(); }}>+ Add open frame</button>
         {#if selected?.type === 'card-drawer' && modules.some(m => m.type === 'open-frame')}
           <HelpRow><button disabled={!resolved?.valid || !resolved.stacking} onclick={() => { const count = syncShelfFrames(selected.id); frameSyncMessage = `${count} frame(s) updated from ${selected.name}`; }}>Update all frames</button><HelpTip label="About updating all frames">Copies this drawer's current cell pitch and depth to every open frame in this project. Keeps each frame's columns, rows, walls and name. Use after a deliberate revision of the system unit; saved frames never resize silently.</HelpTip></HelpRow>
@@ -367,7 +370,8 @@
               <DimensionReadout label="Drawer" size={[resolved.drawerWidth, resolved.drawerDepth, resolved.drawerHeight]} />
               {#if resolved.columns === 3 && !resolved.centerDivider}<DimensionReadout label="Open interior width" size={[resolved.drawerWidth - 2 * selected.params.drawerWall]} />{/if}
               {#if resolved.columns === 3 && resolved.centerDivider}<DimensionReadout label="Clear width per compartment" size={[resolved.availableCardWidth + 2 * selected.params.cardClearance]} />{/if}
-              <DimensionReadout label="System cell · width × height" size={[resolved.cellWidth, resolved.bodyHeight]} />
+              <DimensionReadout label="System cell · width × height" size={[resolved.cellWidth, resolved.cellHeight]} />
+              {#if resolved.rows > 1}<DimensionReadout label="Cells occupied · width × height" value={`${resolved.columns} × ${resolved.rows}`} />{/if}
               <HelpRow><small>Width × depth × height</small><HelpTip label="About dimensions">System cell is the spacing between neighbouring positions in the shelf grid. Double and triple drawers occupy two and three cells horizontally. The drawer dimensions are for the assembled body without its handle. The total depth with the handle is {(resolved.depth + resolved.handleProjection).toFixed(2)} mm.</HelpTip></HelpRow>
             </div>
             <div class="dimensionSummary">

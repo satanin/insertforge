@@ -9,7 +9,8 @@ export function isAutomaticShelfDrawerName(module: ShelfDrawerModule): boolean {
   return module.name.split('+').every(part => legacyBase.test(part.trim()));
 }
 
-export function shelfDrawerBaseName(columns: number, ordinal: number): string {
+export function shelfDrawerBaseName(columns: number, ordinal: number, rows = 1): string {
+  if (rows === 2) return `Card Drawer ${columns}×2 · ${ordinal}`;
   return `${columns === 3 ? 'Triple Card Drawer' : columns === 2 ? 'Double Card Drawer' : 'Card Drawer'} ${ordinal}`;
 }
 
@@ -21,7 +22,7 @@ export function renumberShelfDrawerNames(modules: ShelfModule[], orderedIds: str
   let changed = false;
   sorted.forEach((module, index) => {
     const mode = isAutomaticShelfDrawerName(module) ? 'auto' : 'custom';
-    const name = mode === 'auto' ? shelfDrawerBaseName(module.params.columns ?? 1, index + 1) : module.name;
+    const name = mode === 'auto' ? shelfDrawerBaseName(module.params.columns ?? 1, index + 1, module.params.rows) : module.name;
     if (module.nameMode !== mode || module.name !== name) changed = true;
     module.nameMode = mode;
     module.name = name;
