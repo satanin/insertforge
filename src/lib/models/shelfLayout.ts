@@ -1,12 +1,13 @@
 import type { CardSize } from '$lib/types/project';
-import { resolveShelfDrawer, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, type ShelfModule } from './shelfStorage';
+import { resolveShelfDrawer, upperShelfDrawerParams, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, type ShelfModule } from './shelfStorage';
 import { KALLAX_REFERENCE } from './shelfReference';
 
 /** Pack compatible modules left to right, starting at the bottom of the opening. */
 export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
   const drawers = modules.filter(module => module.type === 'card-drawer');
   const reference = drawers[0] && resolveShelfDrawer(drawers[0].params, cards);
-  const placed: { id: string; name: string; column: number; row: number; x: number; y: number; width: number; height: number; color: string; drawerColor: string; shellColor: string; columns: number; rows: number; labelWindow: boolean; labelWindows: number; wideHandle: boolean }[] = [];
+  type DrawerFace = { color: string; drawerColor: string; labelWindow: boolean; labelWindows: number; wideHandle: boolean };
+  const placed: { id: string; name: string; column: number; row: number; x: number; y: number; width: number; height: number; shellColor: string; columns: number; rows: number; drawerUnits: number; faces: DrawerFace[] }[] = [];
   const unplaced: { id: string; name: string; reason: string }[] = [];
   const margin = 1.5;
   type CellRect = { x: number; y: number; width: number; height: number };
@@ -61,12 +62,20 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
       continue;
     }
     occupied.push(position);
+    const face: DrawerFace = { color: module.params.handleColor ?? '#df9756', drawerColor: module.params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
+      labelWindow: r.labelWindow, labelWindows: r.labelWindows, wideHandle: r.wideHandle };
+    const faces = [face];
+    if (r.drawerUnits === 2) {
+      const params = upperShelfDrawerParams(module.params);
+      const upper = resolveShelfDrawer(params, cards);
+      faces.unshift({ color: params.handleColor ?? '#df9756', drawerColor: params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
+        labelWindow: upper.labelWindow, labelWindows: upper.labelWindows, wideHandle: upper.wideHandle });
+    }
     placed.push({ id: module.id, name: module.name, column: position.x, row: position.y, x: sideGap + position.x * reference.cellWidth,
       y: KALLAX_REFERENCE.height - margin - (position.y + r.rows) * reference.cellHeight,
-      width: r.bodyWidth, height: r.bodyHeight, color: module.params.handleColor ?? '#df9756', columns: r.columns, rows: r.rows,
-      drawerColor: module.params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
+      width: r.bodyWidth, height: r.bodyHeight, columns: r.columns, rows: r.rows,
       shellColor: module.params.shellColor ?? DEFAULT_SHELF_SHELL_COLOR,
-      labelWindow: r.labelWindow, labelWindows: r.labelWindows, wideHandle: module.params.wideHandle === true });
+      drawerUnits: r.drawerUnits, faces });
   }
   const usedRows = Math.max(0, ...placed.map(module => module.row + module.rows));
   const height = usedRows * reference.cellHeight + reference.stackKeyHeight;

@@ -1,5 +1,27 @@
 # InsertForge Handoff
 
+- Los módulos usan Drawer ancho × alto en botones, recuentos, nombres automáticos y nombres de placas. Los nombres personalizados se conservan.
+
+- Reset module restaura los parámetros del módulo y hereda las opciones comunes del proyecto. Reset project restaura las opciones comunes y las de todos los módulos sin sustituir la composición. Se conservan nombres, huellas y posiciones explícitas. Ambos piden confirmación y validan que los módulos que cabían sigan teniendo sitio.
+
+- Validación física del usuario: las llaves probadas de la shell quedan firmes sin pegamento. Las del cajón requieren más esfuerzo de montaje y el cajón funciona bien con la unión pegada. Se reemplaza el aviso general de unión experimental por ayuda de montaje. Las variantes altas y combinaciones nuevas conservan sus pruebas físicas pendientes.
+
+- La vista KALLAX empieza con remates visibles y alineación trasera. View options empieza plegado y agrupa la alineación, la visibilidad y las descargas de remates. La cabecera elimina el selector duplicado; la selección se hace desde los cajones del visor.
+
+- El usuario valida las llaves encastradas en el suelo. Lap and keys las genera siempre, incluso al abrir proyectos con el antiguo ajuste desactivado. Se retira la casilla Seated floor keys y se conservan los datos de lectura.
+
+- Drawer joint design se elige en Project → Options para todos los cajones y en Selected module como ajuste por cajón. Con ajustes separados, el superior y el inferior pueden usar uniones distintas. Print setup conserva los parámetros de impresión y la holgura.
+
+- Customize drawers separately muestra Lower drawer y Upper drawer como secciones plegables. Al desactivar se aplica el bloque común a ambos y se conserva la configuración superior para recuperarla al reactivar. Los proyectos con ajustes superiores guardados se abren con el modo separado activo salvo que se haya desactivado expresamente.
+
+- Selected module agrupa ventanas, tirador y geometría, y Preview options queda para el formato, orientación y capacidad de cartas. Con shell compartida se elige cajón inferior o superior para editar perfil, divisiones, ventana, tirador y colores. La shell, el número de cajones y el fondo son comunes. Las guías y el 3MF siguen los ajustes de cada piso. Pendiente prueba física.
+
+- Drawer wall profile está junto a Drawer configuration en el bloque principal del módulo. Permite elegir paredes de altura completa en el cajón. Laterales y trasera alcanzan el frontal y se omiten los labios interiores de la shell. Se mantienen el apoyo inferior y el piso central de los módulos con dos cajones. El rebaje sigue siendo el valor por defecto. Pendiente validar la extracción con carga sin labios.
+
+- Los módulos 1 × 2, 2 × 2 y 3 × 2 permiten elegir un cajón alto o dos cajones en una shell compartida. La segunda configuración agrega un piso central y guías para cada cajón. Los sets 3MF incluyen ambos tiradores, ambos cajones y sus llaves. La vista de cartas empieza apagada en módulos de doble altura. Pendiente probar físicamente la shell compartida, en particular la flexión del piso del 3 × 2 bajo carga.
+
+- Próxima iteración de cajones apilados: estudiar dos cajones bajos dentro de una shell de 1 × 1. Evaluar si las guías laterales actuales pueden servir de apoyo para el cajón superior y cómo conservar el guiado, la extracción y la rigidez con la altura disponible.
+
 - Módulos de doble altura 1 × 2, 2 × 2 y 3 × 2 disponibles en KALLAX y en el listado de módulos. Ocupan dos filas y llevan un encaje lateral por fila. Nacen con interior abierto. Conservan el volumen de impresión del módulo de referencia y el margen si la shell cabe. Al empezar con un módulo alto en un proyecto vacío, usan 256 × 256 × 256 mm con margen de 5 mm. Las acciones de unir y dividir se mantienen para módulos de una fila. Pendiente validación del usuario y pruebas físicas de encaje, extracción y carga.
 
 - v1.2.43: usuario autoriza commit/push del bloque acumulado desde1.2.42 (inspector, contenido/nombres, colores, placas únicas/packing, proceso0,28 y triples). Check,80unitarias específicas y build correctos; flujos navegador del bloque verificados durante las iteraciones. Las notas anteriores «sin commit/push» describen el desarrollo local previo a esta entrega. Mantener pendientes las pruebas impresas de triples y sus divisiones; no dar resistencia/encaje por validados con pruebas geométricas.

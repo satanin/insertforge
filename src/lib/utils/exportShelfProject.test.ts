@@ -32,7 +32,7 @@ it('exports the widest double-height drawer with plates named for its footprint'
   try {
     const config = (await reader.getEntries()).find(entry => entry.filename === 'Metadata/model_settings.config');
     if (!config || config.directory) throw new Error('Missing plate metadata');
-    expect(await config.getData!(new TextWriter())).toContain('3×2 Shell');
+    expect(await config.getData!(new TextWriter())).toContain('3 × 2 Shell');
   } finally { await reader.close(); }
 }, 15000);
 
@@ -45,7 +45,7 @@ it('packs a triple with all connectors inside a 250 mm bed and labels its unique
     columns: 3, centerDivider: false, wideHandle: true, labelWindows: 1, manufacturing: settings } }];
   const plan = planShelfProjectPlates(project, settings);
   expect(plan.warnings).toEqual([]);
-  expect(plan.plates.some(plate => plate.name.includes('Triple Shell'))).toBe(true);
+  expect(plan.plates.some(plate => plate.name.includes('3 × 1 Shell'))).toBe(true);
   for (const plate of plan.plates) for (const piece of plate.pieces) {
     const box = jscad.measurements.measureBoundingBox(piece.geometry);
     expect(box[0][0]).toBeGreaterThanOrEqual(3 - 1e-5);
@@ -82,7 +82,7 @@ it('generates two designs once, packs five unique plates and accounts for every 
         expect(Math.max(b[0][0] - a[1][0], a[0][0] - b[1][0], b[0][1] - a[1][1], a[0][1] - b[1][1])).toBeGreaterThanOrEqual(6 - 1e-6);
       }
     }
-    const doubleShell = plan.plates.find(plate => plate.name.includes('Double Shell'))!;
+    const doubleShell = plan.plates.find(plate => plate.name.includes('2 × 1 Shell'))!;
     expect(doubleShell.pieces).toHaveLength(14); // Both sections and all twelve double-width connectors.
     const doubleModel = generate.mock.results[1].value as ReturnType<typeof manufacturing.createShelfManufacturing>;
     for (const piece of doubleShell.pieces) {
@@ -100,7 +100,7 @@ it('shares identical shells across window variants while keeping distinct drawer
   changed.params.labelWindow = false;
   const plan = planShelfProjectPlates(project, defaultShelfManufacturing);
   expect(plan.plates).toHaveLength(6);
-  expect(plan.plates.find(plate => plate.name.includes('Single Shell'))?.quantity).toBe(10);
+  expect(plan.plates.find(plate => plate.name.includes('1 × 1 Shell'))?.quantity).toBe(10);
   expect(plan.plates.filter(plate => plate.part === 'drawer').map(plate => plate.quantity).sort()).toEqual([1, 1, 1, 9]);
 });
 
@@ -143,7 +143,7 @@ it('exports every module on named Bambu plates with eight keys per split shell',
     const count = plan.plates.reduce((sum, plate) => sum + plate.pieces.length, 0);
     expect(model.match(/<object\s/g)).toHaveLength(count);
     expect(config.match(/<plate>/g)).toHaveLength(4);
-    expect(config).toContain('x2 · Single Shell');
+    expect(config).toContain('x2 · 1 × 1 Shell');
     expect(config.match(/<model_instance>/g)).toHaveLength(count);
     const ids = [...model.matchAll(/<object\s[^>]*?\bid="(\d+)"/g)].map(match => match[1]);
     for (const id of [...config.matchAll(/key="object_id" value="(\d+)"/g)].map(match => match[1]))

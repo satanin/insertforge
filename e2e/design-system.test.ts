@@ -21,12 +21,12 @@ test('complete project previews and downloads unique plates with repeat counts a
   await expect(page.locator('.previewControls output')).toHaveText('Complete project preview · 5 unique plates');
   console.log(`Unique project preview ready in ${Date.now() - start} ms`);
   await expect(editor.getByText('5 unique plates · 23 print runs', { exact: true })).toBeVisible();
-  await expect(editor.getByText(/x10 · Single Shell/)).toBeVisible();
-  await expect(editor.getByText(/x1 · Double Shell/)).toContainText('14 parts');
+  await expect(editor.getByText(/x10 · 1 × 1 Shell/)).toBeVisible();
+  await expect(editor.getByText(/x1 · 2 × 1 Shell/)).toContainText('14 parts');
   await page.locator('.moduleView').getByRole('button', { name: 'Top', exact: true }).click();
   await page.waitForTimeout(900); // Let the camera transition settle for visual inspection.
   await page.screenshot({ path: '/tmp/insertforge-unique-project-plates.png' });
-  const download = page.waitForEvent('download');
+  const download = page.waitForEvent('download', { timeout: 30_000 });
   await editor.getByRole('button', { name: 'Download project · 3MF', exact: true }).click();
   await (await download).saveAs('/tmp/kallax-unique-project-plates.3mf');
   await expect(editor.getByText(/5 plates|5 unique plates/).filter({ hasText: /Repeat each plate/ })).toContainText('23 print runs');
@@ -45,17 +45,19 @@ test('merging automatic drawers renumbers their names and retains a customised d
   const name = page.getByRole('textbox', { name: 'Name', exact: true });
   await name.fill('Cartas Magic');
   await name.press('Tab');
-  const selected = page.getByRole('combobox', { name: 'Selected drawer', exact: true });
-  await selected.selectOption('name-2');
-  await page.getByRole('button', { name: 'Merge with Card Drawer 4', exact: true }).click();
-  await expect(selected).toHaveValue('name-2');
-  await expect(name).toHaveValue('Double Card Drawer 3');
-  const expected = ['Card Drawer 1', 'Card Drawer 2', 'Double Card Drawer 3',
-    ...Array.from({ length: 7 }, (_, index) => `Card Drawer ${index + 4}`), 'Cartas Magic'];
-  await expect(selected.locator('option')).toHaveText(expected);
+  const layout = page.getByRole('group', { name: 'Front view of the KALLAX opening' });
+  await page.getByRole('button', { name: '2D layout', exact: true }).click();
+  await layout.getByRole('button', { name: 'Select Drawer 1 × 1 · 3', exact: true }).click();
+  await page.getByRole('button', { name: 'Merge with Drawer 1 × 1 · 4', exact: true }).click();
+  await expect(layout.getByRole('button', { name: 'Select Drawer 2 × 1 · 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(name).toHaveValue('Drawer 2 × 1 · 3');
+  const expected = ['Drawer 1 × 1 · 1', 'Drawer 1 × 1 · 2', 'Drawer 2 × 1 · 3',
+    ...Array.from({ length: 7 }, (_, index) => `Drawer 1 × 1 · ${index + 4}`), 'Cartas Magic'];
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules.map((module: { name: string }) => module.name))).toEqual(expected);
   await page.reload();
-  await expect(selected.locator('option')).toHaveText(expected);
+  await page.getByRole('button', { name: '2D layout', exact: true }).click();
+  await expect(layout.getByRole('button', { name: 'Select Cartas Magic', exact: true })).toBeVisible();
+  await expect(layout.getByRole('button', { name: 'Select Drawer 2 × 1 · 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('card content preserves a full KALLAX opening and rejects a format that does not fit', async ({ page }) => {
@@ -117,8 +119,12 @@ test('centred opening offers optional prototype side trims in both views', async
   }, reference);
   await page.goto('/');
   const opening = page.getByRole('region', { name: 'KALLAX opening layout' });
-  const toggle = opening.getByRole('button', { name: 'Side trims · prototype' });
+  const toggle = opening.locator('button').filter({ hasText: /^Show trims$/ });
+  await expect(toggle).toBeHidden();
+  await expect(opening.getByRole('button', { name: 'Rear aligned', exact: true })).toBeHidden();
+  await opening.getByText('View options', { exact: true }).click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(opening.getByRole('button', { name: 'Rear aligned', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(opening.getByText(/Front side space/)).toContainText('7.1 mm each');
   await expect(opening.locator('canvas').first()).toBeVisible();
   await opening.getByRole('button', { name: 'Front', exact: true }).click();
@@ -222,9 +228,8 @@ for (const theme of ['light', 'dark']) for (const density of ['balanced', 'compa
     const projectLength = editor.getByLabel('Module length · without handle (mm)', { exact: true });
     const name = editor.getByLabel('Name', { exact: true });
     const depth = editor.getByLabel('Exterior depth (mm)', { exact: true });
-    const joint = editor.locator('.jointDesignTrigger');
-    const selectedDrawer = page.getByRole('combobox', { name: 'Selected drawer', exact: true });
-    const appearances = await Promise.all([projectLength, name, depth, joint, selectedDrawer].map(field => field.evaluate(element => {
+    const joint = editor.locator('#shelf-selected-module .jointDesignTrigger');
+    const appearances = await Promise.all([projectLength, name, depth, joint].map(field => field.evaluate(element => {
       const style = getComputedStyle(element);
       return { background: style.backgroundColor, height: element.getBoundingClientRect().height, width: element.getBoundingClientRect().width };
     })));

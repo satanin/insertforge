@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { SHELF_DRAWER_COLUMNS, SHELF_DRAWER_ROWS, shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
   import { getProject, selectShelfModule, addShelfModule, canAddShelfModule, removeShelfModule, populateKallaxOpening, shelfMergeNeighbours, convertShelfDrawers } from '$lib/stores/project.svelte';
   import { getProjectCardSizes } from '$lib/utils/projectCards';
   import { layoutShelfOpening } from '$lib/models/shelfLayout';
@@ -29,7 +30,6 @@
   const selectedPlaced = $derived(layout.placed.find(module => module.id === selected?.id));
   const canAddSingle = $derived(canAddShelfModule(1));
   const canAddDouble = $derived(canAddShelfModule(2));
-  const canAddTriple = $derived(canAddShelfModule(3));
   let conversionError = $state('');
   function convert(neighbourId?: string) {
     if (!selected) return;
@@ -75,28 +75,29 @@
 
 <section class="openingView" aria-label="KALLAX opening layout">
   <header>
-    <HelpRow><h2>KALLAX opening</h2><HelpTip label="About the opening layout">3D shows the actual assembled shells, drawers and handles. Rotate and zoom to inspect them; choose a drawer using Selected drawer. The 2D layout is a front schematic with clickable drawers, identification windows and handle colours. Shell bodies are centred horizontally for equal visible side spaces, with 1.5 mm bottom fitting margin. The right connector occupies part of its side space, within the trim socket. Adding or removing a drawer repacks the opening. Furniture boards and prototype trims are excluded from project exports. Measure your furniture before printing.</HelpTip></HelpRow>
+    <HelpRow><h2>KALLAX opening</h2><HelpTip label="About the opening layout">3D shows the actual assembled shells, drawers and handles. Rotate and zoom to inspect them; click a drawer to select it. The 2D layout is a front schematic with clickable drawers, identification windows and handle colours. Shell bodies are centred horizontally for equal visible side spaces, with 1.5 mm bottom fitting margin. The right connector occupies part of its side space, within the trim socket. Adding or removing a drawer repacks the opening. Furniture boards and prototype trims are excluded from project exports. Measure your furniture before printing.</HelpTip></HelpRow>
     <span>335 × 335 mm · depth {KALLAX_REFERENCE.depth} mm</span>
     <div class="actions" role="group" aria-label="Opening view">
       <button aria-pressed={view === '2d'} onclick={() => view = '2d'}>2D layout</button>
       <button aria-pressed={view === '3d'} onclick={() => view = '3d'}>3D opening</button>
-      {#if view === '3d'}
-        <div class="alignmentControl">
-          <HelpRow><strong>Alignment</strong><HelpTip label="About assembly alignment">View placement only. Front aligned places the shell fronts at the opening. Rear aligned moves the whole assembly until the longest shell is 1.5 mm from the rear. Every drawer keeps the same frontal plane, including custom lengths. Changing project length in rear view reveals the free space in front. Parts, joints and exports are unchanged.</HelpTip></HelpRow>
-          <div class="actions" role="group" aria-label="Assembly alignment">
-            <button aria-pressed={alignment === 'front'} onclick={() => alignment = 'front'}>Front aligned</button>
-            <button aria-pressed={alignment === 'rear'} onclick={() => alignment = 'rear'}>Rear aligned</button>
-          </div>
-        </div>
-      {/if}
-      <label>Selected drawer <select value={selected?.id ?? ''} onchange={event => { selectShelfModule(event.currentTarget.value); removing = false; }}>
-        {#if !selected}<option value="">No drawer</option>{/if}
-        {#each modules as module}<option value={module.id}>{module.name}</option>{/each}
-      </select></label>
     </div>
-    <HelpRow><button aria-pressed={showTrims} onclick={() => showTrims = !showTrims}>Side trims · prototype</button><HelpTip label="About prototype side trims">V2 trims have equal visible body widths and fronts flush with the shells. They attach to existing dovetails: male on the left, female on the right. Carriers extend 35 mm behind the front, leaving 0.5 mm clearance from furniture. Inspect / print side trims offers individual 3MF samples with insertion instructions. Project exports exclude these prototypes. Physical fit of V2 still needs testing.</HelpTip></HelpRow>
-    <ShelfTrimPrototype trims={layout.trims} rowHeight={trimRowHeight} settings={trimPrintSettings} topTrims={topTrimPlan.pieces} topTrimError={topTrimPlan.error} bottomSupports={bottomSupportPlan.pieces} bottomSupportError={bottomSupportPlan.error} colour={trimColor} />
-    {#if layout.placed.length}<output>Front side space · {layout.sideGap.toFixed(1)} mm each{showTrims ? ' · trims preview only' : ''}</output>{/if}
+    <details class="viewOptions">
+      <summary>View options</summary>
+      <div class="viewOptionsBody">
+        {#if view === '3d'}
+          <div class="alignmentControl">
+            <HelpRow><strong>Alignment</strong><HelpTip label="About assembly alignment">View placement only. Front aligned places the shell fronts at the opening. Rear aligned moves the whole assembly until the longest shell is 1.5 mm from the rear. Every drawer keeps the same frontal plane, including custom lengths. Changing project length in rear view reveals the free space in front. Parts, joints and exports are unchanged.</HelpTip></HelpRow>
+            <div class="actions" role="group" aria-label="Assembly alignment">
+              <button aria-pressed={alignment === 'front'} onclick={() => alignment = 'front'}>Front aligned</button>
+              <button aria-pressed={alignment === 'rear'} onclick={() => alignment = 'rear'}>Rear aligned</button>
+            </div>
+          </div>
+        {/if}
+        <HelpRow><button aria-pressed={showTrims} onclick={() => showTrims = !showTrims}>Show trims</button><HelpTip label="About prototype side trims">V2 trims have equal visible body widths and fronts flush with the shells. They attach to existing dovetails: male on the left, female on the right. Carriers extend 35 mm behind the front, leaving 0.5 mm clearance from furniture. Inspect / print side trims offers individual 3MF samples with insertion instructions. Project exports exclude these prototypes. Physical fit of V2 still needs testing.</HelpTip></HelpRow>
+        <ShelfTrimPrototype trims={layout.trims} rowHeight={trimRowHeight} settings={trimPrintSettings} topTrims={topTrimPlan.pieces} topTrimError={topTrimPlan.error} bottomSupports={bottomSupportPlan.pieces} bottomSupportError={bottomSupportPlan.error} colour={trimColor} />
+        {#if layout.placed.length}<output>Front side space · {layout.sideGap.toFixed(1)} mm each{showTrims ? ' · trims preview only' : ''}</output>{/if}
+      </div>
+    </details>
   </header>
   <div class="drawing">
     <div class="openingCanvas" class:hidden={view !== '3d'}>
@@ -115,15 +116,18 @@
           class:selected={module.id === selected?.id}>
           <title>{module.name} · {module.width.toFixed(1)} × {module.height.toFixed(1)} mm</title>
           <rect class="shell" x={module.x} y={module.y} width={module.width} height={module.height} fill={module.shellColor} stroke="#263744" stroke-width="1" />
-          <rect class="drawerFace" x={module.x + 4} y={module.y + 5} width={module.width - 8} height={module.height - 9} rx="1" fill={module.drawerColor} />
-          {#if module.labelWindow}
-            {#each Array(module.labelWindows) as _, index}
-              <rect aria-label="Identification window" x={module.x + 10 + index * (module.width - 16) / module.labelWindows} y={module.y + 24}
-                width={(module.width - 16) / module.labelWindows - 4} height={module.height / module.rows - 54} rx="1" fill="#d9c7a7" />
+          {#each module.faces as face, tier}
+          {@const top = module.y + tier * module.height / module.drawerUnits}
+          <rect class="drawerFace" x={module.x + 4} y={top + 5} width={module.width - 8} height={module.height / module.drawerUnits - 9} rx="1" fill={face.drawerColor} />
+          {#if face.labelWindow}
+            {#each Array(face.labelWindows) as _, index}
+              <rect aria-label="Identification window" x={module.x + 10 + index * (module.width - 16) / face.labelWindows} y={top + 24}
+                width={(module.width - 16) / face.labelWindows - 4} height={module.height / module.rows - 54} rx="1" fill="#d9c7a7" />
             {/each}
           {/if}
-          <rect x={module.x + (module.wideHandle ? 7 : module.width * 0.18)} y={module.y + 8} width={module.wideHandle ? module.width - 14 : module.width * 0.64} height="12" rx="1" fill={module.color} />
-          <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 8} text-anchor="middle" fill="#e8f0f5" font-size="8">{module.rows === 2 ? `${module.columns} × 2` : module.columns === 3 ? 'Triple' : module.columns === 2 ? 'Double' : 'Single'}</text>
+          <rect x={module.x + (face.wideHandle ? 7 : module.width * 0.18)} y={top + 8} width={face.wideHandle ? module.width - 14 : module.width * 0.64} height="12" rx="1" fill={face.color} />
+          {/each}
+          <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 8} text-anchor="middle" fill="#e8f0f5" font-size="8">{shelfDrawerFootprint(module.columns, module.rows)}</text>
           <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 20} text-anchor="middle" fill="#e8f0f5" font-size="6">{modules.findIndex(item => item.id === module.id) + 1}</text>
           {#if module.id === selected?.id}
             <rect class="selectionOutline" x={module.x + 1.5} y={module.y + 1.5} width={module.width - 3} height={module.height - 3} rx="1" />
@@ -143,22 +147,25 @@
   </div>
   {#if geometryError}<p role="alert">{geometryError}</p>{/if}
   <footer>
-    <output>{layout.placed.length} drawers in opening · {layout.placed.filter(module => module.rows === 1 && module.columns === 1).length} single · {layout.placed.filter(module => module.rows === 1 && module.columns === 2).length} double{#if layout.placed.some(module => module.rows === 1 && module.columns === 3)} · {layout.placed.filter(module => module.rows === 1 && module.columns === 3).length} triple{/if}{#if layout.placed.some(module => module.rows === 2)} · {layout.placed.filter(module => module.rows === 2).length} double-height{/if}</output>
-    <div class="actions" aria-label="Add drawers">
-      {#if !modules.length}<button onclick={populateKallaxOpening}>Use default · 10 single + 1 double</button>{/if}
-      <button disabled={!canAddSingle} onclick={() => { removing = false; addShelfModule(1, true); }}>+ Single drawer</button>
-      <button disabled={!canAddDouble} onclick={() => { removing = false; addShelfModule(2, true); }}>+ Double drawer</button>
-      <button disabled={!canAddTriple} onclick={() => { removing = false; addShelfModule(3, true); }}>+ Triple drawer</button>
-    </div>
-    <div class="actions" role="group" aria-label="Add double-height drawers">
-      {#each [1, 2, 3] as columns}
-        <button disabled={!canAddShelfModule(columns as 1 | 2 | 3, 2)} onclick={() => { removing = false; addShelfModule(columns as 1 | 2 | 3, true, 2); }}>+ Drawer {columns} × 2</button>
-      {/each}
-    </div>
+    <output>{layout.placed.length} drawers in opening{#each SHELF_DRAWER_ROWS as rows}{#each SHELF_DRAWER_COLUMNS as columns}
+      {@const count = layout.placed.filter(module => module.columns === columns && module.rows === rows).length}
+      {#if count} · {count} × Drawer {shelfDrawerFootprint(columns, rows)}{/if}
+    {/each}{/each}</output>
+    {#if !modules.length}<button onclick={populateKallaxOpening}>Use default layout</button>{/if}
+    {#each SHELF_DRAWER_ROWS as rows}
+      <div class="drawerSizes" role="group" aria-label={`Add drawers · ${rows === 1 ? 'one row' : 'two rows'}`}>
+        {#each SHELF_DRAWER_COLUMNS as columns}
+          <button disabled={!canAddShelfModule(columns, rows)} onclick={() => {
+            removing = false;
+            addShelfModule(columns, true, rows);
+          }}>+ Drawer {shelfDrawerFootprint(columns, rows)}</button>
+        {/each}
+      </div>
+    {/each}
     {#if !canAddSingle && !canAddDouble}
       <output class="spaceStatus">No space for another drawer with the current settings. Delete a drawer to free cells.</output>
     {:else if !canAddDouble}
-      <output class="spaceStatus">No two adjacent cells available for a double drawer with the current settings.</output>
+      <output class="spaceStatus">No two adjacent cells available for Drawer 2 × 1 with the current settings.</output>
     {/if}
     {#if selected}
       <div class="selectedActions">
@@ -176,7 +183,7 @@
       <HelpRow>
         <div class="actions">
           {#if selectedPlaced.columns > 1}
-            <button onclick={() => convert()}>Split into {selectedPlaced.columns === 3 ? 'three' : 'two'} single drawers</button>
+            <button onclick={() => convert()}>Split into {selectedPlaced.columns} × Drawer 1 × 1</button>
           {/if}
           {#if selectedPlaced.columns < 3}
             {#each mergeCandidates as neighbour}
@@ -217,8 +224,6 @@
   .drawing { position: relative; flex: 1; min-height: 240px; display: flex; justify-content: center; }
   .openingCanvas { position: absolute; inset: 0; }
   .hidden { visibility: hidden; }
-  label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
-  select { font: inherit; color: var(--fg); background: var(--inputBg); border: var(--borderThin); border-radius: 0.35rem; padding: 0.4rem; max-width: 15rem; }
   button[aria-pressed='true'] { border-color: var(--fgPrimary); }
   [role='alert'] { color: #ed987d; }
   svg { width: 100%; max-width: 680px; height: 100%; min-height: 240px; }
@@ -232,6 +237,11 @@
   .selectedActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; border-top: var(--borderThin); padding-top: 0.65rem; }
   .actionLabel { font-size: 0.85rem; overflow-wrap: anywhere; }
   .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+  .drawerSizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-gap, 0.5rem); }
+  .drawerSizes > button { min-width: 0; white-space: normal; }
+  .viewOptions[open] { flex-basis: 100%; }
+  .viewOptions summary { width: fit-content; padding: 0.45rem 0.65rem; color: var(--fg); background: var(--contrastLow); border: var(--borderThin); border-radius: 0.35rem; cursor: pointer; font-weight: 600; }
+  .viewOptionsBody { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; padding-top: 0.65rem; }
   .alignmentControl { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; padding: 0.5rem 0.65rem; border: 1px solid var(--shelf-control-border); border-radius: 0.5rem; background: var(--inputBg); font-size: 0.85rem; }
   button { font: inherit; color: var(--fg); padding: 0.45rem 0.65rem; background: var(--contrastLow); border: var(--borderThin); border-radius: 0.35rem; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--fgPrimary); outline-offset: 2px; }

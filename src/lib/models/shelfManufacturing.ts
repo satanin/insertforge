@@ -2,7 +2,7 @@ import jscad from '@jscad/modeling';
 import { packShelfPrintPieces } from './shelfPlatePacking';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { CardSize } from '$lib/types/project';
-import { createShelfDrawerParts, resolveShelfDrawer, shelfPrintGeometry, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
+import { createShelfDrawerParts, resolveShelfDrawer, shelfPrintGeometry, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
 
 export interface ShelfManufacturingSettings {
   split: boolean;
@@ -12,6 +12,7 @@ export interface ShelfManufacturingSettings {
   margin: number;
   jointClearance: number;
   jointStyle?: 'keys' | 'lap-keys' | 'divider-dovetail';
+  /** Legacy project setting. Lap and keys now always includes floor keys. */
   floorKeys?: boolean;
   /** Legacy compatibility only; exports always use Extra Draft. */
   bambuProcess?: 'standard' | 'draft';
@@ -93,7 +94,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
   let drawerCuts = settings.split && !errors.length ? balancedCuts(r.drawerDepth, drawerLimit, r.rampEnd + 20, 25) : [];
   const hybrid = settings.jointStyle === 'lap-keys';
   const divider = settings.jointStyle === 'divider-dovetail';
-  const floorKeys = hybrid && settings.floorKeys === true;
+  const floorKeys = hybrid;
   const lapWeb = (p.drawerFloor - LAP_GAP) / 2;
   if (settings.jointStyle !== undefined && !['keys', 'lap-keys', 'divider-dovetail'].includes(settings.jointStyle)) errors.push('Unknown joint style.');
   if (divider && drawerCuts.length) {
@@ -133,7 +134,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
   return { valid: !errors.length, errors, settings, shellCuts, drawerCuts, hybrid, divider, floorKeys, lapWeb, dividerDepth: DIVIDER_DEPTH,
     lapLength: LAP_LENGTH, lapGap: LAP_GAP, keySeatDepth: KEY_HEAD + KEY_SETBACK, drawerWall: p.drawerWall,
     drawerFloor: p.drawerFloor, sampleWidth: floorKeys ? 42 : 30,
-    shellCount: shellCuts.length + 1, drawerCount: drawerCuts.length + 1, resolved: r };
+    shellCount: shellCuts.length + 1, drawerCount: (drawerCuts.length + 1) * r.drawerUnits, resolved: r };
 }
 // Longitudinal double dovetail: heads resist axial pull; 45° shoulders print from the floor.
 // Through-wall keys stay 0.1 mm inside both faces, so neither cards nor external interfaces shrink.
@@ -224,17 +225,37 @@ function dividerJoint(width: number, seam: number, floor: number, height: number
   };
 }
 export function createShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]) {
+  const lower = createShelfManufacturingCore(p, cards);
+  const distinctUpper = lower.resolved.drawerUnits === 2 && !!p.upperDrawer && p.separateDrawerSettings !== false;
+  if (!distinctUpper) return { ...lower, distinctUpper };
+  const upper = createShelfManufacturingCore(upperShelfDrawerParams(p), cards);
+  const upperItems = upper.items.filter(item => item.part === 'drawer' || item.part === 'handle');
+  const items = lower.items.map(item => {
+    if (item.part === 'drawer' || item.part === 'handle') return { ...item, quantity: 1, name: `Lower · ${item.name}` };
+    return item;
+  });
+  items.push(...upperItems.map(item => ({ ...item, id: `upper-${item.id}`, name: `Upper · ${item.name}` })));
+  for (const item of upper.items.filter(item => item.part === 'key')) {
+    if (!items.some(existing => existing.id === item.id)) items.push(item);
+  }
+  const assembly = [...lower.assembly, ...upper.assembly.filter(item => item.owner !== 'shell')
+    .map(item => ({ ...item, upper: true }))];
+  return { ...lower, items, assembly, distinctUpper };
+}
+
+function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[]) {
   const plan = resolveShelfManufacturing(p, cards);
   if (!plan.valid) throw new Error(plan.errors.join(' '));
   const parts = createShelfDrawerParts(p, cards), r = plan.resolved, s = plan.settings;
   const items: ShelfManufacturingItem[] = [], keyGroups = new Map<string, { geometry: Geom3; quantity: number; thickness: number; owner: 'shell' | 'drawer' }>();
-  const assembly: { part: ShelfPartId | 'key'; owner: 'shell' | 'drawer' | 'handle'; section: number; geometry: Geom3 }[] = [];
+  const assembly: { part: ShelfPartId | 'key'; owner: 'shell' | 'drawer' | 'handle'; section: number; geometry: Geom3; upper?: boolean }[] = [];
   const add = (id: string, name: string, part: ShelfManufacturingItem['part'], geometry: Geom3, oriented: Geom3, quantity = 1) => {
     if ((part === 'drawer' || part === 'shell') && parts[part].color) {
       geometry = jscad.colors.colorize(parts[part].color!, geometry);
       oriented = jscad.colors.colorize(parts[part].color!, oriented);
     }
-    items.push({ id, name, part, geometry, quantity, assembledSize: dimensions(geometry), ...fitShelfPrint(oriented, s) });
+    const copies = part === 'drawer' || part === 'handle' ? r.drawerUnits : quantity;
+    items.push({ id, name, part, geometry, quantity: copies, assembledSize: dimensions(geometry), ...fitShelfPrint(oriented, s) });
   };
   for (const part of ['shell', 'drawer'] as const) {
     const dividerDrawer = part === 'drawer' && plan.divider;
@@ -303,7 +324,9 @@ export function createShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]
       const key = seated ? seatedKey(site.thickness, s.jointClearance) : flatKey(thickness, s.jointClearance);
       const groupId = `${seated ? 'seated-key' : 'key'}-${site.thickness.toFixed(3)}`;
       const existing = keyGroups.get(groupId);
-      if (existing) existing.quantity++; else keyGroups.set(groupId, { geometry: key, quantity: 1, thickness: site.thickness, owner: part });
+      const quantity = part === 'drawer' ? r.drawerUnits : 1;
+      if (existing) existing.quantity += quantity;
+      else keyGroups.set(groupId, { geometry: key, quantity, thickness: site.thickness, owner: part });
       assembly.push({ part: 'key', owner: part, section: cuts.indexOf(site.y), geometry: seated
         ? placeKey(normalGeometry(key, site), site) : placeKey(key, { ...site,
           ...(site.wall === 'side' ? { x: site.x + 0.1 } : { z: site.z + 0.1 }) }) });
@@ -441,6 +464,7 @@ export function shelfJointPreview(model: ReturnType<typeof createShelfManufactur
   const geoms = model.assembly.map(item => {
     const offset: [number, number, number] = item.owner === 'shell' ? [0, 0, 0]
       : [...model.drawerOffset];
+    if (item.upper) offset[2] += model.resolved.cellHeight;
     if (item.owner !== 'shell') offset[0] += model.resolved.width + 30;
     offset[1] += travel * (item.section + (item.part === 'key' ? 0.5 : 0));
     const color: [number, number, number, number] = item.part === 'key' ? [0.95, 0.64, 0.25, 1] : item.owner === 'shell'
@@ -488,7 +512,9 @@ export function shelfBedPreview(item: ShelfManufacturingItem, s: ShelfManufactur
 export function shelfManufacturingSets(model: ReturnType<typeof createShelfManufacturing>, combineDrawerHandle = false) {
   return (['shell', 'drawer', 'handle'] as const).filter(part => !combineDrawerHandle || part !== 'handle').map(part => {
     const items = model.items.filter(item => item.part === part || (combineDrawerHandle && part === 'drawer' && item.part === 'handle'));
-    const pieces = items.map(item => ({ name: item.name, geometry: item.printGeometry, size: item.size, key: false }));
+    const pieces = items.flatMap(item => Array.from({ length: item.quantity }, () => ({
+      name: item.name, geometry: item.printGeometry, size: item.size, key: false
+    })));
     if (part !== 'handle') {
       const keys = model.assembly.filter(item => item.part === 'key' && item.owner === part);
       for (const item of model.items.filter(item => item.part === 'key')) {
@@ -496,7 +522,8 @@ export function shelfManufacturingSets(model: ReturnType<typeof createShelfManuf
           const size = dimensions(key.geometry);
           return Math.abs(Math.min(...size) - item.size[2]) < 0.001;
         }).length;
-        for (let i = 0; i < count; i++) pieces.push({
+        const copies = part === 'drawer' && !model.distinctUpper ? model.resolved.drawerUnits : 1;
+        for (let i = 0; i < count * copies; i++) pieces.push({
           name: item.name, geometry: item.printGeometry, size: item.size, key: true
         });
       }

@@ -18,6 +18,10 @@ export interface ShelfDrawerParams {
   bottomTracks?: boolean;
   columns?: 1 | 2 | 3;
   rows?: 1 | 2;
+  stackedDrawers?: boolean;
+  upperDrawer?: ShelfDrawerTierOptions;
+  separateDrawerSettings?: boolean;
+  fullHeightWalls?: boolean;
   centerDivider?: boolean;
   /** Number of longitudinal compartments when dividers are enabled; defaults to module width. */
   interiorRows?: 2 | 3;
@@ -26,6 +30,16 @@ export interface ShelfDrawerParams {
   /** Oriented card envelope used to size the structure before content was changed.
    * A snapshot, independent of the card catalogue and the current contents. */
   systemCardEnvelope?: { width: number; height: number };
+}
+export type ShelfDrawerTierOptions = Partial<Pick<ShelfDrawerParams,
+  'fullHeightWalls' | 'centerDivider' | 'interiorRows' | 'labelWindow' | 'labelWindows' | 'wideHandle' | 'drawerColor' | 'handleColor'>> &
+  { customWindow?: boolean; jointStyle?: ShelfManufacturingSettings['jointStyle'] };
+
+export function upperShelfDrawerParams(params: ShelfDrawerParams): ShelfDrawerParams {
+  const { jointStyle, customWindow: _customWindow, ...drawerOptions } = (params.separateDrawerSettings !== false ? params.upperDrawer : undefined) ?? {};
+  return { ...params, ...drawerOptions,
+    ...(jointStyle && params.manufacturing ? { manufacturing: { ...params.manufacturing, jointStyle } } : {}),
+    rows: 1, stackedDrawers: false, upperDrawer: undefined };
 }
 export interface ShelfDrawerModule { id: string; name: string; nameMode?: 'auto' | 'custom'; type: 'card-drawer'; params: ShelfDrawerParams; placement?: { column: number; row: number }; customSettings?: { depth?: boolean; labelWindow?: boolean }; }
 export interface ShelfFrameParams { columns: number; rows: number; pitchWidth: number; pitchHeight: number; depth: number; wall: number; }
@@ -133,7 +147,8 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
   const trackHeight = bottomTracks ? 0.5 : 0, trackWidth = Math.max(3, p.drawerWall);
   const drawerZ = panelThickness + trackHeight;
   const cellHeight = drawerZ + standardDrawerHeight + p.slidingClearance + roofThickness;
-  const extraHeight = rows === 2 ? cellHeight : 0;
+  const drawerUnits = rows === 2 && p.stackedDrawers === true ? 2 : 1;
+  const extraHeight = rows === 2 && drawerUnits === 1 ? cellHeight : 0;
   const drawerHeight = standardDrawerHeight + extraHeight;
   const labelZ = p.drawerFloor + extraHeight;
   const availableCardWidth = (drawerWidth - 2 * p.drawerWall - (centerDivider ? (compartments - 1) * p.drawerWall : 0)) / cardRows - 2 * p.cardClearance;
@@ -149,23 +164,25 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
   const frontOverhang = 0;
   const bodyWidth = drawerWidth + panelThickness + shellSkin + 2 * sideGap;
   // Only bottom/left contain female sockets and need the thicker backing.
-  const bodyHeight = cellHeight + extraHeight;
-  const sideHeight = p.drawerFloor + systemCardHeight * 0.5 + extraHeight;
+  const bodyHeight = cellHeight * rows;
+  const fullHeightWalls = p.fullHeightWalls === true;
+  const rebatedHeight = p.drawerFloor + systemCardHeight * 0.5 + extraHeight;
+  const sideHeight = fullHeightWalls ? drawerHeight : rebatedHeight;
   const rampStart = Math.min(drawerDepth * 0.15, frontThickness + 14);
   const rampEnd = Math.min(drawerDepth - p.drawerWall, rampStart + Math.min(55, drawerDepth * 0.35));
   const lipStart = rampEnd + p.slidingClearance;
-  const lipZ = drawerZ + sideHeight + lipClearance;
+  const lipZ = drawerZ + rebatedHeight + lipClearance;
   const stackKeyHeight = stacking ? JOINT_HEIGHT : 0;
   return { valid: errors.length === 0, errors,
     width: bodyWidth + stackKeyHeight, depth: p.depth, height: bodyHeight + stackKeyHeight,
-    bodyWidth, bodyHeight, cellWidth, cellHeight, columns, rows, centerDivider, compartments, cardRows, labelWindows, labelSlotXs, wideHandle, drawerWidth, drawerDepth, drawerHeight, drawerZ,
-    capacity: content.capacity * cardRows, capacityPerRow: content.capacity, cardWidth: content.cardWidth, cardHeight: content.cardHeight,
+    bodyWidth, bodyHeight, cellWidth, cellHeight, columns, rows, drawerUnits, centerDivider, compartments, cardRows, labelWindows, labelSlotXs, wideHandle, drawerWidth, drawerDepth, drawerHeight, drawerZ,
+    capacity: content.capacity * cardRows * drawerUnits, capacityPerRow: content.capacity, cardWidth: content.cardWidth, cardHeight: content.cardHeight,
     cardThickness: content.cardThickness, frontThickness, panelThickness, shellSkin, roofThickness, socketWebThickness, bottomTracks, trackHeight, trackWidth,
     frontReserve, handleWall, handleTongueThickness, handleDrop, handleRise, handleSeatDepth, handleBayDepth,
     handleStopHeight, handleStopWidth, handleStopZ, labelHandleGap,
     handleHeight: handleDrop, sideGap, frontOverhang,
     handleClearance, handleRetention,
-    sideHeight, rampStart, rampEnd, lipStart, lipClearance, lipThickness, lipRootThickness, lipZ,
+    fullHeightWalls, sideHeight, rampStart, rampEnd, lipStart, lipClearance, lipThickness, lipRootThickness, lipZ,
     systemCardWidth, systemCardHeight, availableCardWidth, availableCardHeight,
     stacking, stackKeyHeight, stackClearance: JOINT_GAP,
     socketWeb: stacking ? panelThickness - JOINT_HEIGHT - JOINT_GAP : 0,
@@ -233,7 +250,8 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[]) 
   const leftLip = alongY(polygon({ points: lipPoints }), r.lipStart, p.depth - skin + 0.1);
   const rightLip = alongY(polygon({ points: lipPoints.map(([x, z]): [number, number] => [r.bodyWidth - skin + s - x, z]).reverse() }),
     r.lipStart, p.depth - skin + 0.1);
-  const guideLips = union(leftLip, rightLip);
+  const standardLips = union(leftLip, rightLip);
+  const guideLips = r.fullHeightWalls ? jscad.geometries.geom3.create() : standardLips;
   const male: Geom3[] = [], female: Geom3[] = [];
   if (r.stacking) {
     const rail = alongY(jointProfile(), r.jointStart, p.depth);
@@ -249,14 +267,21 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[]) 
       female.push(translate([0, 0, z], rotateY(Math.PI / 2, socket)));
     }
   }
-  const shellBase = union(floor, leftWall, rightWall, back, roof, ...tracks, guideLips, ...male);
+  const upperTracks = r.drawerUnits === 2 ? tracks.map(track => translate([0, 0, r.cellHeight], track)) : [];
+  const middleFloor = r.drawerUnits === 2 ? [translate([0, 0, r.cellHeight], floor)] : [];
+  const guideTiers = r.fullHeightWalls ? [] : [0];
+  if (r.drawerUnits === 2 && !upperShelfDrawerParams(p).fullHeightWalls) guideTiers.push(r.cellHeight);
+  const shellBase = union(floor, leftWall, rightWall, back, roof, ...middleFloor, ...tracks, ...upperTracks,
+    ...guideTiers.map(z => translate([0, 0, z], standardLips)), ...male);
   const shell = female.length ? subtract(shellBase, ...female) : shellBase;
-  const cutawayBase = union(floor, leftWall, back, ...tracks, leftLip);
+  const cutawayBase = union(floor, leftWall, back, ...middleFloor, ...tracks, ...upperTracks,
+    ...guideTiers.map(z => translate([0, 0, z], leftLip)));
   const shellCutaway = female.length ? subtract(cutawayBase, ...female) : cutawayBase;
   const sideHeight = r.sideHeight;
   const rampStart = Math.min(d * 0.15, r.frontThickness + 14);
   const rampEnd = Math.min(d - t, rampStart + Math.min(55, d * 0.35));
-  const sidePoints: [number, number][] = [[0, f], [d, f], [d, sideHeight],
+  const sidePoints: [number, number][] = r.fullHeightWalls ? [[0, f], [d, f], [d, h], [0, h]]
+    : [[0, f], [d, f], [d, sideHeight],
     [rampEnd, sideHeight], [rampStart, h], [0, h]];
   const faceLeft = -r.frontOverhang, faceWidth = w + 2 * r.frontOverhang;
   const frontBase = block(faceLeft, 0, f, faceWidth, r.frontThickness, h - f);
@@ -372,8 +397,10 @@ export function shelfExplodeOffsets(amount: number, drawerDepth: number, handleH
 export type ShelfPreviewCote = { part: string; bounds: [[number, number, number], [number, number, number]] };
 
 export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extraction: number, contents: boolean,
-  options: { cutaway?: boolean; stack?: boolean; adjacent?: boolean; print?: boolean; cotes?: ShelfPreviewCote[]; assembledDrawer?: Geom3; cardSpans?: [number, number][] } = {}) {
+  options: { cutaway?: boolean; stack?: boolean; adjacent?: boolean; print?: boolean; cotes?: ShelfPreviewCote[]; assembledDrawer?: Geom3; assembledUpper?: Geom3; cardSpans?: [number, number][]; upperCardSpans?: [number, number][] } = {}) {
   const parts = createShelfDrawerParts(p, cards), r = parts.resolved;
+  const upperParams = r.drawerUnits === 2 && p.upperDrawer && p.separateDrawerSettings !== false ? upperShelfDrawerParams(p) : null;
+  const upper = upperParams ? createShelfDrawerParts(upperParams, cards) : null;
   const drawer = options.assembledDrawer ?? parts.drawer;
   const color = (geom: Geom3, rgb: [number, number, number]) => jscad.colors.colorize([...rgb, 1], geom);
   const geoms: Geom3[] = [];
@@ -395,31 +422,40 @@ export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extr
       for (const [part, geom] of Object.entries(measured))
         options.cotes.push({ part, bounds: jscad.measurements.measureBoundingBox(geom) });
     }
-    geoms.push(color(options.cutaway ? parts.shellCutaway : parts.shell, shelfPartRgb(p.shellColor, DEFAULT_SHELF_SHELL_COLOR)),
-      color(translate(offset, drawer), shelfPartRgb(p.drawerColor, DEFAULT_SHELF_DRAWER_COLOR)), color(translate(handleOffset, parts.handle), shelfPartRgb(p.handleColor)));
+    const addDrawers = (drawerPosition: [number, number, number], handlePosition: [number, number, number]) => {
+      for (let tier = 0; tier < r.drawerUnits; tier++) {
+        const lift: [number, number, number] = [0, 0, tier * r.cellHeight];
+        const tierParams = tier && upperParams ? upperParams : p;
+        geoms.push(color(translate(lift, translate(drawerPosition, tier && upper ? options.assembledUpper ?? upper.drawer : drawer)), shelfPartRgb(tierParams.drawerColor, DEFAULT_SHELF_DRAWER_COLOR)),
+          color(translate(lift, translate(handlePosition, tier && upper ? upper.handle : parts.handle)), shelfPartRgb(tierParams.handleColor)));
+      }
+    };
+    geoms.push(color(options.cutaway ? parts.shellCutaway : parts.shell, shelfPartRgb(p.shellColor, DEFAULT_SHELF_SHELL_COLOR)));
+    addDrawers(offset, handleOffset);
     const neighbours = [...(options.stack && r.stacking ? [[0, 0, r.bodyHeight]] : []),
       ...(options.adjacent && r.stacking ? [[r.bodyWidth, 0, 0]] : [])];
     for (const position of neighbours) {
       const pos = position as [number, number, number];
       geoms.push(color(translate(pos, parts.shell), shelfPartRgb(p.shellColor, DEFAULT_SHELF_SHELL_COLOR)));
       const drawerPos = parts.drawerOffset.map((v, i) => v + pos[i]) as [number, number, number];
-      geoms.push(color(translate(drawerPos, drawer), shelfPartRgb(p.drawerColor, DEFAULT_SHELF_DRAWER_COLOR)),
-        color(translate(drawerPos, parts.handle), shelfPartRgb(p.handleColor)));
+      addDrawers(drawerPos, drawerPos);
     }
-    if (contents) {
-      const dividerThickness = r.centerDivider ? p.drawerWall : 0;
-      const rowWidth = (r.drawerWidth - 2 * p.drawerWall - (r.cardRows - 1) * dividerThickness) / r.cardRows;
-      const spans = options.cardSpans ?? [[r.frontReserve + p.cardClearance,
-        r.frontReserve + p.cardClearance + r.capacityPerRow * r.cardThickness]];
-      for (let column = 0; column < r.cardRows; column++) for (const [start, end] of spans) {
-        const depth = Math.floor((end - start) / r.cardThickness) * r.cardThickness;
+    if (contents) for (let tier = 0; tier < r.drawerUnits; tier++) {
+      const tierDimensions = tier && upper ? upper.resolved : r;
+      const tierOffset: [number, number, number] = [offset[0], offset[1], offset[2] + tier * r.cellHeight];
+      const dividerThickness = tierDimensions.centerDivider ? p.drawerWall : 0;
+      const rowWidth = (tierDimensions.drawerWidth - 2 * p.drawerWall - (tierDimensions.cardRows - 1) * dividerThickness) / tierDimensions.cardRows;
+      const spans = (tier && upper ? options.upperCardSpans : options.cardSpans) ?? [[tierDimensions.frontReserve + p.cardClearance,
+        tierDimensions.frontReserve + p.cardClearance + tierDimensions.capacityPerRow * tierDimensions.cardThickness]];
+      for (let column = 0; column < tierDimensions.cardRows; column++) for (const [start, end] of spans) {
+        const depth = Math.floor((end - start) / tierDimensions.cardThickness) * tierDimensions.cardThickness;
         if (depth <= 0) continue;
-        geoms.push(color(translate(offset, block(p.drawerWall + (rowWidth - r.cardWidth) / 2 + column * (rowWidth + dividerThickness), start,
-          p.drawerFloor, r.cardWidth, depth, r.cardHeight)), [0.8, 0.62, 0.35]));
+        geoms.push(color(translate(tierOffset, block(p.drawerWall + (rowWidth - tierDimensions.cardWidth) / 2 + column * (rowWidth + dividerThickness), start,
+          p.drawerFloor, tierDimensions.cardWidth, depth, tierDimensions.cardHeight)), [0.8, 0.62, 0.35]));
       }
-      if (r.labelWindow) for (const x of r.labelSlotXs) geoms.push(color(translate(offset,
-        block(x + 0.3, r.labelSlotY + (r.labelSlotDepth - r.premiumThickness) / 2, r.labelZ,
-          r.labelWidth, r.premiumThickness, r.labelHeight)), [0.85, 0.78, 0.62]));
+      if (tierDimensions.labelWindow) for (const x of tierDimensions.labelSlotXs) geoms.push(color(translate(tierOffset,
+        block(x + 0.3, tierDimensions.labelSlotY + (tierDimensions.labelSlotDepth - tierDimensions.premiumThickness) / 2, tierDimensions.labelZ,
+          tierDimensions.labelWidth, tierDimensions.premiumThickness, tierDimensions.labelHeight)), [0.85, 0.78, 0.62]));
     }
   }
   return jscad.geometries.geom3.create(geoms.flatMap(g => jscad.geometries.geom3.toPolygons(g).map(poly => ({ ...poly, color: g.color }))));

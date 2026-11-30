@@ -1,17 +1,23 @@
 import type { ShelfDrawerModule, ShelfModule } from './shelfStorage';
 
-const legacyBase = /^(?:(?:(?:Double|Triple)\s+)?Card\s+Drawer(?:\s+\d+)?|Double\s+drawer\s+2[×x]1(?:\s+\d+)?)(?:\s*(?:·\s*)?(?:left|right))*$/i;
+const generatedBase = /^(?:(?:(?:Double|Triple)\s+)?Card\s+Drawer(?:\s+\d+)?|Double\s+drawer\s+2[×x]1(?:\s+\d+)?|(?:Card\s+)?Drawer\s+[1-3]\s*[×x]\s*[12]\s*·\s*\d+)(?:\s*(?:·\s*)?(?:left|right))*$/i;
+
+export const SHELF_DRAWER_COLUMNS = [1, 2, 3] as const;
+export const SHELF_DRAWER_ROWS = [1, 2] as const;
+
+export function shelfDrawerFootprint(columns: number, rows = 1): string {
+  return `${columns} × ${rows}`;
+}
 
 export function isAutomaticShelfDrawerName(module: ShelfDrawerModule): boolean {
   if (module.nameMode) return module.nameMode === 'auto';
   // Only recognise complete names emitted by older versions. A compound with
   // even one custom segment is retained, rather than guessing the user's intent.
-  return module.name.split('+').every(part => legacyBase.test(part.trim()));
+  return module.name.split('+').every(part => generatedBase.test(part.trim()));
 }
 
 export function shelfDrawerBaseName(columns: number, ordinal: number, rows = 1): string {
-  if (rows === 2) return `Card Drawer ${columns}×2 · ${ordinal}`;
-  return `${columns === 3 ? 'Triple Card Drawer' : columns === 2 ? 'Double Card Drawer' : 'Card Drawer'} ${ordinal}`;
+  return `Drawer ${shelfDrawerFootprint(columns, rows)} · ${ordinal}`;
 }
 
 /** Custom drawers occupy an ordinal, but their names are never rewritten. */

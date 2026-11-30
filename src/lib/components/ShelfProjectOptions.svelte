@@ -1,18 +1,27 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { getProject, applyShelfProjectOptions } from '$lib/stores/project.svelte';
+  import { ConfirmActionButton } from '@tableslayer/ui';
+  import { getProject, applyShelfProjectOptions, resetShelfDefaults } from '$lib/stores/project.svelte';
   import { defaultShelfDrawerParams, STANDARD_SHELF_DEPTH, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, DEFAULT_SHELF_TRIM_COLOR } from '$lib/models/shelfStorage';
   import { KALLAX_REFERENCE } from '$lib/models/shelfReference';
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
   import DimensionReadout from './DimensionReadout.svelte';
+  import ShelfJointDesignPicker from './ShelfJointDesignPicker.svelte';
+  import { SHELF_DRAWER_COLUMNS, SHELF_DRAWER_ROWS, shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
+  import { upperShelfDrawerParams } from '$lib/models/shelfStorage';
   let { projectFiles, projectExport }: { projectFiles?: Snippet; projectExport?: Snippet } = $props();
   const project = $derived(getProject());
   const drawers = $derived((project.shelfModules ?? []).filter(module => module.type === 'card-drawer'));
-  const standardDrawers = $derived(drawers.filter(module => module.params.rows !== 2));
   const depth = $derived(project.shelfOptions?.depth ?? drawers[0]?.params.depth ?? defaultShelfDrawerParams.depth);
   const labelWindow = $derived(project.shelfOptions?.labelWindow ?? (drawers[0]?.params.labelWindow !== false));
+  const jointStyle = $derived(project.shelfOptions?.jointStyle ?? drawers[0]?.params.manufacturing?.jointStyle ?? 'divider-dovetail');
+  const mixedJointStyles = $derived(drawers.flatMap(({ params }) => [
+    params.manufacturing?.jointStyle ?? 'divider-dovetail',
+    ...(params.rows === 2 && params.stackedDrawers ? [upperShelfDrawerParams(params).manufacturing?.jointStyle ?? 'divider-dovetail'] : [])
+  ]).some(style => style !== jointStyle));
   let error = $state(''), message = $state('');
+  let resetProjectRevision = $state(0);
   const customCount = $derived(drawers.filter(module => module.customSettings?.depth || module.customSettings?.labelWindow).length);
   const mixedDepth = $derived(new Set(drawers.map(module => module.params.depth)).size > 1);
   const mixedWindows = $derived(new Set(drawers.map(module => module.params.labelWindow !== false)).size > 1);
@@ -36,15 +45,34 @@
     {@render projectFiles?.()}
     <div class="dimensionSummary">
       <DimensionReadout label="Drawers" value={String(drawers.length)} />
-      <DimensionReadout label="Single drawers" value={String(standardDrawers.filter(module => (module.params.columns ?? 1) === 1).length)} />
-      <DimensionReadout label="Double drawers" value={String(standardDrawers.filter(module => module.params.columns === 2).length)} />
-      {#if standardDrawers.some(module => module.params.columns === 3)}<DimensionReadout label="Triple drawers" value={String(standardDrawers.filter(module => module.params.columns === 3).length)} />{/if}
-      {#if drawers.length > standardDrawers.length}<DimensionReadout label="Double-height drawers" value={String(drawers.length - standardDrawers.length)} />{/if}
+      {#each SHELF_DRAWER_ROWS as rows}
+        {#each SHELF_DRAWER_COLUMNS as columns}
+          {@const count = drawers.filter(({ params }) => (params.columns ?? 1) === columns && (params.rows ?? 1) === rows).length}
+          {#if count}<DimensionReadout label={`Drawer ${shelfDrawerFootprint(columns, rows)}`} value={String(count)} />{/if}
+        {/each}
+      {/each}
     </div>
   </div>
   <details open>
     <summary>Options</summary>
     <div class="optionsBody">
+    {#key resetProjectRevision}
+    <ConfirmActionButton action={() => {
+      error = resetShelfDefaults();
+      message = error ? '' : 'Project settings restored.';
+      resetProjectRevision += 1;
+    }} actionButtonText="Reset project" portal=".appContainer">
+      {#snippet trigger({ triggerProps })}
+        <button type="button" {...triggerProps}>Reset project to default values</button>
+      {/snippet}
+      {#snippet actionMessage()}<p>Restore the project and all module settings? Modules keep their names, footprints and saved positions.</p>{/snippet}
+    </ConfirmActionButton>
+    {/key}
+    <div class="jointDesignField">
+      <HelpRow><span>Drawer joint design</span><HelpTip label="About project drawer joints">Choose the joint for all drawers when split for printing, including both drawers in a shared shell. A drawer can then use a different joint in Selected module.</HelpTip></HelpRow>
+      <ShelfJointDesignPicker value={jointStyle} onchange={style => { if (style !== 'keys') apply({ jointStyle: style }); }} />
+      {#if mixedJointStyles}<output>Some drawers use a different joint.</output>{/if}
+    </div>
     <div class="shelfLengthField">
       <div class="shelfLengthHeader">
         <HelpRow><label for="project-drawer-length">Module length · without handle (mm)</label><HelpTip label="About project module length">Exterior shell length, excluding the handle. Changing this updates every single and double drawer module, including custom lengths, and sets the length for new modules. Default restores {STANDARD_SHELF_DEPTH} mm for all drawer modules. Existing walls, sliding clearances, manufacturing joints and front alignment are preserved. Frame snapshots keep their saved dimensions.</HelpTip></HelpRow>
@@ -77,6 +105,7 @@
 </details>
 
 <style>
+  .jointDesignField { display: grid; gap: 0.35rem; }
   .projectOptions { border-bottom: 2px solid var(--shelf-control-border); }
   .optionsBody { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; }
   .colourBody { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.85rem; }

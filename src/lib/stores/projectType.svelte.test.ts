@@ -41,7 +41,7 @@ describe('project types', () => {
     expect(neighbour).toBeDefined();
     expect(convertShelfDrawers(double.id, neighbour.id)).toBe(true);
     const triple = project.shelfModules!.find(module => module.id === double.id)!;
-    expect(triple.name).toMatch(/^Triple Card Drawer /);
+    expect(triple.name).toMatch(/^Drawer 3 × 1 · /);
     expect(triple.params).toMatchObject({ columns: 3, centerDivider: false, wideHandle: true, bottomTracks: false,
       manufacturing: { margin: 3, jointStyle: 'lap-keys' } });
     for (const module of project.shelfModules!) if (module.type === 'card-drawer') expect(module.params.manufacturing?.margin).toBe(3);
@@ -95,19 +95,19 @@ describe('project types', () => {
     const double = getProject().shelfModules!.at(-1)!;
     expect(convertShelfDrawers(double.id)).toBe(true);
     const modules = getProject().shelfModules!;
-    expect(modules.map(module => module.name)).toEqual(Array.from({ length: 12 }, (_, index) => `Card Drawer ${index + 1}`));
+    expect(modules.map(module => module.name)).toEqual(Array.from({ length: 12 }, (_, index) => `Drawer 1 × 1 · ${index + 1}`));
     const fifthId = modules[4].id, customId = modules[11].id;
     updateShelfModule(customId, {}, 'Cartas Magic');
     expect(convertShelfDrawers(modules[2].id, modules[3].id)).toBe(true);
     expect(getProject().shelfModules!.map(module => module.name)).toEqual([
-      'Card Drawer 1', 'Card Drawer 2', 'Double Card Drawer 3',
-      ...Array.from({ length: 7 }, (_, index) => `Card Drawer ${index + 4}`), 'Cartas Magic'
+      'Drawer 1 × 1 · 1', 'Drawer 1 × 1 · 2', 'Drawer 2 × 1 · 3',
+      ...Array.from({ length: 7 }, (_, index) => `Drawer 1 × 1 · ${index + 4}`), 'Cartas Magic'
     ]);
-    expect(getProject().shelfModules!.find(module => module.id === fifthId)?.name).toBe('Card Drawer 4');
+    expect(getProject().shelfModules!.find(module => module.id === fifthId)?.name).toBe('Drawer 1 × 1 · 4');
     importProject(importProjectFromJson(exportProjectToJson(getProject())));
     expect(getProject().shelfModules!.find(module => module.id === customId)).toMatchObject({ name: 'Cartas Magic', nameMode: 'custom' });
     removeShelfModule(getProject().shelfModules![0].id);
-    expect(getProject().shelfModules![0].name).toBe('Card Drawer 1');
+    expect(getProject().shelfModules![0].name).toBe('Drawer 1 × 1 · 1');
     expect(getProject().shelfModules!.find(module => module.id === customId)?.name).toBe('Cartas Magic');
   });
 
@@ -356,7 +356,7 @@ describe('project types', () => {
     expect(ranges[0].start).toBeGreaterThan(0); // Furniture has no drawer ID.
     expect(new Set(jscad.geometries.geom3.toPolygons(open).map(polygon => JSON.stringify(polygon.color))).size).toBeGreaterThan(2);
     updateShelfModule(module.id, { labelWindow: false });
-    expect(layoutShelfOpening(getProject().shelfModules!, cards).placed[0].labelWindow).toBe(false);
+    expect(layoutShelfOpening(getProject().shelfModules!, cards).placed[0].faces[0].labelWindow).toBe(false);
     const closed = build(getProject().shelfModules!, cards);
     // Closed fronts are thinner than the label pocket walls, so compare change, not direction.
     expect(Math.abs(jscad.measurements.measureVolume(closed) - jscad.measurements.measureVolume(open))).toBeGreaterThan(1);

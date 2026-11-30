@@ -4,6 +4,7 @@ import { BlobReader, BlobWriter, TextReader, TextWriter, ZipReader, ZipWriter } 
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { Project } from '$lib/types/project';
 import { createShelfFrame } from '$lib/models/shelfFrame';
+import { shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
 import { createShelfManufacturing, defaultShelfManufacturing, fitShelfPrint, shelfManufacturingSets,
   type ShelfManufacturingSettings } from '$lib/models/shelfManufacturing';
 import { getProjectCardSizes } from './projectCards';
@@ -93,7 +94,7 @@ export function planShelfProjectPlates(project: Project, settings: ShelfManufact
     try { model = createShelfManufacturing({ ...module.params, manufacturing }, cards); }
     catch (error) { throw new Error(`${module.name}: ${error instanceof Error ? error.message : 'Invalid manufacturing settings.'}`); }
     const { columns, rows } = model.resolved;
-    const sizeName = rows === 2 ? `${columns}×${rows}` : columns === 3 ? 'Triple' : columns === 2 ? 'Double' : 'Single';
+    const sizeName = shelfDrawerFootprint(columns, rows);
     for (const set of shelfManufacturingSets(model, true)) {
       if (!set.fits) warnings.push(`${module.name} · ${set.name} contains a part exceeding the printer volume.`);
       const candidate: ProjectPlate[] = [];
