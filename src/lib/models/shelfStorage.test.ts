@@ -13,6 +13,34 @@ const overlap = (a: Geom3, b: Geom3) => volume(jscad.booleans.intersect(a, b));
 const move = (g: Geom3, x: number, y: number, z: number) => jscad.transforms.translate([x, y, z], g);
 
 describe('modular shelf card drawer', () => {
+  it('colours the drawer and handle independently without changing dimensions or solids', () => {
+    const base = createShelfDrawerParts(defaults, cards);
+    const coloured = createShelfDrawerParts({ ...defaults, drawerColor: '#22cc66', handleColor: '#ff4455', shellColor: '#102030' }, cards);
+    expect(coloured.resolved).toEqual(base.resolved);
+    expect(coloured.drawer.color).toEqual([34 / 255, 204 / 255, 102 / 255, 1]);
+    expect(coloured.handle.color).toEqual([1, 68 / 255, 85 / 255, 1]);
+    expect(coloured.shell.color).toEqual([16 / 255, 32 / 255, 48 / 255, 1]);
+    for (const part of ['shell', 'drawer', 'handle'] as const) {
+      expect(volume(coloured[part])).toBeCloseTo(volume(base[part]), 6);
+      expect(jscad.measurements.measureBoundingBox(coloured[part])).toEqual(jscad.measurements.measureBoundingBox(base[part]));
+    }
+  });
+  it('keeps printed shells, guide lips, drawers and handles identical when smaller cards replace the contents', () => {
+    const sizes = [...cards, { ...cards[0], id: 'mini', width: 44, length: 66 }];
+    for (const columns of [1, 2] as const) {
+      const params = { ...defaults, columns };
+      const before = createShelfDrawerParts(params, sizes);
+      const systemCardEnvelope = { width: before.resolved.cardWidth, height: before.resolved.cardHeight };
+      const after = createShelfDrawerParts({ ...params, cardSizeId: 'mini', systemCardEnvelope }, sizes);
+      expect(after.resolved.cardWidth).toBe(44);
+      expect(after.resolved.cardHeight).toBe(66);
+      for (const part of ['shell', 'drawer', 'handle'] as const)
+        expect(jscad.geometries.geom3.toPolygons(after[part])).toEqual(jscad.geometries.geom3.toPolygons(before[part]));
+      const tooLarge = resolveShelfDrawer({ ...params, cardSizeId: 'mini', systemCardEnvelope }, [...cards, { ...cards[0], id: 'mini', width: 110, length: 150 }]);
+      expect(tooLarge.valid).toBe(false);
+      expect(tooLarge.errors.join(' ')).toContain('this drawer allows');
+    }
+  });
   it('fits standard and wide handles with one or two double-drawer label sockets', () => {
     const p = { ...defaults, columns: 2 as const, centerDivider: true, handleRetention: true };
     const base = createShelfDrawerParts(p, cards);

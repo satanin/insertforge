@@ -119,6 +119,7 @@
 
   interface Props {
     geometry: BufferGeometry | null;
+    selectionOutline?: BufferGeometry | null;
     cardStorageDetail?: { body: BufferGeometry; lid: BufferGeometry; text: BufferGeometry | null; slideDistance: number; color: string; textColor?: string; visible?: boolean; lift?: number } | null;
     allTrays?: TrayGeometryData[];
     allBoxes?: BoxGeometryData[];
@@ -188,6 +189,7 @@
 
   let {
     geometry,
+    selectionOutline = null,
     cardStorageDetail = null,
     allTrays = [],
     allBoxes = [],
@@ -294,6 +296,7 @@
   <Canvas>
     <TrayScene
       {geometry}
+      {selectionOutline}
       {cardStorageDetail}
       {allTrays}
       {allBoxes}

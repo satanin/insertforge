@@ -50,7 +50,7 @@
 
 <button class="projectMenuButton" onclick={open} title="Project menu">
   <span class="projectName">{project.name}</span>
-  <span class="projectType">{project.projectType === 'shelf-storage' ? 'IKEA KALLAX storage · Experimental' : 'Box insert'}</span>
+  <span class="projectType">{project.projectType === 'shelf-storage' ? 'IKEA KALLAX storage' : 'Box insert'}</span>
   <span aria-hidden="true">▾</span>
 </button>
 
@@ -69,7 +69,7 @@
       </label>
       <label class="typeOption" class:selected={type === 'shelf-storage'}>
         <input type="radio" name="projectType" value="shelf-storage" bind:group={type} />
-        <span>IKEA KALLAX storage <small>Experimental</small></span>
+        <span>IKEA KALLAX storage</span>
       </label>
     </fieldset>
     {#if type === 'shelf-storage'}

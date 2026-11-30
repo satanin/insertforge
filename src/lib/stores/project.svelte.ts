@@ -1,6 +1,8 @@
+import { untrack } from 'svelte';
 import { DEFAULT_CARD_SLEEVE_THICKNESSES, getProjectCardSizes, migrateProjectCards } from '$lib/utils/projectCards';
 import defaultProjectJson from '$lib/data/defaultProject.json';
 import { defaultShelfDrawerParams, resolveShelfDrawer, type ShelfDrawerParams, type ShelfDrawerModule, type ShelfFrameParams } from '$lib/models/shelfStorage';
+import { isAutomaticShelfDrawerName, mergedShelfDrawerName, renumberShelfDrawerNames, shelfDrawerBaseName } from '$lib/models/shelfDrawerNames';
 import { layoutShelfOpening } from '$lib/models/shelfLayout';
 import { defaultShelfManufacturing } from '$lib/models/shelfManufacturing';
 import { APP_VERSION } from '$lib/appInfo';
@@ -1217,10 +1219,15 @@ let project = $state<Project>(createDefaultProject());
 
 // Initialize from localStorage
 export function initProject(): void {
-  const saved = loadProject();
-  if (saved) {
-    project = saved;
-  }
+  // Initialisation is invoked from a UI effect. Migration reads must not turn
+  // that effect into a subscription that reloads the project after every edit.
+  untrack(() => {
+    const saved = loadProject();
+    if (saved) {
+      project = saved;
+      if (refreshShelfDrawerNames()) autosave();
+    }
+  });
 }
 
 // Auto-save helper (now uses debounced save manager)
@@ -3623,13 +3630,20 @@ export function populateKallaxOpening(): void {
       handleClearance: 0.12, handleRetention: true,
       manufacturing: { split: true, bedWidth: 250, bedDepth: 250, buildHeight: 250,
         margin: 5, jointClearance: 0.15, jointStyle: 'divider-dovetail', floorKeys: true }
-    }, index === 10 ? 'Double Card Drawer' : `Card Drawer ${index + 1}`);
+    });
   }
   project.selectedShelfModuleId = project.shelfModules![0].id;
   autosave();
 }
 
-function newShelfDrawerParams(columns: 1 | 2): ShelfDrawerParams {
+function refreshShelfDrawerNames(): boolean {
+  if (project.projectType !== 'shelf-storage' || !project.shelfModules) return false;
+  const ordered = layoutShelfOpening(project.shelfModules, getProjectCardSizes(project)).placed
+    .sort((a, b) => a.row - b.row || a.column - b.column).map(module => module.id);
+  return renumberShelfDrawerNames(project.shelfModules, ordered);
+}
+
+function newShelfDrawerParams(columns: 1 | 2 | 3): ShelfDrawerParams {
   const reference = project.shelfModules?.find(m => m.id === project.selectedShelfModuleId && m.type === 'card-drawer')
     ?? project.shelfModules?.find(m => m.type === 'card-drawer');
   const params = reference?.type === 'card-drawer'
@@ -3637,17 +3651,39 @@ function newShelfDrawerParams(columns: 1 | 2): ShelfDrawerParams {
     : { ...defaultShelfDrawerParams, cardSizeId: getProjectDefaultCardSizeId() };
   params.columns = columns;
   params.centerDivider = columns === 2;
-  params.wideHandle = columns === 2;
+  params.interiorRows = undefined;
+  params.wideHandle = columns > 1;
   params.labelWindows = columns === 2 ? 2 : 1;
-  if (columns === 2) params.labelWindow = true;
-  if (!reference && columns === 2) Object.assign(params, {
+  if (columns > 1) params.labelWindow = true;
+  if (!reference && columns > 1) Object.assign(params, {
     shellThickness: 3.6, roofThickness: 3.6, socketWebThickness: 1,
     drawerFloor: 2, bottomTracks: false, headroom: 1,
     handleClearance: 0.12, handleRetention: true
   });
   if (params.manufacturing) params.manufacturing.jointStyle = 'divider-dovetail';
-  if (project.shelfOptions) Object.assign(params, project.shelfOptions);
+  if (columns === 3) Object.assign(params, tripleShelfSettings(params));
+  if (project.shelfOptions) {
+    const { trimColor, ...drawerOptions } = project.shelfOptions;
+    Object.assign(params, drawerOptions);
+  }
   return params;
+}
+
+/** Triple preset: open interior, no transverse divider, 3 mm bed margin. */
+function tripleShelfSettings(params: ShelfDrawerParams): Partial<ShelfDrawerParams> {
+  const margin = Math.min(params.manufacturing?.margin ?? defaultShelfManufacturing.margin, 3);
+  return { centerDivider: false, wideHandle: true, labelWindows: 1, bottomTracks: false,
+    manufacturing: { ...defaultShelfManufacturing, ...params.manufacturing, split: true, jointStyle: 'lap-keys',
+      margin, bambuBrimWidth: Math.min(params.manufacturing?.bambuBrimWidth ?? 2.8, Math.max(0, margin - 0.2)) } };
+}
+
+function accommodateTripleShelfMargin(): void {
+  // Project exports share the reference printer volume; keep that margin consistent.
+  for (const module of project.shelfModules ?? []) if (module.type === 'card-drawer') {
+    const margin = Math.min(module.params.manufacturing?.margin ?? defaultShelfManufacturing.margin, 3);
+    module.params.manufacturing = { ...defaultShelfManufacturing, ...module.params.manufacturing,
+      margin, bambuBrimWidth: Math.min(module.params.manufacturing?.bambuBrimWidth ?? 2.8, Math.max(0, margin - 0.2)) };
+  }
 }
 
 export function setShelfExportProcess(process: 'standard' | 'draft'): void {
@@ -3663,16 +3699,21 @@ export function applyShelfProjectOptions(options: Partial<import('$lib/types/pro
     return { error: 'Enter a drawer length between 45 and 1000 mm.', count: 0 };
   }
   const drawers = (project.shelfModules ?? []).filter(module => module.type === 'card-drawer');
+  for (const key of ['drawerColor', 'handleColor', 'shellColor', 'trimColor'] as const) {
+    if (key in options && !/^#[0-9a-f]{6}$/i.test(options[key] ?? '')) return { error: 'Choose a valid colour.', count: 0 };
+  }
+  const { trimColor, ...drawerOptions } = options;
   const cards = getProjectCardSizes(project);
   // Validate the entire change before writing anything; frames keep their compatibility snapshots.
-  for (const module of drawers) {
-    const result = resolveShelfDrawer({ ...module.params, ...options }, cards);
+  for (const module of ('depth' in options || 'labelWindow' in options) ? drawers : []) {
+    const result = resolveShelfDrawer({ ...module.params, ...drawerOptions }, cards);
     if (!result.valid) return { error: `${module.name}: ${result.errors.join(' ')}`, count: 0 };
   }
   project.shelfOptions = { depth: project.shelfOptions?.depth ?? drawers[0]?.params.depth ?? defaultShelfDrawerParams.depth,
-    labelWindow: project.shelfOptions?.labelWindow ?? (drawers[0]?.params.labelWindow !== false), ...options };
+    labelWindow: project.shelfOptions?.labelWindow ?? (drawers[0]?.params.labelWindow !== false), ...project.shelfOptions, ...options };
   for (const module of drawers) {
-    module.params = { ...module.params, ...options };
+    if (!Object.keys(drawerOptions).length) continue;
+    module.params = { ...module.params, ...drawerOptions };
     module.customSettings = { ...module.customSettings,
       ...('depth' in options ? { depth: false } : {}),
       ...('labelWindow' in options ? { labelWindow: false } : {}) };
@@ -3692,21 +3733,23 @@ export function setShelfDrawerCustomSetting(id: string, key: 'depth' | 'labelWin
   autosave();
 }
 
-export function canAddShelfModule(columns: 1 | 2 = 1): boolean {
+export function canAddShelfModule(columns: 1 | 2 | 3 = 1): boolean {
   if (project.projectType !== 'shelf-storage') return false;
   const candidate: ShelfDrawerModule = { id: '__new_shelf_drawer__', name: '', type: 'card-drawer', params: newShelfDrawerParams(columns) };
   return layoutShelfOpening([...(project.shelfModules ?? []), candidate], getProjectCardSizes(project))
     .placed.some(module => module.id === candidate.id);
 }
 
-export function addShelfModule(columns: 1 | 2 = 1, requireOpeningSpace = false): ShelfDrawerModule | undefined {
+export function addShelfModule(columns: 1 | 2 | 3 = 1, requireOpeningSpace = false): ShelfDrawerModule | undefined {
   if (project.projectType !== 'shelf-storage' || (requireOpeningSpace && !canAddShelfModule(columns))) return;
   project.shelfModules ??= [];
   const params = newShelfDrawerParams(columns);
   const module: ShelfDrawerModule = { id: crypto.randomUUID(), type: 'card-drawer',
-    name: `${columns === 2 ? 'Double drawer 2×1' : 'Card drawer'} ${project.shelfModules.length + 1}`,
+    name: shelfDrawerBaseName(columns, project.shelfModules.filter(module => module.type === 'card-drawer').length + 1), nameMode: 'auto',
     params };
   project.shelfModules.push(module);
+  if (columns === 3) accommodateTripleShelfMargin();
+  refreshShelfDrawerNames();
   project.selectedShelfModuleId = module.id;
   autosave();
   return module;
@@ -3721,18 +3764,22 @@ export function selectShelfModule(id: string): void {
 export function shelfMergeNeighbours(id: string): { id: string; name: string; differences: string[] }[] {
   const modules = project.shelfModules ?? [];
   const selected = modules.find(module => module.id === id);
-  if (selected?.type !== 'card-drawer' || (selected.params.columns ?? 1) !== 1) return [];
+  if (selected?.type !== 'card-drawer' || (selected.params.columns ?? 1) >= 3) return [];
   const layout = layoutShelfOpening(modules, getProjectCardSizes(project));
   const cell = layout.placed.find(item => item.id === id);
   if (!cell) return [];
   // A merge must not silently discard different content, manufacturing or appearance settings.
-  const normalise = (params: ShelfDrawerParams) => ({ ...defaultShelfDrawerParams, ...params,
-    labelWindow: params.labelWindow !== false, stackingEnabled: params.stackingEnabled !== false,
-    bottomTracks: params.bottomTracks !== false, handleRetention: params.handleRetention === true,
-    roofThickness: params.roofThickness ?? params.shellThickness,
-    socketWebThickness: params.socketWebThickness ?? 1.2, handleClearance: params.handleClearance ?? 0.25,
-    manufacturing: { ...defaultShelfManufacturing, ...params.manufacturing }
-  });
+  const normalise = (params: ShelfDrawerParams) => {
+    const r = resolveShelfDrawer(params, getProjectCardSizes(project));
+    return { ...defaultShelfDrawerParams, ...params,
+      systemCardEnvelope: { width: r.systemCardWidth, height: r.systemCardHeight },
+      labelWindow: params.labelWindow !== false, stackingEnabled: params.stackingEnabled !== false,
+      bottomTracks: params.bottomTracks !== false, handleRetention: params.handleRetention === true,
+      roofThickness: params.roofThickness ?? params.shellThickness,
+      socketWebThickness: params.socketWebThickness ?? 1.2, handleClearance: params.handleClearance ?? 0.25,
+      manufacturing: { ...defaultShelfManufacturing, ...params.manufacturing }
+    };
+  };
   const canonical = (value: unknown): string => {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       return JSON.stringify(Object.entries(value).filter(([, value]) => value !== undefined)
@@ -3741,10 +3788,11 @@ export function shelfMergeNeighbours(id: string): { id: string; name: string; di
     return JSON.stringify(value) ?? '';
   };
   const labels: Record<string, string> = { depth: 'Exterior depth', labelWindow: 'Identification window',
-    handleColor: 'Handle colour', manufacturing: 'Print setup', cardSizeId: 'Card format', sleeve: 'Sleeve', orientation: 'Card orientation' };
+    handleColor: 'Handle colour', drawerColor: 'Drawer colour', shellColor: 'Shell colour', manufacturing: 'Print setup', cardSizeId: 'Card format', sleeve: 'Sleeve', orientation: 'Card orientation' };
   const baseline = normalise(selected.params);
-  const ignored = new Set(['columns', 'centerDivider', 'wideHandle', 'labelWindows']);
-  return layout.placed.filter(item => item.id !== id && item.columns === 1 && item.row === cell.row && Math.abs(item.column - cell.column) === 1)
+  const ignored = new Set(['columns', 'centerDivider', 'interiorRows', 'wideHandle', 'labelWindows']);
+  return layout.placed.filter(item => item.id !== id && item.columns + cell.columns <= 3 && item.row === cell.row
+    && (item.column + item.columns === cell.column || cell.column + cell.columns === item.column))
     .flatMap(item => {
       const other = modules.find(module => module.id === item.id);
       if (other?.type !== 'card-drawer') return [];
@@ -3770,7 +3818,7 @@ export function convertShelfDrawers(id: string, neighbourId?: string): boolean {
   const layout = layoutShelfOpening(modules, getProjectCardSizes(project));
   const cell = layout.placed.find(item => item.id === id);
   if (!cell) return false;
-  const splitting = (source.params.columns ?? 1) === 2;
+  const splitting = !neighbourId && (source.params.columns ?? 1) > 1;
   if (!splitting && !shelfMergeCandidates(id).some(item => item.id === neighbourId)) return false;
   // Freeze current cells, preserving unrelated drawers even when the layout contains holes.
   for (const item of layout.placed) {
@@ -3780,23 +3828,31 @@ export function convertShelfDrawers(id: string, neighbourId?: string): boolean {
   const params = structuredClone($state.snapshot(source.params));
   const index = modules.findIndex(module => module.id === id);
   if (splitting) {
-    const single = { ...params, columns: 1 as const, centerDivider: false, wideHandle: false, labelWindows: 1 as const };
-    modules.splice(index, 1,
-      { ...source, name: `${source.name} · left`, params: single, placement: { column: cell.column, row: cell.row } },
-      { id: crypto.randomUUID(), type: 'card-drawer', name: `${source.name} · right`, params: structuredClone(single), customSettings: { ...source.customSettings }, placement: { column: cell.column + 1, row: cell.row } });
+    const single = { ...params, columns: 1 as const, centerDivider: false, interiorRows: undefined, wideHandle: false, labelWindows: 1 as const };
+    const nameMode = isAutomaticShelfDrawerName(source) ? 'auto' : 'custom';
+    const singles: ShelfDrawerModule[] = Array.from({ length: cell.columns }, (_, offset) => ({
+      ...source, id: offset ? crypto.randomUUID() : source.id, nameMode,
+      params: structuredClone(single), customSettings: { ...source.customSettings }, placement: { column: cell.column + offset, row: cell.row }
+    }));
+    modules.splice(index, 1, ...singles);
   } else {
     const neighbour = layout.placed.find(item => item.id === neighbourId)!;
     const other = modules.find(module => module.id === neighbourId)!;
+    if (other.type !== 'card-drawer') return false;
     const left = cell.column < neighbour.column ? source : other;
     const right = cell.column < neighbour.column ? other : source;
-    const merged: ShelfDrawerModule = { id: source.id, name: `${left.name} + ${right.name}`,
+    const columns = (cell.columns + neighbour.columns) as 2 | 3;
+    const merged: ShelfDrawerModule = { id: source.id, ...mergedShelfDrawerName(left, right),
       customSettings: { ...source.customSettings },
       type: 'card-drawer', placement: { column: Math.min(cell.column, neighbour.column), row: cell.row },
-      params: { ...params, columns: 2, centerDivider: true, wideHandle: true, labelWindows: 2 } };
+      params: { ...params, columns, centerDivider: true, interiorRows: undefined, wideHandle: true, labelWindows: 2,
+        ...(columns === 3 ? tripleShelfSettings(params) : {}) } };
     modules.splice(index, 1, merged);
     modules.splice(modules.findIndex(module => module.id === neighbourId), 1);
+    if (columns === 3) accommodateTripleShelfMargin();
   }
   project.selectedShelfModuleId = source.id;
+  refreshShelfDrawerNames();
   autosave();
   return true;
 }
@@ -3806,19 +3862,51 @@ export function removeShelfModule(id: string): void {
   const index = project.shelfModules?.findIndex(m => m.id === id) ?? -1;
   if (index < 0) return;
   project.shelfModules!.splice(index, 1);
+  refreshShelfDrawerNames();
   if (project.selectedShelfModuleId === id) {
     project.selectedShelfModuleId = project.shelfModules![Math.min(index, project.shelfModules!.length - 1)]?.id ?? null;
   }
   autosave();
 }
 
-export function updateShelfModule(id: string, params: Partial<ShelfDrawerParams>, name?: string): void {
-  if (project.projectType !== 'shelf-storage') return;
+export function updateShelfModule(id: string, params: Partial<ShelfDrawerParams>, name?: string): string {
+  if (project.projectType !== 'shelf-storage') return '';
   const module = project.shelfModules?.find(m => m.id === id);
-  if (!module || module.type !== 'card-drawer') return;
-  module.params = { ...module.params, ...params };
-  if (name?.trim()) module.name = name.trim();
+  if (!module || module.type !== 'card-drawer') return '';
+  const candidate = { ...module.params, ...params };
+  const contentKeys = ['cardSizeId', 'sleeve', 'orientation'];
+  const structuralKeys = ['shellThickness', 'drawerWall', 'drawerFloor', 'slidingClearance', 'cardClearance', 'headroom',
+    'stackingEnabled', 'labelWidth', 'labelHeight', 'roofThickness', 'socketWebThickness', 'bottomTracks', 'systemCardEnvelope'];
+  // Explicit structural presets may establish a new system. Ordinary content
+  // edits must instead preserve the currently manufactured envelope.
+  if (contentKeys.some(key => Object.hasOwn(params, key)) && !structuralKeys.some(key => Object.hasOwn(params, key))) {
+    const cards = getProjectCardSizes(project);
+    const current = resolveShelfDrawer(module.params, cards);
+    candidate.systemCardEnvelope = module.params.systemCardEnvelope ?? { width: current.cardWidth, height: current.cardHeight };
+    const next = resolveShelfDrawer(candidate, cards);
+    if (!next.valid) return next.errors.join(' ');
+  }
+  module.params = candidate;
+  if (name?.trim() && name.trim() !== module.name) { module.name = name.trim(); module.nameMode = 'custom'; }
   autosave();
+  return '';
+}
+
+/** Explicit repair for a legacy content edit that already changed the cell pitch. */
+export function restoreShelfDrawerSystem(id: string): string {
+  const module = project.shelfModules?.find(item => item.id === id);
+  const reference = project.shelfModules?.find(item => item.id !== id && item.type === 'card-drawer');
+  if (module?.type !== 'card-drawer' || reference?.type !== 'card-drawer') return 'Another compatible drawer is needed as a system reference.';
+  const cards = getProjectCardSizes(project);
+  const r = resolveShelfDrawer(reference.params, cards);
+  const systemCardEnvelope = { width: r.systemCardWidth, height: r.systemCardHeight };
+  const candidate = resolveShelfDrawer({ ...module.params, systemCardEnvelope }, cards);
+  if (!candidate.valid) return candidate.errors.join(' ');
+  if (!r.valid || Math.abs(candidate.cellWidth - r.cellWidth) > 0.01 || Math.abs(candidate.bodyHeight - r.bodyHeight) > 0.01)
+    return 'Other structural settings also differ. Restoring the card envelope alone cannot recover compatibility.';
+  module.params = { ...module.params, systemCardEnvelope };
+  autosave();
+  return '';
 }
 
 export function addShelfFrame(): void {
@@ -4151,6 +4239,7 @@ export function moveTrayToLoose(trayId: string, targetLayerId?: string): void {
 export function importProject(data: Project): void {
   // Run migrations to ensure all fields have proper defaults (handles older exported files)
   project = migrateProjectData(data);
+  refreshShelfDrawerNames();
   // Ensure selection is valid
   if (project.layers.length > 0) {
     // Ensure selectedLayerId is valid

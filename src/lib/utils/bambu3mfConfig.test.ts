@@ -3,11 +3,12 @@ import { bambuPlateConfiguration } from './bambu3mfConfig';
 import { defaultShelfManufacturing } from '$lib/models/shelfManufacturing';
 import base from '$lib/data/bambu3mfDefaults.json';
 
-it('uses Bambu standard/draft process settings without overriding machine motion limits or G-code', () => {
+it('uses one Extra Draft process regardless of legacy preferences, preserving machine motion limits and G-code', () => {
   const standard = bambuPlateConfiguration(defaultShelfManufacturing);
   const draft = bambuPlateConfiguration({ ...defaultShelfManufacturing, bambuProcess: 'draft' });
-  expect(standard.layer_height).toBe('0.2');
-  expect(draft.layer_height).toBe('0.28');
+  expect(standard.layer_height).toBe('0.28');
+  expect(bambuPlateConfiguration({ ...defaultShelfManufacturing, bambuProcess: 'standard' })).toEqual(standard);
+  expect(draft).toEqual(standard);
   expect(standard.default_acceleration).toEqual(['10000']);
   expect(draft.default_acceleration).toEqual(['10000']);
   expect(standard.outer_wall_speed).toEqual(['200']);

@@ -1,12 +1,12 @@
 import type { CardSize } from '$lib/types/project';
-import { resolveShelfDrawer, type ShelfModule } from './shelfStorage';
+import { resolveShelfDrawer, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, type ShelfModule } from './shelfStorage';
 import { KALLAX_REFERENCE } from './shelfReference';
 
 /** Pack compatible modules left to right, starting at the bottom of the opening. */
 export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
   const drawers = modules.filter(module => module.type === 'card-drawer');
   const reference = drawers[0] && resolveShelfDrawer(drawers[0].params, cards);
-  const placed: { id: string; name: string; column: number; row: number; x: number; y: number; width: number; height: number; color: string; columns: number; labelWindow: boolean; labelWindows: number; wideHandle: boolean }[] = [];
+  const placed: { id: string; name: string; column: number; row: number; x: number; y: number; width: number; height: number; color: string; drawerColor: string; shellColor: string; columns: number; labelWindow: boolean; labelWindows: number; wideHandle: boolean }[] = [];
   const unplaced: { id: string; name: string; reason: string }[] = [];
   const margin = 1.5;
   const occupied: { x: number; y: number; width: number }[] = [];
@@ -60,6 +60,8 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
     placed.push({ id: module.id, name: module.name, column: position.x, row: position.y, x: sideGap + position.x * reference.cellWidth,
       y: KALLAX_REFERENCE.height - margin - (position.y + 1) * reference.bodyHeight,
       width: r.bodyWidth, height: r.bodyHeight, color: module.params.handleColor ?? '#df9756', columns: r.columns,
+      drawerColor: module.params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
+      shellColor: module.params.shellColor ?? DEFAULT_SHELF_SHELL_COLOR,
       labelWindow: r.labelWindow, labelWindows: r.labelWindows, wideHandle: module.params.wideHandle === true });
   }
   const usedRows = Math.max(0, ...placed.map(module => module.row + 1));

@@ -1,5 +1,6 @@
 <script lang="ts">
   import jscad from '@jscad/modeling';
+  import { DEFAULT_SHELF_TRIM_COLOR, shelfPartRgb } from '$lib/models/shelfStorage';
   import type { BufferGeometry } from 'three';
   import { createShelfTrim, createShelfTrimHook, planShelfTrimSections, MIN_TRIM_WIDTH, type TrimSide } from '$lib/models/shelfTrim';
   import { defaultShelfManufacturing, fitShelfPrint, type ShelfManufacturingSettings } from '$lib/models/shelfManufacturing';
@@ -12,10 +13,11 @@
   import { buildShelfTopTrimExport } from '$lib/utils/exportShelfTrim';
   import { createShelfBottomSupport, createShelfBottomKey, type ShelfBottomSupport } from '$lib/models/shelfBottomSupport';
   import { buildShelfBottomSupportExport } from '$lib/utils/exportShelfTrim';
-  let { trims, rowHeight, settings = defaultShelfManufacturing, topTrims = [], topTrimError = '', bottomSupports = [], bottomSupportError = '' }: {
+  let { trims, rowHeight, settings = defaultShelfManufacturing, topTrims = [], topTrimError = '', bottomSupports = [], bottomSupportError = '', colour = DEFAULT_SHELF_TRIM_COLOR }: {
     trims: { side: string; width: number; height: number }[]; rowHeight: number; settings?: ShelfManufacturingSettings;
     topTrims?: ShelfTopTrim[]; topTrimError?: string;
     bottomSupports?: ShelfBottomSupport[]; bottomSupportError?: string;
+    colour?: string;
   } = $props();
   let dialog: HTMLDialogElement;
   let opened = $state(false);
@@ -78,7 +80,7 @@
     if (!pieces.length) { geometry = null; return; }
     const next = jscadToBufferGeometry(jscad.geometries.geom3.create(pieces.flatMap((piece, index) => {
       const moved = mode === 'complete' || mode === 'top' || mode === 'bottom' ? piece.geometry : jscad.transforms.translate([(index % previewColumns) * cellWidth, Math.floor(index / previewColumns) * cellDepth, 0], piece.geometry);
-      return jscad.geometries.geom3.toPolygons(moved);
+      return jscad.geometries.geom3.toPolygons(moved).map(polygon => ({ ...polygon, color: [...shelfPartRgb(colour, DEFAULT_SHELF_TRIM_COLOR), 1] as [number, number, number, number] }));
     })));
     geometry = next;
     return () => next.dispose();

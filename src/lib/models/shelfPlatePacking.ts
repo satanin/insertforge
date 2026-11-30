@@ -1,0 +1,54 @@
+import jscad from '@jscad/modeling';
+import type { Geom3 } from '@jscad/modeling/src/geometries/types';
+import type { ShelfManufacturingSettings } from './shelfManufacturing';
+
+interface Rect { x: number; y: number; w: number; h: number }
+const EPS = 1e-6;
+const GAP = 6;
+function reserve(free: Rect[], used: Rect): Rect[] {
+  const split = free.flatMap(r => {
+    if (used.x >= r.x + r.w - EPS || used.x + used.w <= r.x + EPS || used.y >= r.y + r.h - EPS || used.y + used.h <= r.y + EPS) return [r];
+    const result: Rect[] = [];
+    if (used.x > r.x + EPS) result.push({ ...r, w: used.x - r.x });
+    if (used.x + used.w < r.x + r.w - EPS) result.push({ ...r, x: used.x + used.w, w: r.x + r.w - used.x - used.w });
+    if (used.y > r.y + EPS) result.push({ ...r, h: used.y - r.y });
+    if (used.y + used.h < r.y + r.h - EPS) result.push({ ...r, y: used.y + used.h, h: r.y + r.h - used.y - used.h });
+    return result;
+  });
+  return split.filter((a, i) => !split.some((b, j) => i !== j && b.x <= a.x + EPS && b.y <= a.y + EPS
+    && b.x + b.w >= a.x + a.w - EPS && b.y + b.h >= a.y + a.h - EPS
+    && (j < i || b.w > a.w + EPS || b.h > a.h + EPS)));
+}
+
+/** Rectangle packing with lateral pockets and Z-only quarter turns. No change
+ * to bed contact faces, print Z or the manufactured solids. */
+export function packShelfPrintPieces<T extends { geometry: Geom3; size: [number, number, number] }>(pieces: T[], settings: ShelfManufacturingSettings) {
+  const width = settings.bedWidth - 2 * settings.margin, depth = settings.bedDepth - 2 * settings.margin;
+  if (width <= 0 || depth <= 0) throw new Error('Bed margin leaves no usable print area.');
+  const beds: Rect[][] = [];
+  return [...pieces].sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1]).map(piece => {
+    let best: { plate: number; rect: Rect; rotate: boolean; short: number; long: number } | undefined;
+    function search(plate: number) {
+      for (const free of beds[plate]) for (const rotate of [false, true]) {
+        const w = piece.size[rotate ? 1 : 0] + GAP, h = piece.size[rotate ? 0 : 1] + GAP;
+        if (w > free.w + EPS || h > free.h + EPS) continue;
+        const short = Math.min(free.w - w, free.h - h), long = Math.max(free.w - w, free.h - h);
+        if (!best || short < best.short - EPS || (Math.abs(short - best.short) <= EPS && long < best.long - EPS))
+          best = { plate, rect: { x: free.x, y: free.y, w, h }, rotate, short, long };
+      }
+    }
+    beds.forEach((_, plate) => search(plate));
+    if (!best) {
+      beds.push([{ x: settings.margin, y: settings.margin, w: width + GAP, h: depth + GAP }]);
+      search(beds.length - 1);
+    }
+    const placement = best ?? { plate: beds.length - 1, rect: { x: settings.margin, y: settings.margin, w: piece.size[0] + GAP, h: piece.size[1] + GAP }, rotate: false };
+    // Oversize parts retain a separate plate and the caller's existing fit warning.
+    beds[placement.plate] = best ? reserve(beds[placement.plate], placement.rect) : [];
+    const oriented = placement.rotate ? jscad.transforms.rotateZ(Math.PI / 2, piece.geometry) : piece.geometry;
+    const [min] = jscad.measurements.measureBoundingBox(oriented);
+    const geometry = jscad.transforms.translate([placement.rect.x - min[0] + placement.plate * (settings.bedWidth + 20), placement.rect.y - min[1], -min[2]], oriented);
+    const size: [number, number, number] = placement.rotate ? [piece.size[1], piece.size[0], piece.size[2]] : piece.size;
+    return { ...piece, size, geometry, plateIndex: placement.plate, bounds: jscad.measurements.measureBoundingBox(geometry) };
+  });
+}

@@ -6,9 +6,9 @@ import type { ShelfManufacturingSettings } from '$lib/models/shelfManufacturing'
  * process with the official Bambu standard-nozzle process. Never copy a local
  * machine's G-code, temperature, calibration or user profile into a download. */
 export function bambuPlateConfiguration(settings: ShelfManufacturingSettings) {
-  const profile = settings.bambuProcess ?? 'standard';
-  if (profile !== 'standard' && profile !== 'draft') throw new Error('Unknown Bambu plate process.');
-  const native = processes.profiles[profile];
+  // One neutral starting process; process choices belong in the slicer. Ignore
+  // legacy saved preferences so all exports consistently use Extra Draft.
+  const native = processes.profiles.draft;
   return {
     ...base,
     ...native.settings,
@@ -23,7 +23,7 @@ export function bambuPlateConfiguration(settings: ShelfManufacturingSettings) {
     // An external process based on the native preset, not a falsely identified
     // installed preset or a restriction to one machine. Select the real printer
     // and filament in the slicer as with existing plate files.
-    print_settings_id: `InsertForge · Bambu ${profile === 'draft' ? '0.28 Extra Draft' : '0.20 Standard'}`,
+    print_settings_id: 'InsertForge · Bambu 0.28 Extra Draft',
     print_compatible_printers: [],
     filament_settings_id: ['Generic PLA'],
     inherits_group: ['', '', ''], different_settings_to_system: ['', '', ''],

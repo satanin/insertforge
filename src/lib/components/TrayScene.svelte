@@ -134,6 +134,7 @@
 
   interface Props {
     geometry: BufferGeometry | null;
+    selectionOutline?: BufferGeometry | null;
     cardStorageDetail?: { body: BufferGeometry; lid: BufferGeometry; text: BufferGeometry | null; slideDistance: number; color: string; textColor?: string; visible?: boolean; lift?: number } | null;
     allTrays?: TrayGeometryData[];
     allBoxes?: BoxGeometryData[];
@@ -207,6 +208,7 @@
 
   let {
     geometry,
+    selectionOutline = null,
     cardStorageDetail = null,
     allTrays = [],
     allBoxes = [],
@@ -1294,7 +1296,7 @@
   }
 </script>
 
-<T.PerspectiveCamera makeDefault position={cameraPosition ?? [printBedSize * 1.0, printBedSize * 0.8, printBedSize * 1.5]} fov={50}>
+<T.PerspectiveCamera makeDefault position={cameraPosition ?? [printBedSize * 1.0, printBedSize * 0.8, printBedSize * 1.5]} fov={50} far={Math.max(2000, printBedSize * 10)}>
   {@const isTransitioning =
     transitionPhase === 'fading-to-edit' ||
     transitionPhase === 'fading-to-normal' ||
@@ -1825,6 +1827,11 @@
       />
     </T.Mesh>
     {/key}
+    {#if selectionOutline}
+      <T.LineSegments geometry={selectionOutline} rotation.x={-Math.PI / 2} position.x={meshOffset.x} position.y={0} position.z={meshOffset.z} renderOrder={1}>
+        <T.LineBasicMaterial color="#1683ff" />
+      </T.LineSegments>
+    {/if}
     {#each partCotes as partCote}
       {@const [min, max] = partCote.bounds}
       <T.Group position.y={min[2]}>

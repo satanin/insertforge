@@ -2,7 +2,7 @@
 
 Los archivos de placas conservan `model_settings.config` y una configuración de proyecto válida. Eliminar esta última hace que Bambu Studio pueda tratar el archivo como geometría y perder su asignación de placas. No reducir el archivo a una configuración parcial rellenada silenciosamente con defaults.
 
-El proceso se guarda en `Project.shelfExportProcess`, independiente de los módulos y de sus encajes. `standard` es el predeterminado para proyectos antiguos y nuevos; `draft` es opcional. El selector está en Print setup → 3MF plate process. Se aplica al proyecto y a los juegos de accesorios; las exportaciones individuales de mallas no incluyen un proceso.
+Decisión del usuario2026-11-29: ocultar opciones de proceso y dejar una única base Bambu0,28 Extra Draft para reducir tiempo de impresión. El usuario ajusta impresora, filamento y proceso en su laminador. `bambuPlateConfiguration` usa siempre Extra Draft, también en accesorios. `Project.shelfExportProcess` y `manufacturing.bambuProcess` antiguos se conservan por compatibilidad, pero no afectan al proceso exportado. La comparación inferior documenta ambos perfiles; no son opciones disponibles en la interfaz.
 
 Los valores provienen de los perfiles oficiales `0.20mm Standard @BBL X1C` y `0.28mm Extra Draft @BBL X1C`, variante Direct Drive Standard/boquilla0,4. Snapshot de Bambu Studio2.6.1.55 en `src/lib/data/bambu3mfProcesses.json`, generado con:
 

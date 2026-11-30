@@ -3,20 +3,106 @@ import { readFileSync } from 'node:fs';
 const reference = JSON.parse(readFileSync(new URL('../static/projects/kallax-4x3-vertical-v1.json', import.meta.url), 'utf8'));
 test.use({ actionTimeout: 10_000 });
 
-test('3MF plate process is a project preference and survives reload without changing modules', async ({ page }) => {
+test('complete project previews and downloads unique plates with repeat counts and a packed double shell', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.addInitScript(project => {
+    const source = project.shelfModules.find((module: { type: string; params: { manufacturing?: { jointStyle?: string } } }) => module.type === 'card-drawer' && module.params.manufacturing?.jointStyle === 'divider-dovetail');
+    project.shelfModules = Array.from({ length: 11 }, (_, index) => ({ ...source, id: `plate-${index}`, name: `Card Drawer ${index + 1}`, placement: undefined,
+      params: { ...source.params, columns: index === 10 ? 2 : 1, centerDivider: index === 10, wideHandle: index === 10 } }));
+    project.selectedShelfModuleId = 'plate-10';
+    localStorage.setItem('counter-tray-project', JSON.stringify(project));
+    localStorage.setItem('insertforge-interface', 'modern');
+  }, reference);
+  await page.goto('/');
+  const editor = page.getByRole('complementary', { name: 'Shelf module editor' });
+  const start = Date.now();
+  await editor.getByRole('button', { name: 'Preview complete project plates', exact: true }).click();
+  await expect(page.locator('.previewControls output')).toHaveText('Complete project preview · 5 unique plates');
+  console.log(`Unique project preview ready in ${Date.now() - start} ms`);
+  await expect(editor.getByText('5 unique plates · 23 print runs', { exact: true })).toBeVisible();
+  await expect(editor.getByText(/x10 · Single Shell/)).toBeVisible();
+  await expect(editor.getByText(/x1 · Double Shell/)).toContainText('14 parts');
+  await page.locator('.moduleView').getByRole('button', { name: 'Top', exact: true }).click();
+  await page.waitForTimeout(900); // Let the camera transition settle for visual inspection.
+  await page.screenshot({ path: '/tmp/insertforge-unique-project-plates.png' });
+  const download = page.waitForEvent('download');
+  await editor.getByRole('button', { name: 'Download project · 3MF', exact: true }).click();
+  await (await download).saveAs('/tmp/kallax-unique-project-plates.3mf');
+  await expect(editor.getByText(/5 plates|5 unique plates/).filter({ hasText: /Repeat each plate/ })).toContainText('23 print runs');
+});
+
+test('merging automatic drawers renumbers their names and retains a customised drawer across reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(project => {
+    const source = project.shelfModules.find((module: { type: string }) => module.type === 'card-drawer');
+    project.shelfModules = Array.from({ length: 12 }, (_, index) => ({ ...source, id: `name-${index}`, name: `Card Drawer ${index + 1}`, placement: undefined, params: { ...source.params, columns: 1 } }));
+    project.selectedShelfModuleId = 'name-11';
     if (!localStorage.getItem('counter-tray-project')) localStorage.setItem('counter-tray-project', JSON.stringify(project));
     localStorage.setItem('insertforge-interface', 'modern');
   }, reference);
   await page.goto('/');
-  const modules = await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules);
-  const process = page.getByRole('combobox', { name: '3MF plate process', exact: true });
-  await expect(process).toHaveValue('standard');
-  await process.selectOption('draft');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfExportProcess)).toBe('draft');
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules)).toEqual(modules);
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  await name.fill('Cartas Magic');
+  await name.press('Tab');
+  const selected = page.getByRole('combobox', { name: 'Selected drawer', exact: true });
+  await selected.selectOption('name-2');
+  await page.getByRole('button', { name: 'Merge with Card Drawer 4', exact: true }).click();
+  await expect(selected).toHaveValue('name-2');
+  await expect(name).toHaveValue('Double Card Drawer 3');
+  const expected = ['Card Drawer 1', 'Card Drawer 2', 'Double Card Drawer 3',
+    ...Array.from({ length: 7 }, (_, index) => `Card Drawer ${index + 4}`), 'Cartas Magic'];
+  await expect(selected.locator('option')).toHaveText(expected);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules.map((module: { name: string }) => module.name))).toEqual(expected);
   await page.reload();
-  await expect(process).toHaveValue('draft');
+  await expect(selected.locator('option')).toHaveText(expected);
+});
+
+test('card content preserves a full KALLAX opening and rejects a format that does not fit', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(project => {
+    const source = project.shelfModules.find((module: { type: string }) => module.type === 'card-drawer');
+    project.shelfModules = Array.from({ length: 11 }, (_, index) => ({ ...source, id: `content-${index}`, name: `Content drawer ${index + 1}`, placement: undefined,
+      params: { ...source.params, columns: index === 10 ? 2 : 1 } }));
+    project.selectedShelfModuleId = 'content-10';
+    project.cardSizes.push({ id: 'fit-mini', name: 'Small test cards', width: 44, length: 66, thickness: 0.3 },
+      { id: 'fit-large', name: 'Oversized test cards', width: 110, length: 150, thickness: 0.3 });
+    if (!localStorage.getItem('counter-tray-project')) localStorage.setItem('counter-tray-project', JSON.stringify(project));
+    localStorage.setItem('insertforge-interface', 'modern');
+  }, reference);
+  await page.goto('/');
+  const editor = page.getByRole('complementary', { name: 'Shelf module editor' });
+  const format = editor.getByRole('combobox', { name: 'Card format', exact: true });
+  const opening = page.getByRole('region', { name: 'KALLAX opening layout' });
+  await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
+  await expect(page.locator('#shelf-project-options').getByText('Advanced system settings', { exact: true })).toHaveCount(0);
+  await format.selectOption('fit-mini');
+  await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
+  await expect(opening.getByText(/Outside the opening/)).toHaveCount(0);
+  const accepted = await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules);
+  await format.selectOption('fit-large');
+  await expect(format).toHaveValue('fit-mini');
+  await expect(editor.getByRole('alert')).toContainText('this drawer allows');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules)).toEqual(accepted);
+  await page.reload();
+  await expect(format).toHaveValue('fit-mini');
+  await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
+});
+
+test('3MF process choices stay hidden even in projects with a saved Draft preference', async ({ page }) => {
+  await page.addInitScript(project => {
+    project.shelfExportProcess = 'draft';
+    if (!localStorage.getItem('counter-tray-project')) localStorage.setItem('counter-tray-project', JSON.stringify(project));
+    localStorage.setItem('insertforge-interface', 'modern');
+  }, reference);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'IKEA KALLAX Storage', exact: true })).toBeVisible();
+  const process = page.getByRole('combobox', { name: '3MF plate process', exact: true });
+  await expect(process).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfExportProcess)).toBe('draft');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'IKEA KALLAX Storage', exact: true })).toBeVisible();
+  await expect(process).toHaveCount(0);
 });
 
 test('centred opening offers optional prototype side trims in both views', async ({ page }) => {
@@ -101,7 +187,7 @@ for (const width of [1280, 1920]) {
       localStorage.setItem('insertforge-interface', 'modern');
     }, reference);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Selected module', exact: true }).click();
+    await page.getByRole('navigation', { name: 'Shelf workspace view' }).getByRole('button').nth(1).click();
     const view = page.locator('.moduleView');
     expect((await view.boundingBox())!.y).toBeLessThan(60);
     const toolbar = view.locator('.viewerCameraToolbar');
@@ -130,13 +216,13 @@ for (const theme of ['light', 'dark']) for (const density of ['balanced', 'compa
     }, { project: reference, theme, density });
     await page.goto('/');
     const editor = page.getByRole('complementary', { name: 'Shelf module editor' });
-    await expect(editor.getByRole('heading', { name: 'Drawer · Dovetail · 380 mm', exact: true })).toBeVisible();
+    await expect(editor.getByRole('heading', { name: 'IKEA KALLAX Storage', exact: true })).toBeVisible();
     await expect(page.locator('.appContainer')).toHaveClass(new RegExp(theme));
     await expect(page.locator('.appContainer')).toHaveAttribute('data-density', density);
-    const projectLength = editor.getByLabel('Drawer length (mm)', { exact: true });
+    const projectLength = editor.getByLabel('Module length · without handle (mm)', { exact: true });
     const name = editor.getByLabel('Name', { exact: true });
     const depth = editor.getByLabel('Exterior depth (mm)', { exact: true });
-    const joint = editor.getByRole('combobox', { name: 'Drawer joint design', exact: true });
+    const joint = editor.locator('.jointDesignTrigger');
     const selectedDrawer = page.getByRole('combobox', { name: 'Selected drawer', exact: true });
     const appearances = await Promise.all([projectLength, name, depth, joint, selectedDrawer].map(field => field.evaluate(element => {
       const style = getComputedStyle(element);

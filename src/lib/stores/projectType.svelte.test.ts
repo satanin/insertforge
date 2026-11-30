@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addShelfModule, addShelfFrame, updateShelfFrame, syncShelfFrames, selectShelfModule, removeShelfModule, updateShelfModule, createNewProject, getProject, importProject, initProject, resetProject } from './project.svelte';
+import { addShelfModule, addShelfFrame, updateShelfFrame, syncShelfFrames, selectShelfModule, removeShelfModule, updateShelfModule, restoreShelfDrawerSystem, createNewProject, getProject, importProject, initProject, resetProject } from './project.svelte';
 import { exportProjectToJson, importProjectFromJson } from '$lib/utils/storage';
 import { getProjectCardSizes } from '$lib/utils/projectCards';
 import { createShelfManufacturing } from '$lib/models/shelfManufacturing';
@@ -12,6 +12,136 @@ import jscad from '@jscad/modeling';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 describe('project types', () => {
+  it('merges double plus single into an open triple, shares the smaller print margin, persists and splits in place', () => {
+    createNewProject('shelf-storage', 'Triple', true);
+    const project = getProject();
+    const cards = getProjectCardSizes(project);
+    const before = layoutShelfOpening(project.shelfModules!, cards);
+    const double = before.placed.find(item => item.columns === 2)!;
+    const neighbour = shelfMergeCandidates(double.id)[0];
+    expect(neighbour).toBeDefined();
+    expect(convertShelfDrawers(double.id, neighbour.id)).toBe(true);
+    const triple = project.shelfModules!.find(module => module.id === double.id)!;
+    expect(triple.name).toMatch(/^Triple Card Drawer /);
+    expect(triple.params).toMatchObject({ columns: 3, centerDivider: false, wideHandle: true, bottomTracks: false,
+      manufacturing: { margin: 3, jointStyle: 'lap-keys' } });
+    for (const module of project.shelfModules!) if (module.type === 'card-drawer') expect(module.params.manufacturing?.margin).toBe(3);
+    const layout = layoutShelfOpening(project.shelfModules!, cards);
+    expect(layout.unplaced).toEqual([]);
+    const tripleCell = layout.placed.find(item => item.id === double.id)!;
+    expect(tripleCell.columns).toBe(3);
+    expect(shelfMergeCandidates(double.id)).toEqual([]);
+    importProject(importProjectFromJson(exportProjectToJson(project)));
+    expect(getProject().shelfModules!.find(module => module.id === double.id)?.params.columns).toBe(3);
+    expect(convertShelfDrawers(double.id)).toBe(true);
+    const after = layoutShelfOpening(getProject().shelfModules!, cards);
+    expect(after.unplaced).toEqual([]);
+    expect(after.placed.filter(item => item.row === tripleCell.row && item.column >= tripleCell.column && item.column < tripleCell.column + 3).map(item => item.columns)).toEqual([1, 1, 1]);
+    expect(after.placed).toHaveLength(12);
+    for (const module of [...getProject().shelfModules!]) removeShelfModule(module.id);
+    const added = addShelfModule(3, true)!;
+    expect(added.params.columns).toBe(3);
+    expect(layoutShelfOpening(getProject().shelfModules!, cards).placed).toHaveLength(1);
+  });
+  it('applies global colours, permits module overrides, retains defaults through length edits and keeps trims outside drawer params', () => {
+    createNewProject('shelf-storage', 'Colours', true);
+    const project = getProject();
+    const drawers = project.shelfModules!;
+    const first = drawers[0];
+    if (first.type !== 'card-drawer') throw new Error('Expected drawer');
+    const original = resolveShelfDrawer(first.params, getProjectCardSizes(project));
+    const colours = { shellColor: '#102030', drawerColor: '#22cc66', handleColor: '#ff4455', trimColor: '#bb8844' };
+    expect(applyShelfProjectOptions(colours).error).toBe('');
+    for (const module of drawers) {
+      expect(module.params).toMatchObject({ shellColor: colours.shellColor, drawerColor: colours.drawerColor, handleColor: colours.handleColor });
+      expect(module.params).not.toHaveProperty('trimColor');
+    }
+    expect(resolveShelfDrawer(first.params, getProjectCardSizes(project))).toEqual(original);
+    const beforeTrim = JSON.stringify(project.shelfModules);
+    expect(applyShelfProjectOptions({ trimColor: '#334455' }).error).toBe('');
+    expect(JSON.stringify(project.shelfModules)).toBe(beforeTrim);
+    updateShelfModule(first.id, { drawerColor: '#ffffff' });
+    expect(project.shelfModules![1].params).toMatchObject({ drawerColor: '#22cc66' });
+    expect(applyShelfProjectOptions({ depth: 300 }).error).toBe('');
+    expect(project.shelfOptions).toMatchObject({ ...colours, depth: 300, trimColor: '#334455' });
+    selectShelfModule(first.id);
+    const added = addShelfModule()!;
+    expect(added.params).toMatchObject({ shellColor: '#102030', drawerColor: '#22cc66', handleColor: '#ff4455' });
+    expect(added.params).not.toHaveProperty('trimColor');
+    importProject(importProjectFromJson(exportProjectToJson(project)));
+    expect(getProject().shelfOptions).toMatchObject({ ...colours, trimColor: '#334455' });
+  });
+  it('renumbers automatic drawers after joining 3 and 4 while preserving a customised drawer 12', () => {
+    createNewProject('shelf-storage', 'Names', true);
+    const double = getProject().shelfModules!.at(-1)!;
+    expect(convertShelfDrawers(double.id)).toBe(true);
+    const modules = getProject().shelfModules!;
+    expect(modules.map(module => module.name)).toEqual(Array.from({ length: 12 }, (_, index) => `Card Drawer ${index + 1}`));
+    const fifthId = modules[4].id, customId = modules[11].id;
+    updateShelfModule(customId, {}, 'Cartas Magic');
+    expect(convertShelfDrawers(modules[2].id, modules[3].id)).toBe(true);
+    expect(getProject().shelfModules!.map(module => module.name)).toEqual([
+      'Card Drawer 1', 'Card Drawer 2', 'Double Card Drawer 3',
+      ...Array.from({ length: 7 }, (_, index) => `Card Drawer ${index + 4}`), 'Cartas Magic'
+    ]);
+    expect(getProject().shelfModules!.find(module => module.id === fifthId)?.name).toBe('Card Drawer 4');
+    importProject(importProjectFromJson(exportProjectToJson(getProject())));
+    expect(getProject().shelfModules!.find(module => module.id === customId)).toMatchObject({ name: 'Cartas Magic', nameMode: 'custom' });
+    removeShelfModule(getProject().shelfModules![0].id);
+    expect(getProject().shelfModules![0].name).toBe('Card Drawer 1');
+    expect(getProject().shelfModules!.find(module => module.id === customId)?.name).toBe('Cartas Magic');
+  });
+
+  it('preserves manual names, including base-like names, and combines two customised names only once', () => {
+    createNewProject('shelf-storage', 'Custom names', true);
+    const [first, second, third] = getProject().shelfModules!;
+    updateShelfModule(first.id, {}, 'Magic');
+    updateShelfModule(second.id, {}, 'Pokémon');
+    updateShelfModule(third.id, {}, 'Card Drawer 99');
+    expect(convertShelfDrawers(second.id, first.id)).toBe(true);
+    expect(getProject().shelfModules!.find(module => module.id === second.id)).toMatchObject({ name: 'Magic + Pokémon', nameMode: 'custom' });
+    expect(convertShelfDrawers(second.id)).toBe(true);
+    expect(getProject().shelfModules!.filter(module => module.name === 'Magic + Pokémon')).toHaveLength(2);
+    expect(getProject().shelfModules!.find(module => module.id === third.id)?.name).toBe('Card Drawer 99');
+    importProject(importProjectFromJson(exportProjectToJson(getProject())));
+    expect(getProject().shelfModules!.find(module => module.id === third.id)?.name).toBe('Card Drawer 99');
+  });
+  it('preserves opening placement through content changes, rejects oversized cards atomically and persists the envelope', () => {
+    createNewProject('shelf-storage', 'Content sizing', true);
+    const project = getProject();
+    const modules = project.shelfModules!;
+    const baseline = layoutShelfOpening(modules, getProjectCardSizes(project));
+    project.cardSizes.push({ id: 'content-mini', name: 'Mini', width: 44, length: 66, thickness: 0.3 },
+      { id: 'content-large', name: 'Oversized', width: 110, length: 150, thickness: 0.3 });
+    for (const module of [modules[0], modules[modules.length - 1]]) {
+      if (module.type !== 'card-drawer') throw new Error('Expected drawer');
+      const original = module.params.cardSizeId;
+      const previousMerges = shelfMergeCandidates(module.id);
+      expect(updateShelfModule(module.id, { cardSizeId: 'content-mini', handleColor: module.params.handleColor })).toBe('');
+      expect(layoutShelfOpening(modules, getProjectCardSizes(project)).placed).toEqual(baseline.placed);
+      const snapshot = JSON.stringify(module.params);
+      expect(updateShelfModule(module.id, { cardSizeId: 'content-large' })).toContain('this drawer allows');
+      expect(JSON.stringify(module.params)).toBe(snapshot);
+      expect(updateShelfModule(module.id, { cardSizeId: original })).toBe('');
+      expect(shelfMergeCandidates(module.id)).toEqual(previousMerges);
+    }
+    const restored = importProjectFromJson(exportProjectToJson(project));
+    expect(restored.shelfModules).toEqual(project.shelfModules);
+    expect(layoutShelfOpening(restored.shelfModules!, getProjectCardSizes(restored)).placed).toEqual(baseline.placed);
+  });
+
+  it('repairs a legacy smaller-card edit using the peer system without changing the card choice', () => {
+    createNewProject('shelf-storage', 'Repair', true);
+    const project = getProject();
+    project.cardSizes.push({ id: 'legacy-mini', name: 'Mini', width: 44, length: 66, thickness: 0.3 });
+    const module = project.shelfModules!.at(-1)!;
+    if (module.type !== 'card-drawer') throw new Error('Expected drawer');
+    module.params.cardSizeId = 'legacy-mini'; // Simulate an edit saved by the old UI.
+    expect(layoutShelfOpening(project.shelfModules!, getProjectCardSizes(project)).unplaced.some(item => item.id === module.id)).toBe(true);
+    expect(restoreShelfDrawerSystem(module.id)).toBe('');
+    expect(module.params.cardSizeId).toBe('legacy-mini');
+    expect(layoutShelfOpening(project.shelfModules!, getProjectCardSizes(project)).unplaced).toHaveLength(0);
+  });
   it('persists the plate process at project level without changing modules or merge candidates', () => {
     createNewProject('shelf-storage', 'KALLAX', true);
     const id = getProject().shelfModules![1].id;
@@ -157,7 +287,7 @@ describe('project types', () => {
     const after = layoutShelfOpening(getProject().shelfModules!, cards);
     expect(after.unplaced).toEqual([]);
     expect(after.placed.find(item => item.id === double.id)).toMatchObject({ column: double.column, row: double.row });
-    expect(after.placed.find(item => item.name.endsWith('right'))).toMatchObject({ column: double.column + 1, row: double.row });
+    expect(after.placed.find(item => !before.some(old => old.id === item.id))).toMatchObject({ column: double.column + 1, row: double.row });
     for (const item of before.filter(item => item.id !== double.id)) {
       expect(after.placed.find(module => module.id === item.id)).toMatchObject({ column: item.column, row: item.row });
     }
@@ -169,7 +299,7 @@ describe('project types', () => {
     const double = getProject().shelfModules!.find(module => module.type === 'card-drawer' && module.params.columns === 2)!;
     expect(convertShelfDrawers(double.id)).toBe(true);
     expect(getProject().shelfModules).toHaveLength(12);
-    const candidate = shelfMergeCandidates(double.id).find(item => item.name.endsWith('right'))!;
+    const candidate = shelfMergeCandidates(double.id).find(item => !before.some(old => old.id === item.id))!;
     expect(candidate).toBeDefined();
     const afterSplit = layoutShelfOpening(getProject().shelfModules!, cards);
     expect(afterSplit.unplaced).toEqual([]);

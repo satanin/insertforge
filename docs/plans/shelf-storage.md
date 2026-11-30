@@ -1,5 +1,61 @@
 # Proyectos de almacenamiento para estantería
 
+## Inspector plegable y datos de lectura — 2026-11-29
+
+### Primera versión de módulo triple
+
+La división interior del triple ofrece abierto,2compartimentos iguales (un divisor central) o3compartimentos (dos divisores). `interiorRows` sólo actúa con `centerDivider` habilitado; ausente conserva el comportamiento anterior (tantas filas como celdas). Las ventanas múltiples y cartas siguen los compartimentos, sin cambiar shell, envolvente ni celdas ocupadas. La capacidad corresponde a una fila de cartas por compartimento; abierto conserva las filas virtuales del módulo para estimación.
+
+Visión del usuario a largo plazo: un organizador de tamaño KALLAX para todas las piezas de un juego, inspirado en la composición de cajones mostrada de Chip Theory Games. Requiere anchos y alturas combinables, reparto del hueco y contenido adaptado a componentes distintos de cartas. No confundir divisiones interiores de este paso con generar ya esa estructura de alturas variables; ese diseño y sus encajes quedan para próximas iteraciones.
+
+Admite3celdas de ancho en el layout, selección, nombres, contenido y exports. Se puede añadir o unir doble+simple adyacentes con ajustes compatibles, y dividir de nuevo en3simples sin desplazar otras celdas. Por defecto no hay divisores longitudinales y se usa Lap and keys para evitar el divisor transversal de Dovetail; puede elegirse interior de3filas/2divisores,3ventanas y tirador ancho o estándar.
+
+Crear o unir un triple reduce los márgenes de impresión mayores de3mm a3mm en todos los módulos del proyecto (la exportación completa toma su volumen del módulo de referencia); conserva márgenes menores. Establece brim exterior≤2,8mm, limitado además a margen−0,2mm. No altera paredes, holguras ni las medidas de las celdas existentes. En la referencia actual la shell ocupa243mm y el cajón232,4mm; con margen3 quedan244mm útiles. El interior abierto tiene228,4mm de ancho. La longitud380mm sigue dividida en2secciones. Los encajes y placas tienen comprobaciones geométricas; resistencia/flexión del cajón ancho y la impresión cerca de los límites requieren una prueba física. No afirmar validación impresa.
+
+Drawer joint design usa un selector visual con dos tarjetas y previews3D del encaje. Se generan con las mismas funciones de fabricación sobre un módulo representativo de380mm, cortado alrededor de la unión y separado para mostrar las caras y llaves. No son una simulación del módulo seleccionado; abrir/comparar no cambia el proyecto. Al elegir se conserva la actualización existente de manufacturing.jointStyle. Los canvases y geometrías viven sólo mientras el selector está abierto.
+
+Revisión posterior: Project options se llama Project. Import/export y tarjeta de composición preceden a Options, que agrupa Module length · without handle, Identification window y Project colours. Colores usa un desplegable enmarcado por estar anidado en Options; las subsecciones directas (incluidas Printer volume y Drawer joint details) usan encabezados de ancho completo. Complete project se renombra Print plates para describir su función.
+
+El inspector se ordena Print setup → Project options → Selected module, con tres accesos rápidos que abren el bloque correspondiente. Print setup permanece independiente y primero. El preview/export del proyecto completo está dentro de Project options; las placas del módulo y Export parts están dentro de Selected module. Se elimina la sección Parts independiente. Esta reorganización no cambia el alcance de los ajustes de impresión existentes.
+
+Selected module agrupa nombre/colores, Dimensions, Cards and label, Advanced system settings, Construction details y exports y conserva su plegado durante cambios de valores. Dimensions está justo después de colores; Advanced inmediatamente antes de Construction. Sleeve/capacidad comparten recuadro con la cifra centrada. Available per row, allowance de etiqueta Premium y profundidad de ranura se leen en Dimensions junto a los tamaños de Shell/Drawer.
+
+`Module pitch` pasa a `System cell · width × height`: distancia entre posiciones de la retícula, sin sumar las proyecciones exteriores de conectores; un doble ocupa dos celdas horizontales. Construction separa Shell/Drawer/Handle/Connections, con datos independientes en `DimensionReadout`, manteniendo ajustes editables sólo al desbloquear y explicaciones de montaje en HelpTip. Mismo componente y tarjeta compartida para cantidades/medidas de Export parts, detalles de unión, volumen de impresora y marcos. Los estados textuales son valores de lectura, no inputs. Sin cambios de parámetros ni geometría.
+
+Check y pruebas existentes claro/oscuro correctos. Flujo de navegador adicional verifica plegado, apertura por acceso rápido, orden, ubicación de medidas, centrado, readouts bloqueados y conservación de controles avanzados, sin mutar parámetros del proyecto. Pendiente revisión visual del usuario.
+
+## Colores del proyecto y de las piezas — 2026-11-29
+
+Proyecto ofrece shell/cajón/tirador/remates. Los tres primeros se aplican a todos los cajones y sirven de defaults para los nuevos; cada módulo puede sobrescribirlos junto al nombre. Un nuevo cambio global sustituye ese color en todos. Los cambios de largo/ventana conservan el resto de opciones globales y las excepciones de color. `trimColor` permanece sólo en `shelfOptions`, con vistas general2D/3D e inspector de accesorios. No cambiar geometría, orientación ni medidas al cambiar colores.
+
+Las mallas de shell/cajón conservan su color al dividirse para fabricación. El contorno azul de selección3D reemplaza el tinte que ocultaba los colores; sigue la misma transformación del mesh y no participa en exports. Los selectores no asignan filamentos físicos al laminador. Verificadas persistencia, aplicación global/individual, defaults, colores2D y captura3D; pendiente valoración visual del usuario.
+
+## Placas únicas y colocación — 2026-11-29
+
+`planShelfProjectPlates` agrupa variantes antes de generar geometría, excluyendo nombres y contenido que no cambia sólidos. Después compara juegos completos mediante sus polígonos/colores y posiciones: shells idénticas entre variantes de ventana comparten juego, pero cajones diferentes siguen separados. Cada placa guarda multiplicidad `quantity` y nombre `xN · Single/Double Shell/Drawer + handle…`; el3MF lleva una copia del juego, no N copias, y el JSON integrado conserva todo el proyecto. Todas las placas de un juego de varias placas se repiten N veces. El número de ejecuciones es la suma de multiplicidades, no el número de placas únicas. No usar tiempos de un solo juego como estimación del proyecto completo.
+
+El proyecto combina cajón y tirador en el mismo empaquetado. `packShelfPrintPieces` sustituye filas por rectángulos libres, aprovechando franjas laterales para conectores. Permite sólo giros90° enZ y traslaciones, manteniendo las caras de impresión; margen de cama configurable y separación6 mm. Es un empaquetado conservador por envolventes, no un optimizador de encaje dentro de cavidades. Los exports individuales de sets también comparten esta colocación; su agrupación por shell/drawer/handle sigue disponible.
+
+Ejemplo verificado:10simples+1doble de380 mm, Dovetail, cama250×250 con margen5 →5placas únicas (x10shell simple, x10cajón+tirador simple, x1shell doble, x1/x1dos placas de cajón doble con su tirador),23ejecuciones. Shell doble:2secciones+12conectores en una placa; conserva volúmenes, límites y separación comprobados. Cuatro placas no son viables en ese caso: las dos secciones de cajón doble ocupan152,2×192,7 y152,2×187,7 mm, más que el área240×240 útil incluso sin tirador/separación. No cambiar la orientación de apoyo ni eliminar conectores para forzar el objetivo. Otras medidas pueden requerir otro número de placas.
+
+El visor ajusta su plano lejano a la escala de escena: el límite2000 anterior recortaba escenas grandes al pasar a Top y hacía desaparecer camas/piezas. Flujo de navegador de vista completa y descarga verificado (~1,9 s hasta vista en fixture), con inspección visual de las5placas y XML exportado. Pendiente revisión del usuario.
+
+## Nombres automáticos y personalizados — 2026-11-29
+
+Los nombres base son `Card Drawer N` / `Double Card Drawer N`, con un único ordinal para todos los cajones (no para marcos). Se renumeran al añadir, eliminar, unir o dividir, siguiendo las celdas de abajo arriba e izquierda a derecha; los módulos fuera del hueco van después en orden estable. Un cajón personalizado cuenta como posición, pero conserva su texto. Ejemplo: al unir3+4 en12simples, el5 pasa a4; si el12 era `Cartas Magic`, mantiene ese nombre.
+
+`ShelfDrawerModule.nameMode` persiste `auto` / `custom`. Cambiar el nombre manualmente lo marca personalizado, incluso si el texto parece un nombre base. Para archivos antiguos sin indicador sólo se reconocen patrones completos del generador anterior, incluidas cadenas `+` y sufijos left/right; cualquier segmento desconocido se conserva como personalizado. No existe información histórica para distinguir un nombre base antiguo escrito manualmente de otro generado con el mismo texto. La normalización al cargar/importar no cambia IDs, parámetros, orden del array ni colocación.
+
+Al unir: dos automáticos reciben nombre doble nuevo; uno personalizado conserva ese texto; dos personalizados conservan ambos (`Magic + Pokémon`, decisión del usuario). Al dividir un personalizado, ambos conservan el texto sin sufijos automáticos. Las operaciones y la persistencia se verifican por IDs/celdas, sin depender de sufijos left/right.
+
+## Contenido independiente del sistema — 2026-11-29
+
+Formato de carta, funda y orientación conservan el tamaño estructural existente. En la primera edición de contenido se guarda `ShelfDrawerParams.systemCardEnvelope` con ancho/alto efectivos orientados del contenido anterior. El resolver usa ese snapshot para ancho de celda, altura del cuerpo y laterales/guías; el contenido actual sigue determinando cartas del visor, capacidad y validación del espacio por fila. Proyectos anteriores no reciben una migración ni un cambio geométrico al abrirse. Los presets estructurales explícitos pueden establecer otras medidas; no confundirlos con contenido ni colocar su desbloqueo en Proyecto.
+
+Una selección que no cabe (incluyendo holgura de cartas y headroom) se rechaza antes de guardar y se restaura el selector. Formatos pequeños conservan espacio libre; aún no se generan reductores/insertos interiores automáticamente. `Restore project system size` es una reparación explícita de cambios antiguos que ya alteraron el paso: toma el envelope de otro cajón y sólo guarda si contenido y paso resultantes son válidos/compatibles. Si también difieren otros parámetros estructurales, informa y no modifica nada. No adivinar el tamaño original si falta una referencia.
+
+Verificación: igualdad exacta de polígonos de shell/cajón/tirador al elegir cartas menores en simples/dobles; layout y persistencia del snapshot, rechazo atómico, merge al volver al contenido original, recuperación de legado y flujo de navegador con11cajones (10simples/1doble). Pendiente valoración del usuario. Este cambio no valida carga ni añade una nueva interfaz impresa.
+
 ## Alojamientos pasantes hasta el frontal — propuesta 2026-11-26
 
 Próximo cambio a estudiar por petición del usuario, sin implementación autorizada todavía. Extender los alojamientos hembra de conexión entre shells hasta la cara frontal, eliminando el tope actual de aproximadamente 10 mm. Objetivo: permitir desplazar longitudinalmente un módulo completo (shell y cajón) respecto a sus vecinos y combinar profundidades/posiciones distintas. No es un cambio del recorrido del cajón dentro de su shell ni de la unión de fabricación entre tramos del cajón.

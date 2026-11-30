@@ -19,6 +19,56 @@ const bounds = jscad.measurements.measureBoundingBox;
 const generalize = jscad.modifiers.generalize as unknown as (options: { snap: boolean; triangulate: boolean; simplify?: boolean }, geometry: Geom3) => Geom3;
 
 describe('depth section manufacturing', () => {
+  it('divides a triple into two equal compartments without resizing its shell or overlapping the printed sections', () => {
+    const p = { ...params, depth: 380, columns: 3 as const, centerDivider: true, interiorRows: 2 as const,
+      labelWindows: 2 as const, wideHandle: true, manufacturing: { ...params.manufacturing, margin: 3 } };
+    const parts = createShelfDrawerParts(p, cards);
+    const open = createShelfDrawerParts({ ...p, centerDivider: false }, cards);
+    expect(parts.resolved.compartments).toBe(2);
+    expect(parts.resolved.cardRows).toBe(2);
+    expect(parts.resolved.width).toBe(open.resolved.width);
+    expect(jscad.geometries.geom3.toPolygons(parts.shell)).toEqual(jscad.geometries.geom3.toPolygons(open.shell));
+    expect(parts.resolved.labelSlotXs).toHaveLength(2);
+    expect(parts.resolved.labelSlotXs[0] + parts.resolved.labelSlotWidth / 2).toBeCloseTo(58.6);
+    expect(parts.resolved.labelSlotXs[1] + parts.resolved.labelSlotWidth / 2).toBeCloseTo(173.8);
+    const divider = jscad.primitives.cuboid({ size: [1, 10, 10], center: [parts.resolved.drawerWidth / 2, 80, 10] });
+    expect(volume(jscad.booleans.intersect(parts.drawer, divider))).toBeCloseTo(100);
+    for (const x of [parts.resolved.drawerWidth / 4, parts.resolved.drawerWidth * 3 / 4]) {
+      const space = jscad.primitives.cuboid({ size: [40, 10, 10], center: [x, 80, 10] });
+      expect(Math.abs(volume(jscad.booleans.intersect(parts.drawer, space)))).toBeLessThan(1e-5);
+    }
+    const rigidHandle = parts.retentionClip ? jscad.booleans.subtract(parts.handle, parts.retentionClip) : parts.handle;
+    expect(Math.abs(volume(jscad.booleans.intersect(rigidHandle, parts.drawer)))).toBeLessThan(1e-5);
+    for (const jointStyle of ['lap-keys', 'divider-dovetail'] as const) {
+      const model = createShelfManufacturing({ ...p, manufacturing: { ...p.manufacturing, jointStyle } }, cards);
+      expect(shelfManufacturingSets(model).every(set => set.fits)).toBe(true);
+      const drawers = model.assembly.filter(piece => piece.part === 'drawer');
+      expect(Math.abs(volume(jscad.booleans.intersect(...drawers.map(piece => piece.geometry))))).toBeLessThan(1e-5);
+    }
+  });
+  it('prints a triple on a 250 mm bed with 3 mm margins and keeps its open cavity clear', () => {
+    const tripleCards = cards;
+    const p = { ...params, depth: 380, columns: 3 as const, centerDivider: false, wideHandle: true,
+      manufacturing: { ...params.manufacturing, jointStyle: 'lap-keys' as const, margin: 3 } };
+    const model = createShelfManufacturing(p, tripleCards);
+    expect(model.resolved.width).toBeCloseTo(243);
+    expect(model.resolved.drawerWidth).toBeCloseTo(232.4);
+    expect(model.drawerCount).toBe(2);
+    expect(resolveShelfManufacturing({ ...p, manufacturing: { ...p.manufacturing, margin: 5 } }, tripleCards).valid).toBe(false);
+    const sets = shelfManufacturingSets(model, true);
+    expect(sets.every(set => set.fits)).toBe(true);
+    const drawers = model.assembly.filter(piece => piece.part === 'drawer');
+    expect(drawers).toHaveLength(2);
+    expect(Math.abs(volume(jscad.booleans.intersect(...drawers.map(piece => piece.geometry))))).toBeLessThan(1e-5);
+    const cavity = jscad.primitives.cuboid({ size: [220, 340, 25], center: [116.2, 190, 18] });
+    for (const drawer of drawers) expect(Math.abs(volume(jscad.booleans.intersect(drawer.geometry, cavity)))).toBeLessThan(1e-5);
+    const divided = createShelfDrawerParts({ ...p, centerDivider: true, labelWindows: 3 }, tripleCards);
+    expect(divided.resolved.labelSlotXs).toHaveLength(3);
+    for (let index = 1; index < 3; index++) {
+      const probe = jscad.primitives.cuboid({ size: [1, 10, 10], center: [index * (model.resolved.drawerWidth - p.drawerWall) / 3 + p.drawerWall / 2, 80, 10] });
+      expect(volume(jscad.booleans.intersect(divided.drawer, probe))).toBeCloseTo(100);
+    }
+  });
   const hybridParams = { ...params, manufacturing: { ...params.manufacturing, jointStyle: 'lap-keys' as const } };
   it('prints both double drawer interiors with shared cell connections and twelve shell keys', () => {
     for (const [centerDivider, jointStyle] of [[true, 'divider-dovetail'], [false, 'lap-keys'], [false, 'divider-dovetail']] as const) {

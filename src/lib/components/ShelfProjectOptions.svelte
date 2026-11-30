@@ -1,9 +1,12 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { getProject, applyShelfProjectOptions } from '$lib/stores/project.svelte';
-  import { defaultShelfDrawerParams } from '$lib/models/shelfStorage';
+  import { defaultShelfDrawerParams, STANDARD_SHELF_DEPTH, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, DEFAULT_SHELF_TRIM_COLOR } from '$lib/models/shelfStorage';
   import { KALLAX_REFERENCE } from '$lib/models/shelfReference';
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
+  import DimensionReadout from './DimensionReadout.svelte';
+  let { projectFiles, projectExport }: { projectFiles?: Snippet; projectExport?: Snippet } = $props();
   const project = $derived(getProject());
   const drawers = $derived((project.shelfModules ?? []).filter(module => module.type === 'card-drawer'));
   const depth = $derived(project.shelfOptions?.depth ?? drawers[0]?.params.depth ?? defaultShelfDrawerParams.depth);
@@ -12,19 +15,54 @@
   const customCount = $derived(drawers.filter(module => module.customSettings?.depth || module.customSettings?.labelWindow).length);
   const mixedDepth = $derived(new Set(drawers.map(module => module.params.depth)).size > 1);
   const mixedWindows = $derived(new Set(drawers.map(module => module.params.labelWindow !== false)).size > 1);
+  const colourFields = [
+    { key: 'shellColor', label: 'Shell colour', fallback: DEFAULT_SHELF_SHELL_COLOR },
+    { key: 'drawerColor', label: 'Drawer colour', fallback: DEFAULT_SHELF_DRAWER_COLOR },
+    { key: 'handleColor', label: 'Handle colour', fallback: '#df9756' },
+    { key: 'trimColor', label: 'Trims colour', fallback: DEFAULT_SHELF_TRIM_COLOR }
+  ] as const;
+  const mixedColours = $derived(colourFields.some(field => field.key !== 'trimColor' && new Set(drawers.map(module => module.params[field.key as 'shellColor' | 'drawerColor' | 'handleColor'] ?? field.fallback)).size > 1));
   function apply(options: Partial<import('$lib/types/project').ShelfProjectOptions>) {
     const result = applyShelfProjectOptions(options);
     error = result.error;
-    message = error ? '' : `Updated ${result.count} drawers.`;
+    message = error ? '' : Object.keys(options).length === 1 && 'trimColor' in options ? 'Updated project trims.' : `Updated ${result.count} drawers.`;
   }
 </script>
 
-<details open class="projectOptions">
-  <summary>Project options · all drawers</summary>
+<details open class="projectOptions shelfInspectorGroup" id="shelf-project-options">
+  <summary class="shelfGroupHeading">Project <span class="shelfScope">Configuration & files</span></summary>
   <div class="optionsBody">
-    <HelpRow><label>Drawer length (mm)<input type="number" min="45" max="1000" step="1" value={depth} onchange={event => apply({ depth: event.currentTarget.valueAsNumber })} /></label><HelpTip label="About project drawer length">Exterior shell length. Changing this updates every single and double drawer, including custom lengths, and sets the length for new drawers. Existing walls, sliding clearances, manufacturing joints and front alignment are preserved. Frame snapshots keep their saved dimensions.</HelpTip></HelpRow>
+    {@render projectFiles?.()}
+    <div class="dimensionSummary">
+      <DimensionReadout label="Drawers" value={String(drawers.length)} />
+      <DimensionReadout label="Single drawers" value={String(drawers.filter(module => (module.params.columns ?? 1) === 1).length)} />
+      <DimensionReadout label="Double drawers" value={String(drawers.filter(module => module.params.columns === 2).length)} />
+      {#if drawers.some(module => module.params.columns === 3)}<DimensionReadout label="Triple drawers" value={String(drawers.filter(module => module.params.columns === 3).length)} />{/if}
+    </div>
+  </div>
+  <details open>
+    <summary>Options</summary>
+    <div class="optionsBody">
+    <div class="shelfLengthField">
+      <div class="shelfLengthHeader">
+        <HelpRow><label for="project-drawer-length">Module length · without handle (mm)</label><HelpTip label="About project module length">Exterior shell length, excluding the handle. Changing this updates every single and double drawer module, including custom lengths, and sets the length for new modules. Default restores {STANDARD_SHELF_DEPTH} mm for all drawer modules. Existing walls, sliding clearances, manufacturing joints and front alignment are preserved. Frame snapshots keep their saved dimensions.</HelpTip></HelpRow>
+        <button title={`Reset all drawer lengths to ${STANDARD_SHELF_DEPTH} mm`} disabled={depth === STANDARD_SHELF_DEPTH && drawers.every(module => module.params.depth === STANDARD_SHELF_DEPTH && !module.customSettings?.depth)} onclick={() => apply({ depth: STANDARD_SHELF_DEPTH })}>Default</button>
+      </div>
+      <input id="project-drawer-length" type="number" min="45" max="1000" step="1" value={depth} onchange={event => apply({ depth: event.currentTarget.valueAsNumber })} />
+    </div>
     <HelpRow><label class="check"><input type="checkbox" checked={labelWindow} onchange={event => apply({ labelWindow: event.currentTarget.checked })} /> Identification window</label><HelpTip label="About project identification windows">Changing this enables or closes the identification windows on every drawer, including custom window options, and sets the default for new drawers. Double drawers retain their one/two window setting and handle width. Drawer geometry, exports and both previews update together.</HelpTip></HelpRow>
-    <output>{drawers.length} drawers in project</output>
+    <details class="shelfNestedDisclosure">
+      <summary>Project colours</summary>
+      <div class="colourBody">
+    <HelpRow><span>All modules</span><HelpTip label="About project colours">Shell, drawer and handle colours apply to all drawers and become defaults for new ones. Colours beside a module's name change only that module; changing a project colour replaces that colour on every drawer. Trims share one project colour. Dimensions and connections stay unchanged.</HelpTip></HelpRow>
+    <div class="colourGrid">
+      {#each colourFields as field}
+        <label>{field.label}<input type="color" value={project.shelfOptions?.[field.key] ?? field.fallback} onchange={e => apply({ [field.key]: e.currentTarget.value })} /></label>
+      {/each}
+    </div>
+    {#if mixedColours}<output>Current drawers use different colours.</output>{/if}
+      </div>
+    </details>
     {#if mixedDepth || mixedWindows}<output>Current drawers have different {mixedDepth && mixedWindows ? 'lengths and window options' : mixedDepth ? 'lengths' : 'window options'}.</output>{/if}
     {#if customCount}<output>{customCount} customised drawer(s). Changing a project option replaces that option on every drawer.</output>{/if}
     {#if (project.shelfModules ?? []).some(module => module.type === 'open-frame')}<output>Open frames keep their saved dimensions.</output>{/if}
@@ -32,15 +70,21 @@
     {#if error}<p role="alert">{error}</p>{/if}
     {#if message}<output>{message}</output>{/if}
   </div>
+  </details>
+  {@render projectExport?.()}
 </details>
 
 <style>
   .projectOptions { border-bottom: 2px solid var(--shelf-control-border); }
   .optionsBody { display: flex; flex-direction: column; gap: 0.75rem; padding: 1rem; }
+  .colourBody { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.85rem; }
+  details { border-bottom: var(--borderThin); }
   label { display: flex; flex-direction: column; gap: 0.35rem; width: 100%; }
   .check { flex-direction: row; align-items: center; }
   input[type='number'] { width: 100%; box-sizing: border-box; background: var(--inputBg); color: var(--fg); font: inherit; min-height: 2.5rem; border-radius: 0.4rem; padding: 0.45rem 0.6rem; }
   input[type='checkbox'] { appearance: auto; position: static; opacity: 1; width: 1rem; height: 1rem; flex-shrink: 0; margin: 0; }
+  .colourGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap, 0.75rem); }
+  input[type='color'] { width: 100%; box-sizing: border-box; height: var(--ui-control, 2.5rem); min-height: var(--ui-control, 2.5rem); padding: 0.15rem; background: var(--inputBg); border: var(--borderThin); border-radius: 0.4rem; }
   output, p { font-size: 0.85rem; margin: 0; }
   .notice, [role='alert'] { padding: 0.65rem; background: #fff3d9; color: #583108; border: 1px solid #a86817; border-radius: 0.35rem; }
 </style>

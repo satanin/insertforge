@@ -11,12 +11,15 @@ import { prepareShelfMesh } from './prepareShelfMesh';
 import { group3mf } from './group3mf';
 import { sanitizeExportName } from './exportNames';
 import { bambuPlateConfiguration } from './bambu3mfConfig';
+import { resolveShelfDrawer, type ShelfModule } from '$lib/models/shelfStorage';
 
 const escapeXml = (text: string) => text.replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
 
 interface ProjectPlate {
   name: string;
+  quantity?: number;
+  part?: 'shell' | 'drawer' | 'handle' | 'frame';
   pieces: { name: string; geometry: Geom3 }[];
 }
 
@@ -46,12 +49,42 @@ export function planShelfProjectPlates(project: Project, settings: ShelfManufact
   const cards = getProjectCardSizes(project);
   const plates: ProjectPlate[] = [];
   const warnings: string[] = [];
+  const canonical = (value: unknown): string => JSON.stringify(value, (_key, item) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b))) : item);
+  const variants = new Map<string, { module: ShelfModule; quantity: number }>();
   for (const module of project.shelfModules ?? []) {
+    let key: string;
+    if (module.type === 'open-frame') key = canonical(['frame', module.params]);
+    else {
+      const { cardSizeId, sleeve, orientation, systemCardEnvelope, manufacturing, ...structure } = module.params;
+      const { cardWidth, cardHeight, cardThickness, capacity, capacityPerRow, errors, ...resolved } = resolveShelfDrawer(module.params, cards);
+      key = canonical(['drawer', structure, resolved, { ...defaultShelfManufacturing, ...manufacturing,
+        bedWidth: settings.bedWidth, bedDepth: settings.bedDepth, buildHeight: settings.buildHeight, margin: settings.margin }]);
+    }
+    const variant = variants.get(key);
+    if (variant) variant.quantity++;
+    else variants.set(key, { module, quantity: 1 });
+  }
+  // Exact set comparison after generation shares unchanged shells between e.g.
+  // window variants, without guessing which parameters affect each solid.
+  const sets = new Map<string, { plates: ProjectPlate[]; quantity: number; label: string }>();
+  function addSet(candidate: ProjectPlate[], quantity: number, label: string) {
+    const key = canonical(candidate.map(plate => plate.pieces.map(piece => ({
+      color: piece.geometry.color,
+      polygons: jscad.geometries.geom3.toPolygons(piece.geometry).map(polygon => [polygon.vertices, polygon.color])
+    }))));
+    const existing = sets.get(key);
+    if (existing) existing.quantity += quantity;
+    else sets.set(key, { plates: candidate, quantity, label });
+  }
+  let design = 0;
+  for (const { module, quantity } of variants.values()) {
+    design++;
     if (module.type === 'open-frame') {
       const item = fitShelfPrint(createShelfFrame(module.params, true), settings);
       if (!item.fits) warnings.push(`${module.name} exceeds the printer volume. Frame splitting is not available.`);
-      plates.push({ name: module.name, pieces: [{ name: module.name, geometry:
-        jscad.transforms.translate([settings.margin, settings.margin, 0], item.printGeometry) }] });
+      addSet([{ name: module.name, part: 'frame', pieces: [{ name: module.name, geometry:
+        jscad.transforms.translate([settings.margin, settings.margin, 0], item.printGeometry) }] }], quantity, module.name);
       continue;
     }
     const manufacturing = { ...defaultShelfManufacturing, ...module.params.manufacturing,
@@ -59,17 +92,21 @@ export function planShelfProjectPlates(project: Project, settings: ShelfManufact
     let model: ReturnType<typeof createShelfManufacturing>;
     try { model = createShelfManufacturing({ ...module.params, manufacturing }, cards); }
     catch (error) { throw new Error(`${module.name}: ${error instanceof Error ? error.message : 'Invalid manufacturing settings.'}`); }
-    for (const set of shelfManufacturingSets(model)) {
+    for (const set of shelfManufacturingSets(model, true)) {
       if (!set.fits) warnings.push(`${module.name} · ${set.name} contains a part exceeding the printer volume.`);
+      const candidate: ProjectPlate[] = [];
       for (let index = 0; index < set.plates; index++) {
-        plates.push({ name: `${module.name} · ${set.name} · ${module.params.depth} mm${set.plates > 1 ? ` · ${index + 1}/${set.plates}` : ''}`,
+        candidate.push({ name: '', part: set.part,
           pieces: set.pieces.filter(piece => piece.plateIndex === index).map((piece, number) => ({
-            name: `${module.name} · ${piece.name} · ${module.params.depth} mm · ${number + 1}`,
+            name: `${model.resolved.columns === 3 ? 'Triple' : model.resolved.columns === 2 ? 'Double' : 'Single'} · ${piece.name} · ${module.params.depth} mm · ${number + 1}`,
             geometry: jscad.transforms.translate([-index * (settings.bedWidth + 20), 0, 0], piece.geometry)
           })) });
       }
+      addSet(candidate, quantity, `${model.resolved.columns === 3 ? 'Triple' : model.resolved.columns === 2 ? 'Double' : 'Single'} ${set.name} · ${module.params.depth} mm · design ${design}`);
     }
   }
+  for (const set of sets.values()) set.plates.forEach((plate, index) => plates.push({ ...plate, quantity: set.quantity,
+    name: `x${set.quantity} · ${set.label}${set.plates.length > 1 ? ` · ${index + 1}/${set.plates.length}` : ''}` }));
   if (!plates.length) throw new Error('Add at least one module to export.');
   if (plates.length > 36) throw new Error('This project needs more than 36 plates. Export fewer modules together.');
   return { plates, warnings };
@@ -77,9 +114,8 @@ export function planShelfProjectPlates(project: Project, settings: ShelfManufact
 
 /** Bambu plate assignments supplement a welded, standards-based 3MF mesh archive. */
 export async function buildShelfProjectExport(project: Project, settings: ShelfManufacturingSettings) {
-  const exportSettings = { ...settings, bambuProcess: project.shelfExportProcess ?? settings.bambuProcess };
-  const plan = planShelfProjectPlates(project, exportSettings);
-  return buildShelfPlatesExport(plan, exportSettings, project.name, project);
+  const plan = planShelfProjectPlates(project, settings);
+  return buildShelfPlatesExport(plan, settings, project.name, project);
 }
 
 /** Shared plate metadata writer, also used by standalone accessory sets. */
@@ -114,6 +150,6 @@ export async function buildShelfPlatesExport(plan: { plates: ProjectPlate[]; war
     await writer.add('Metadata/project_settings.config', new TextReader(JSON.stringify(bambuPlateConfiguration(settings))));
     if (project) await writer.add('Metadata/insertforge-project.json', new TextReader(JSON.stringify(project, null, 2)));
     return { blob: await writer.close(), filename: `${sanitizeExportName(name)}-all-parts.3mf`,
-      plateCount: plan.plates.length, warnings: plan.warnings };
+      plateCount: plan.plates.length, printRuns: plan.plates.reduce((total, plate) => total + (plate.quantity ?? 1), 0), warnings: plan.warnings };
   } finally { await reader.close(); }
 }

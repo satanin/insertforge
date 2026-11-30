@@ -23,6 +23,8 @@
 
 ## Documentation conventions
 
+- En el inspector Shelf, las subsecciones plegables directas usan encabezado de ancho completo; reservar el estilo enmarcado e indentado (`shelfNestedDisclosure`) para desplegables dentro de otra subsección, como Project → Options → Project colours.
+
 - `HANDOFF.md` es el indice/TODO operativo del repo.
 - `docs/plans/` contiene planes largos, integraciones y notas de diseno.
 - `README.md` describe el producto para humanos.
@@ -42,6 +44,8 @@
   - composicion principal de la app
 
 ## Current product constraints
+
+- Shelf storage admite módulos de1/2/3celdas. El triple comienza abierto con Lap and keys para evitar divisores transversales; requiere probar impresión/carga antes de darlo por validado. Crear/unir triple limita los márgenes de cama del proyecto a3mm, conservando los menores, y el brim exterior a2,8mm o margen−0,2mm. No reducir holguras ni paredes para hacerlo caber. Una shell de referencia triple ocupa243mm; comprobar cabida con los parámetros actuales, no asumirla para cualquier formato.
 
 - Sistema visual compartido en `src/routes/design-system.css`: claro/oscuro y densidades balanced14px/36px y compact13px/32px; Density es preferencia de navegador, fuera del proyecto. Conservar Classic y canvas/cámara/reparto al cambiar apariencia. Usar tokens/primitivas compartidos, no nuevas escalas locales. Base rem sobre raíz histórica14px. Ver `docs/design/ui-guidelines.md`.
 
@@ -82,10 +86,15 @@
 - En Box y Layered Box: Dimensions agrupa envolvente y ajuste al espacio; Manufacturing agrupa tolerancia, espesores y opciones estructurales; Lid agrupa texto/opciones propias de la tapa. Los campos numéricos usan celdas de igual ancho; no expandir un campo a dos columnas sin necesidad funcional.
 - El mismo criterio se aplica a todos los editores imprimibles: Dimensions contiene medidas/límites de la pieza y autoHeight; Manufacturing contiene espesores, holguras, redondeos, extracción y retención. Medidas del contenido en Content; colocación/espaciado en Distribution; parámetros específicos de tapa en Lid. La revisión global sustituye la ubicación anterior de autoHeight de Card Well en Manufacturing. No añadir controles de tamaño que el modelo no soporte ni autoHeight a Card Storage.
 - Los nuevos objetos externos no deben forzarse dentro de `Layer` si no encajan semanticamente.
+- Shelf storage: formato, funda y orientación son contenido y conservan la envolvente estructural mediante `systemCardEnvelope` (snapshot de medidas orientadas anterior al cambio). Preservar también altura de laterales/guías, no sólo paso exterior. Rechazar formatos que no caben antes de guardar; los ajustes estructurales siguen siendo explícitos por módulo. No migrar ni redimensionar piezas heredadas silenciosamente. Ver `docs/plans/shelf-storage.md`.
+- Los cajones de estantería guardan `nameMode` automático/personalizado. Renumerar sólo los automáticos por posición (filas de abajo arriba, izquierda a derecha), excluyendo marcos; un nombre personalizado ocupa su ordinal y se conserva. Unir dos personalizados conserva ambos; dividir uno conserva el nombre en ambos. Nunca deducir que un nombre manual es automático sólo por parecerse al patrón si ya existe `nameMode`.
+- Colores KALLAX: shell/cajón/tirador a nivel de proyecto y por módulo; remates sólo a nivel de proyecto (`trimColor` no se copia a parámetros de cajones). Un cambio global aplica ese color a todos y a los nuevos; las modificaciones de otras opciones conservan los colores y las excepciones por módulo. Resaltar selección con contorno, sin tapar los colores elegidos con un tinte.
+- En inspectores de estantería, medidas/estados no editables usan `DimensionReadout` dentro de `dimensionSummary`, una etiqueta y un valor por fila, también en fabricación/exports. No concatenar medidas de conceptos distintos en párrafos. Explicar términos técnicos en `HelpTip`; llamar `System cell` al paso de la retícula y distinguirlo de la envolvente con conectores. Orden: Print setup, Project options, Selected module. Export del proyecto dentro de Project options; placas del módulo y Export parts dentro de Selected module, que es plegable. No mantener una sección Parts independiente.
 - `HANDOFF.md` debe actuar como lista de trabajo, no como documento largo de diseno.
 - Los exports 3MF de JSCAD deben pasar por `group3mf`, incluso sin grupos: comparte vertices exactamente coincidentes por malla para evitar trazos perdidos en Bambu Studio. Mantener un cuerpo de texto por pieza; no sustituir la prueba real de laminado por un chequeo manifold.
 
-- Los 3MF con placas usan procesos basados en los snapshots oficiales Bambu Standard0,20 / Extra Draft0,28 (boquilla0,4), seleccionados a nivel de proyecto. No volver a usar velocidades/aceleración genéricas de `bambu3mfDefaults.json` como proceso final ni eliminar la configuración necesaria para preservar placas. No importar presets personales o macros de una máquina para corregir el proceso. Ver `docs/design/3mf-print-processes.md` y mantener pruebas de geometría/placas y comparación de laminado cuando se cambien estos perfiles.
+- Los 3MF con placas usan una única base oficial Bambu Extra Draft0,28 (boquilla0,4), sin selector de proceso por decisión del usuario2026-11-29 para reducir tiempo. Ajustes finales en el laminador. Preferencias de proceso antiguas se conservan pero no afectan al export. No volver a usar velocidades/aceleración genéricas de `bambu3mfDefaults.json` como proceso final ni eliminar la configuración necesaria para preservar placas. No importar presets personales o macros de una máquina para corregir el proceso. Ver `docs/design/3mf-print-processes.md` y mantener pruebas de geometría/placas y comparación de laminado cuando se cambien estos perfiles.
+- Placas del proyecto de estantería: generar una vez por variante estructural y agrupar juegos de mallas idénticos con multiplicidad `xN` en vista y 3MF; conservar cantidades de conectores. Nombres y contenido que no cambia sólidos no crean variantes imprimibles. Cajón/tirador comparten colocación cuando caben. El empaquetado sólo gira90° alrededor deZ, sin cambiar la cara de apoyo; comprobar márgenes, separación y cantidades. Las placas únicas son plantillas que se imprimen tantas veces como indica su nombre.
 
 ## Branch notes
 

@@ -1,7 +1,7 @@
 import jscad from '@jscad/modeling';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { CardSize } from '$lib/types/project';
-import { createShelfPreview, type ShelfModule } from './shelfStorage';
+import { createShelfPreview, DEFAULT_SHELF_TRIM_COLOR, shelfPartRgb, type ShelfModule } from './shelfStorage';
 import { layoutShelfOpening } from './shelfLayout';
 import { KALLAX_REFERENCE } from './shelfReference';
 import { assembleShelfTrim, planShelfTrimSections, MIN_TRIM_WIDTH } from './shelfTrim';
@@ -13,7 +13,7 @@ export interface OpeningFaceRange { id: string; start: number; end: number; }
 /** Cache only the variants present in the current opening, including all geometry settings. */
 export function createShelfOpeningBuilder() {
   let cache = new Map<string, Geom3>();
-  return (modules: ShelfModule[], cards: CardSize[], faceRanges?: OpeningFaceRange[], alignment: 'front' | 'rear' = 'front', showTrims = false) => {
+  return (modules: ShelfModule[], cards: CardSize[], faceRanges?: OpeningFaceRange[], alignment: 'front' | 'rear' = 'front', showTrims = false, trimColor = DEFAULT_SHELF_TRIM_COLOR) => {
     const layout = layoutShelfOpening(modules, cards);
     const nextCache = new Map<string, Geom3>();
     const { width: w, height: h, depth: d } = KALLAX_REFERENCE;
@@ -34,13 +34,13 @@ export function createShelfOpeningBuilder() {
       const reference = modules.find(module => module.type === 'card-drawer');
       const rowHeight = reference?.type === 'card-drawer' ? resolveShelfDrawer(reference.params, cards).bodyHeight : trim.height;
       if (trim.width >= MIN_TRIM_WIDTH && trim.height >= rowHeight) {
-        for (const section of planShelfTrimSections(trim.height, rowHeight)) geometries.push(jscad.colors.colorize([0.25, 0.36, 0.43, 1],
+        for (const section of planShelfTrimSections(trim.height, rowHeight)) geometries.push(jscad.colors.colorize([...shelfPartRgb(trimColor, DEFAULT_SHELF_TRIM_COLOR), 1],
           jscad.transforms.translate([trim.x, depthOffset, h - trim.y - trim.height + section.index * rowHeight],
             assembleShelfTrim(trim.width, section.length, trim.side as 'left' | 'right', rowHeight, trim.side === 'left' && section.extraction))));
       }
     }
     if (showTrims) for (const piece of planShelfTopTrims(modules, cards).pieces) {
-      geometries.push(jscad.colors.colorize([0.25, 0.36, 0.43, 1],
+      geometries.push(jscad.colors.colorize([...shelfPartRgb(trimColor, DEFAULT_SHELF_TRIM_COLOR), 1],
         jscad.transforms.translate([piece.x, depthOffset, piece.z], assembleShelfTopTrim(piece))));
     }
     const triangleCount = (geometry: Geom3) => jscad.geometries.geom3.toPolygons(geometry)

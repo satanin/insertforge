@@ -1,4 +1,5 @@
 import jscad from '@jscad/modeling';
+import { packShelfPrintPieces } from './shelfPlatePacking';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { CardSize } from '$lib/types/project';
 import { createShelfDrawerParts, resolveShelfDrawer, shelfPrintGeometry, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
@@ -12,6 +13,7 @@ export interface ShelfManufacturingSettings {
   jointClearance: number;
   jointStyle?: 'keys' | 'lap-keys' | 'divider-dovetail';
   floorKeys?: boolean;
+  /** Legacy compatibility only; exports always use Extra Draft. */
   bambuProcess?: 'standard' | 'draft';
   /** Export-only outer brim width; absent preserves the native automatic brim. */
   bambuBrimWidth?: number;
@@ -196,7 +198,7 @@ function placeKey(g: Geom3, site: KeySite) {
 }
 
 function dividerJoint(width: number, seam: number, floor: number, height: number, clearance: number, columns = 1, femaleDepth = DIVIDER_DEPTH) {
-  const centers = columns === 2 ? [width / 4, 3 * width / 4] : [width / 2];
+  const centers = Array.from({ length: columns }, (_, index) => width * (index + 0.5) / columns);
   const joints = centers.map(half => {
   const profile = polygon({ points: [[half - 7, seam + 0.2], [half - 11, seam - 5],
     [half + 11, seam - 5], [half + 7, seam + 0.2]] });
@@ -228,6 +230,10 @@ export function createShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]
   const items: ShelfManufacturingItem[] = [], keyGroups = new Map<string, { geometry: Geom3; quantity: number; thickness: number; owner: 'shell' | 'drawer' }>();
   const assembly: { part: ShelfPartId | 'key'; owner: 'shell' | 'drawer' | 'handle'; section: number; geometry: Geom3 }[] = [];
   const add = (id: string, name: string, part: ShelfManufacturingItem['part'], geometry: Geom3, oriented: Geom3, quantity = 1) => {
+    if ((part === 'drawer' || part === 'shell') && parts[part].color) {
+      geometry = jscad.colors.colorize(parts[part].color!, geometry);
+      oriented = jscad.colors.colorize(parts[part].color!, oriented);
+    }
     items.push({ id, name, part, geometry, quantity, assembledSize: dimensions(geometry), ...fitShelfPrint(oriented, s) });
   };
   for (const part of ['shell', 'drawer'] as const) {
@@ -273,7 +279,7 @@ export function createShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]
       if (plan.hybrid && part === 'drawer') g = lapDrawerSection(keyed, g, i, cuts[0], r.drawerWidth, p.drawerWall, p.drawerFloor, plan.lapWeb,
         plan.floorKeys ? floorKeyBands(r.drawerWidth, s.jointClearance) : []);
       if (dividerDrawer) {
-        const joint = dividerJoint(r.drawerWidth, cuts[0], p.drawerFloor, r.sideHeight, s.jointClearance, r.columns, plan.dividerDepth);
+        const joint = dividerJoint(r.drawerWidth, cuts[0], p.drawerFloor, r.sideHeight, s.jointClearance, r.cardRows, plan.dividerDepth);
         if (i === 0 && r.centerDivider) g = subtract(g, joint.pocket);
         g = union(g, i === 0 ? joint.front : joint.rear);
       }
@@ -366,7 +372,7 @@ export function shelfDividerRearReplacement(p: ShelfDrawerParams, cards: CardSiz
   const r = plan.resolved;
   const body = intersect(target.drawer, block(-1, start, -1, r.width + 2,
     target.resolved.drawerDepth - start, r.height + 2));
-  const joint = dividerJoint(r.drawerWidth, seam, p.drawerFloor, r.sideHeight, plan.settings.jointClearance, r.columns, plan.dividerDepth);
+  const joint = dividerJoint(r.drawerWidth, seam, p.drawerFloor, r.sideHeight, plan.settings.jointClearance, r.cardRows, plan.dividerDepth);
   return fitShelfPrint(union(body, joint.rear), plan.settings);
 }
 
@@ -477,9 +483,9 @@ export function shelfBedPreview(item: ShelfManufacturingItem, s: ShelfManufactur
   return combined([bed, margin, part]);
 }
 
-export function shelfManufacturingSets(model: ReturnType<typeof createShelfManufacturing>) {
-  return (['shell', 'drawer', 'handle'] as const).map(part => {
-    const items = model.items.filter(item => item.part === part);
+export function shelfManufacturingSets(model: ReturnType<typeof createShelfManufacturing>, combineDrawerHandle = false) {
+  return (['shell', 'drawer', 'handle'] as const).filter(part => !combineDrawerHandle || part !== 'handle').map(part => {
+    const items = model.items.filter(item => item.part === part || (combineDrawerHandle && part === 'drawer' && item.part === 'handle'));
     const pieces = items.map(item => ({ name: item.name, geometry: item.printGeometry, size: item.size, key: false }));
     if (part !== 'handle') {
       const keys = model.assembly.filter(item => item.part === 'key' && item.owner === part);
@@ -494,28 +500,15 @@ export function shelfManufacturingSets(model: ReturnType<typeof createShelfManuf
       }
     }
     // Shared preview/export layout. Keep distinct objects and their bed orientation.
-    const s = model.settings, width = s.bedWidth - 2 * s.margin, depth = s.bedDepth - 2 * s.margin;
-    let x = s.margin, y = s.margin, rowDepth = 0, plate = 0;
-    const placed = [...pieces].sort((a, b) => b.size[1] - a.size[1]).map(piece => {
-      if (x > s.margin && x + piece.size[0] > s.margin + width) {
-        x = s.margin; y += rowDepth + 6; rowDepth = 0;
-      }
-      if (y + piece.size[1] > s.margin + depth && y > s.margin) {
-        plate++; x = s.margin; y = s.margin; rowDepth = 0;
-      }
-      const geometry = translate([x + plate * (s.bedWidth + 20), y, 0], piece.geometry);
-      x += piece.size[0] + 6;
-      rowDepth = Math.max(rowDepth, piece.size[1]);
-      return { ...piece, geometry, plateIndex: plate, bounds: jscad.measurements.measureBoundingBox(geometry) };
-    });
+    const placed = packShelfPrintPieces(pieces, model.settings);
     return {
-      id: `set-${part}`, name: part === 'shell' ? 'Shell' : part === 'drawer' ? 'Drawer' : 'Handle',
-      part, items, pieces: placed, plates: plate + 1,
+      id: `set-${part}`, name: part === 'shell' ? 'Shell' : part === 'drawer' ? combineDrawerHandle ? 'Drawer + handle' : 'Drawer' : 'Handle',
+      part, items, pieces: placed, plates: Math.max(0, ...placed.map(piece => piece.plateIndex)) + 1,
       fits: items.every(item => item.fits),
       geometry: combined(placed.map((piece, index) => {
         const color: [number, number, number] | [number, number, number, number] = piece.key ? [0.95, 0.64, 0.25, 1]
-          : part === 'handle' ? (piece.geometry.color ?? [0.87, 0.59, 0.34, 1])
-          : index % 2 ? [0.52, 0.65, 0.76, 1] : [0.28, 0.39, 0.51, 1];
+          : piece.geometry.color ?? (part === 'handle' ? [0.87, 0.59, 0.34, 1]
+          : index % 2 ? [0.52, 0.65, 0.76, 1] : [0.28, 0.39, 0.51, 1]);
         return jscad.colors.colorize(color, piece.geometry);
       }))
     };
