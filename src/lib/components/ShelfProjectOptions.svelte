@@ -10,7 +10,7 @@
   import ShelfJointDesignPicker from './ShelfJointDesignPicker.svelte';
   import { SHELF_DRAWER_COLUMNS, SHELF_DRAWER_ROWS, shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
   import { upperShelfDrawerParams } from '$lib/models/shelfStorage';
-  let { projectFiles, projectExport }: { projectFiles?: Snippet; projectExport?: Snippet } = $props();
+  let { projectExport }: { projectExport?: Snippet } = $props();
   const project = $derived(getProject());
   const drawers = $derived((project.shelfModules ?? []).filter(module => module.type === 'card-drawer'));
   const depth = $derived(project.shelfOptions?.depth ?? drawers[0]?.params.depth ?? defaultShelfDrawerParams.depth);
@@ -44,7 +44,13 @@
 <details open class="projectOptions shelfInspectorGroup" id="shelf-project-options">
   <summary class="shelfGroupHeading">Project <span class="shelfScope">Configuration & files</span></summary>
   <div class="optionsBody">
-    {@render projectFiles?.()}
+    <div class="shelfLengthField">
+      <div class="shelfLengthHeader">
+        <HelpRow><label for="project-drawer-length">Module length · without handle (mm)</label><HelpTip label="About project module length">Exterior shell length, excluding the handle. Changing this updates every single and double drawer module, including custom lengths, and sets the length for new modules. Default restores {STANDARD_SHELF_DEPTH} mm for all drawer modules. Existing walls, sliding clearances, manufacturing joints and front alignment are preserved. Frame snapshots keep their saved dimensions.</HelpTip></HelpRow>
+        <button title={`Reset all drawer lengths to ${STANDARD_SHELF_DEPTH} mm`} disabled={depth === STANDARD_SHELF_DEPTH && drawers.every(module => module.params.depth === STANDARD_SHELF_DEPTH && !module.customSettings?.depth)} onclick={() => apply({ depth: STANDARD_SHELF_DEPTH })}>Default</button>
+      </div>
+      <input id="project-drawer-length" type="number" min="45" max="1000" step="1" value={depth} onchange={event => apply({ depth: event.currentTarget.valueAsNumber })} />
+    </div>
     <div class="dimensionSummary">
       <DimensionReadout label="Drawers" value={String(drawers.length)} />
       {#each SHELF_DRAWER_ROWS as rows}
@@ -74,13 +80,6 @@
       <HelpRow><span>Drawer joint design</span><HelpTip label="About project drawer joints">Choose the joint for all drawers when split for printing, including both drawers in a shared shell. A drawer can then use a different joint in Selected module.</HelpTip></HelpRow>
       <ShelfJointDesignPicker value={jointStyle} onchange={style => { if (style !== 'keys') apply({ jointStyle: style }); }} />
       {#if mixedJointStyles}<output>Some drawers use a different joint.</output>{/if}
-    </div>
-    <div class="shelfLengthField">
-      <div class="shelfLengthHeader">
-        <HelpRow><label for="project-drawer-length">Module length · without handle (mm)</label><HelpTip label="About project module length">Exterior shell length, excluding the handle. Changing this updates every single and double drawer module, including custom lengths, and sets the length for new modules. Default restores {STANDARD_SHELF_DEPTH} mm for all drawer modules. Existing walls, sliding clearances, manufacturing joints and front alignment are preserved. Frame snapshots keep their saved dimensions.</HelpTip></HelpRow>
-        <button title={`Reset all drawer lengths to ${STANDARD_SHELF_DEPTH} mm`} disabled={depth === STANDARD_SHELF_DEPTH && drawers.every(module => module.params.depth === STANDARD_SHELF_DEPTH && !module.customSettings?.depth)} onclick={() => apply({ depth: STANDARD_SHELF_DEPTH })}>Default</button>
-      </div>
-      <input id="project-drawer-length" type="number" min="45" max="1000" step="1" value={depth} onchange={event => apply({ depth: event.currentTarget.valueAsNumber })} />
     </div>
     <HelpRow><label class="check"><input type="checkbox" checked={labelWindow} onchange={event => apply({ labelWindow: event.currentTarget.checked })} /> Identification window</label><HelpTip label="About project identification windows">Changing this enables or closes the identification windows on every drawer, including custom window options, and sets the default for new drawers. Double drawers retain their one/two window setting and handle width. Drawer geometry, exports and both previews update together.</HelpTip></HelpRow>
     <HelpRow><label class="check"><input type="checkbox" checked={openShellBack} indeterminate={mixedShellBacks} onchange={event => apply({ openShellBack: event.currentTarget.checked })} /> Open shell back</label><HelpTip label="About opening all shell backs">Applies to all drawer shells and sets the default for new modules. You can still change individual shells in Selected module.</HelpTip></HelpRow>

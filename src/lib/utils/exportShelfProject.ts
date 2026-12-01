@@ -20,7 +20,7 @@ const escapeXml = (text: string) => text.replace(/[&<>"']/g, char =>
 interface ProjectPlate {
   name: string;
   quantity?: number;
-  part?: 'shell' | 'drawer' | 'handle' | 'frame';
+  part?: 'shell' | 'drawer' | 'handle' | 'frame' | 'divider';
   pieces: { name: string; geometry: Geom3 }[];
 }
 

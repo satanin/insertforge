@@ -61,7 +61,7 @@
         <HelpRow><span>{plan.hybrid ? 'Floor lap + keys with insertion stops' : 'Flush double-dovetail keys'}</span><HelpTip label="About joining keys">Press the separate keys into paired pockets. Wall keys enter from outside and drawer floor keys from inside. Double dovetails resist longitudinal pull. Small ribs add friction but do not latch. Shell uses eight keys per seam. Drawer uses four side keys and two floor keys when enabled.</HelpTip></HelpRow>
       {/if}
       {#if plan.hybrid}<div class="dimensionSummary">
-        <HelpRow><strong>Floor joint</strong><HelpTip label="About sample print assumptions">Trial dimensions target a 0.4 mm nozzle and 0.2 mm layers: a nominal 0.8 mm lip spans four layers when printed flat. No printer profile is enforced. Check thin features, first-layer expansion and the supplied rear-end-down orientation in your slicer. The 0.1 mm vertical gap and friction tips require a physical fit test.</HelpTip></HelpRow>
+        <HelpRow><strong>Floor joint</strong><HelpTip label="About sample print assumptions">Trial dimensions target a 0.4 mm nozzle and 0.2 mm layers: a nominal 0.8 mm lip spans four layers when printed flat. With divider slots, the rear section prints floor down and its raised lap tongue needs local support review in the slicer. Without slots, it prints rear-end down. Check thin features and first-layer expansion. The 0.1 mm vertical gap and friction tips require a physical fit test.</HelpTip></HelpRow>
         <DimensionReadout label="Floor lip thickness" size={[plan.lapWeb]} />
         <DimensionReadout label="Vertical gap" size={[plan.lapGap]} />
         <DimensionReadout label="Joint overlap" size={[plan.lapLength]} />
@@ -81,9 +81,9 @@
         <div class="part">
           <strong>{set.name}</strong>
           <div class="dimensionSummary">
-            <DimensionReadout label="Assembled length" size={[module.params.depth]} />
+            {#if set.part !== 'divider'}<DimensionReadout label="Assembled length" size={[module.params.depth]} />{/if}
             <DimensionReadout label="Print pieces" value={String(set.items.reduce((total, item) => total + item.quantity, 0))} />
-            <DimensionReadout label="Joining keys" value={String(set.pieces.filter(piece => piece.key).length)} />
+            {#if set.part !== 'divider'}<DimensionReadout label="Joining keys" value={String(set.pieces.filter(piece => piece.key).length)} />{/if}
             {#each set.items as item}
               <DimensionReadout label={item.name} size={item.assembledSize} />
             {/each}
@@ -95,6 +95,9 @@
             <button disabled={!set.fits || busy} onclick={() => download(set.id, '3mf')}>Download 3MF</button>
           </div>
           {#if set.part === 'drawer'}
+            {#if (plan.rearDrawerFloorDown && plan.drawerCuts.length) || (upperPlan?.rearDrawerFloorDown && upperPlan.drawerCuts.length)}
+              <output class="oversize">Slotted rear sections print floor down. Check local supports under the raised floor overlap before printing.</output>
+            {/if}
             <HelpRow><button disabled={busy} onclick={() => download('closed-front-fit-test', '3mf')}>Closed front fit test · 3MF</button><HelpTip label="About the front fit test">Exports the closed front at full height with 25 mm of floor and side walls. Includes the real handle socket, clip pocket and sloping reinforcement. Print floor down and try one of your existing handles.</HelpTip></HelpRow>
           {/if}
         </div>

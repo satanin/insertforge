@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import jscad from '@jscad/modeling';
-import { createShelfManufacturing, defaultShelfManufacturing, resolveShelfManufacturing, shelfCornerSamplePlate, shelfDividerRearReplacement, shelfManufacturingSets, shelfClosedFrontSample } from './shelfManufacturing';
+import { createShelfManufacturing, createSlottedShelfDividers, defaultShelfManufacturing, resolveShelfManufacturing, shelfCornerSamplePlate, shelfDividerRearReplacement, shelfManufacturingSets, shelfClosedFrontSample } from './shelfManufacturing';
 import { createShelfDrawerParts, createShelfPreview, defaultShelfDrawerParams, mixedShelfDrawerRowParams, type ShelfPreviewCote } from './shelfStorage';
 import { buildShelfManufacturingExport, buildShelfModuleExport, buildShelfCornerSampleExport } from '$lib/utils/exportShelfModule';
 import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
@@ -19,6 +19,109 @@ const bounds = jscad.measurements.measureBoundingBox;
 const generalize = jscad.modifiers.generalize as unknown as (options: { snap: boolean; triangulate: boolean; simplify?: boolean }, geometry: Geom3) => Geom3;
 
 describe('depth section manufacturing', () => {
+  it('prints slotted Lap and Keys rear sections floor down in previews and export sets', () => {
+    const config = {
+      ...params, slottedDividerSlots: true,
+      manufacturing: { ...params.manufacturing, jointStyle: 'lap-keys' as const }
+    };
+    const model = createShelfManufacturing(config, cards);
+    const previous = createShelfManufacturing({ ...config, slottedDividerSlots: false }, cards);
+    expect(model.drawerCuts).toEqual(previous.drawerCuts);
+    expect(model.rearDrawerFloorDown).toBe(true);
+    const rear = model.items.find(item => item.id === 'drawer-2')!;
+    const previousRear = previous.items.find(item => item.id === 'drawer-2')!;
+    expect(rear.fits).toBe(true);
+    expect(bounds(rear.printGeometry)[0][2]).toBeCloseTo(0);
+    expect(rear.size[2]).toBeCloseTo(rear.assembledSize[2]);
+    expect(previousRear.size[2]).toBeCloseTo(previousRear.assembledSize[1]);
+    const set = shelfManufacturingSets(model).find(set => set.part === 'drawer')!;
+    const exportedRear = set.pieces.find(piece => piece.name === rear.name)!;
+    expect(exportedRear.bounds[1][2] - exportedRear.bounds[0][2]).toBeCloseTo(rear.assembledSize[2]);
+    expect(volume(rear.printGeometry)).toBeCloseTo(volume(rear.geometry), 5);
+  }, 15000);
+
+  it('prints the divider slots with zero dividers and preserves legacy count-based settings', () => {
+    const enabled = createShelfManufacturing({ ...params, slottedDividerSlots: true, slottedCardDividers: 0 }, cards);
+    expect(enabled.dividerSlots.length).toBeGreaterThan(0);
+    expect(shelfManufacturingSets(enabled).some(set => set.part === 'divider')).toBe(false);
+    expect(createShelfDrawerParts({ ...params, slottedDividerSlots: true }, cards).dividerSlots).toEqual(enabled.dividerSlots);
+    expect(resolveShelfManufacturing({ ...params, slottedCardDividers: 1 }, cards).dividerSlots).toEqual(enabled.dividerSlots);
+    const disabled = resolveShelfManufacturing({ ...params, slottedDividerSlots: false, slottedCardDividers: 2 }, cards);
+    expect(disabled.dividerSlots).toEqual([]);
+    expect(disabled.slottedDividerCount).toBe(0);
+  });
+
+  it('adds close divider positions beside the dovetail crosswall and exports fitting labelled plates', () => {
+    const config = { ...params, rows: 2 as const, stackedDrawers: true, slottedCardDividers: 2, slottedDividerLabels: ['Magic'], looseCardDividers: 3,
+      manufacturing: { ...params.manufacturing, jointStyle: 'divider-dovetail' as const } };
+    const model = createShelfManufacturing(config, cards);
+    expect(model.dividerSlots.length).toBeGreaterThan(2);
+    expect(model.dividerSlots.every(y => model.drawerCuts.every(seam =>
+      y + 3.6 <= seam - model.dividerDepth + 1e-8 || y - 3.6 >= seam + 2.465 - 1e-8))).toBe(true);
+    expect(model.dividerSlots.some(y => model.drawerCuts.some(seam => Math.abs(seam - y) < 20))).toBe(true);
+    expect(shelfCardSpans(model, config.cardClearance)).toHaveLength(2);
+    const dividers = shelfManufacturingSets(model).find(set => set.part === 'divider');
+    expect(dividers?.pieces).toHaveLength(10);
+    expect(dividers?.pieces.filter(piece => piece.name.includes('Magic'))).toHaveLength(2);
+    expect(dividers?.fits).toBe(true);
+    const parts = createShelfDrawerParts(config, cards);
+    const slot = model.dividerSlots[4];
+    const plate = createSlottedShelfDividers(config, model)[0].geometry;
+    const seam = model.drawerCuts[0];
+    const nearestSlots = [
+      model.dividerSlots.filter(y => y < seam).at(-1)!,
+      model.dividerSlots.find(y => y > seam)!
+    ];
+    expect(nearestSlots[0]).toBeCloseTo(seam - model.dividerDepth - 3.6);
+    expect(nearestSlots[1]).toBeCloseTo(seam + 2.465 + 3.6);
+    expect(model.dividerSlots.slice(1).every((y, index) => y - model.dividerSlots[index] >= 5.2 - 1e-8)).toBe(true);
+    for (const y of nearestSlots) {
+      const installed = jscad.transforms.translate([parts.resolved.drawerWall + 0.2, y + 0.6, config.drawerFloor],
+        jscad.transforms.rotateX(Math.PI / 2, plate));
+      for (const section of model.assembly.filter(item => item.owner === 'drawer')) {
+        expect(Math.abs(volume(jscad.booleans.intersect(section.geometry, installed)))).toBeLessThan(1e-5);
+      }
+    }
+    const installed = jscad.transforms.translate([parts.resolved.drawerWall + 0.2, slot + 0.6, config.drawerFloor], jscad.transforms.rotateX(Math.PI / 2, plate));
+    expect(Math.abs(volume(jscad.booleans.intersect(parts.drawer, installed)))).toBeLessThan(1e-5);
+    expect(bounds(installed)[0][0]).toBeCloseTo(0.2);
+    expect(bounds(installed)[1][0]).toBeCloseTo(parts.resolved.drawerWidth - 0.2);
+    const wallProbe = (z: number) => jscad.primitives.cuboid({
+      size: [parts.resolved.drawerWall, 1, 0.5], center: [parts.resolved.drawerWall / 2, slot, z]
+    });
+    expect(Math.abs(volume(jscad.booleans.intersect(parts.drawer, wallProbe(parts.resolved.sideHeight - 3))))).toBeLessThan(1e-5);
+    expect(Math.abs(volume(jscad.booleans.intersect(parts.drawer, wallProbe(parts.resolved.sideHeight - 7))))).toBeLessThan(1e-5);
+    expect(volume(jscad.booleans.intersect(parts.drawer, wallProbe(parts.resolved.sideHeight - 9)))).toBeCloseTo(parts.resolved.drawerWall / 2);
+    const preview = createShelfPreview(config, cards, 70, true);
+    expect(jscad.geometries.geom3.toPolygons(preview).some(polygon => polygon.color?.[0] === 0.94)).toBe(true);
+  }, 15000);
+
+  it.each(['lap-keys', 'divider-dovetail'] as const)('fits dividers next to the joint and rear wall with %s', (jointStyle) => {
+    const config = {
+      ...params, slottedDividerSlots: true, slottedCardDividers: 1,
+      manufacturing: { ...params.manufacturing, jointStyle }
+    };
+    const plan = createShelfManufacturing(config, cards);
+    expect(plan.valid).toBe(true);
+    expect(plan.drawerCuts).toHaveLength(1);
+    const seam = plan.drawerCuts[0];
+    if (jointStyle === 'lap-keys') {
+      expect(plan.dividerSlots.some(y => y < seam && seam - y < 20)).toBe(true);
+      expect(plan.dividerSlots.some(y => y > seam && y - seam < 20)).toBe(true);
+    }
+    const rearSlot = plan.dividerSlots.at(-1)!;
+    expect(rearSlot).toBeCloseTo(plan.resolved.drawerDepth - plan.resolved.drawerWall - 3.6);
+    expect(plan.dividerSlots.slice(1).every((y, index) => y - plan.dividerSlots[index] >= 5.2 - 1e-8)).toBe(true);
+    const plate = createSlottedShelfDividers(config, plan)[0].geometry;
+    for (const y of [plan.dividerSlots.filter(y => y < seam).at(-1)!, plan.dividerSlots.find(y => y > seam)!, rearSlot]) {
+      const installed = jscad.transforms.translate([plan.resolved.drawerWall + 0.2, y + 0.6, config.drawerFloor],
+        jscad.transforms.rotateX(Math.PI / 2, plate));
+      for (const part of plan.assembly.filter(item => item.owner === 'drawer')) {
+        expect(Math.abs(volume(jscad.booleans.intersect(part.geometry, installed)))).toBeLessThan(1e-5);
+      }
+    }
+  }, 15000);
+
   it('opens the rear of each shared-shell floor and leaves the stops and print bounds', () => {
     const config = { ...params, rows: 2 as const, stackedDrawers: true };
     const closed = createShelfDrawerParts(config, cards);

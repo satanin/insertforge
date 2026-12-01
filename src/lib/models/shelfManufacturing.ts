@@ -2,7 +2,8 @@ import jscad from '@jscad/modeling';
 import { packShelfPrintPieces } from './shelfPlatePacking';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { CardSize } from '$lib/types/project';
-import { createShelfDrawerParts, mixedShelfDrawerRowParams, resolveShelfDrawer, shelfPrintGeometry, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
+import { createShelfDrawerParts, hasShelfDividerSlots, mixedShelfDrawerRowParams, resolveShelfDrawer, shelfDividerSlotDimensions, shelfPrintGeometry, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
+import { createDividerTextGeometry, CARD_STORAGE_DIVIDER_TEXT_DEPTH, CARD_STORAGE_DIVIDER_TEXT_STROKE } from './cardStorageTray';
 
 export interface ShelfManufacturingSettings {
   split: boolean;
@@ -24,7 +25,7 @@ export const defaultShelfManufacturing: ShelfManufacturingSettings = {
   jointStyle: 'divider-dovetail'
 };
 export interface ShelfManufacturingItem {
-  id: string; name: string; part: ShelfPartId | 'key' | 'sample'; quantity: number;
+  id: string; name: string; part: ShelfPartId | 'divider' | 'key' | 'sample'; quantity: number;
   geometry: Geom3; printGeometry: Geom3; assembledSize: [number, number, number]; size: [number, number, number]; fits: boolean;
 }
 const { translate, rotateX, rotateZ } = jscad.transforms;
@@ -93,6 +94,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
   // Keep seams away from the front/handle load path and stagger relative to the shell where possible.
   let drawerCuts = settings.split && !errors.length ? balancedCuts(r.drawerDepth, drawerLimit, r.rampEnd + 20, 25) : [];
   const hybrid = settings.jointStyle === 'lap-keys';
+  const rearDrawerFloorDown = hybrid && hasShelfDividerSlots(p);
   const divider = settings.jointStyle === 'divider-dovetail';
   const floorKeys = hybrid;
   const lapWeb = (p.drawerFloor - LAP_GAP) / 2;
@@ -118,8 +120,10 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
     if (p.bottomTracks !== false) errors.push('Apply the flat shell floor / thicker drawer floor before enabling C+F.');
     if (drawerCuts.length > 1) errors.push('C+F currently supports two drawer sections. More sections need a separate print-orientation design.');
     if (drawerCuts.length && (drawerCuts[0] + LAP_LENGTH / 2 > drawerLimit ||
-      r.drawerDepth - drawerCuts[0] + LAP_LENGTH / 2 > settings.buildHeight))
-      errors.push('The 12 mm floor overlap exceeds the usable print volume. Increase bed depth/build height.');
+      r.drawerDepth - drawerCuts[0] + LAP_LENGTH / 2 > (rearDrawerFloorDown ? drawerLimit : settings.buildHeight)))
+      errors.push(rearDrawerFloorDown
+        ? 'The floor-down drawer sections, including the 12 mm overlap, exceed the usable bed. Increase bed size or reduce module length.'
+        : 'The 12 mm floor overlap exceeds the usable print volume. Increase bed depth/build height.');
   }
   if (shellCuts.length || drawerCuts.length) {
     if (shellCuts.length && (r.bodyWidth < 76 || r.bodyHeight < 96 || r.shellSkin < 2.4 || r.roofThickness < 2.4))
@@ -131,7 +135,44 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
     if (drawerCuts.length && (drawerCuts[0] < r.rampEnd + 20 || r.drawerDepth - drawerCuts.at(-1)! < 35))
       errors.push('Drawer sections leave insufficient material beside the front or back. Choose a larger bed.');
   }
-  return { valid: !errors.length, errors, settings, shellCuts, drawerCuts, hybrid, divider, floorKeys, lapWeb, dividerDepth: DIVIDER_DEPTH,
+  const slotsEnabled = hasShelfDividerSlots(p);
+  const slottedDividerCount = slotsEnabled ? p.slottedCardDividers ?? p.fixedCardDividers ?? 0 : 0;
+  const dividerSlots: number[] = [];
+  if (r.valid && slotsEnabled) {
+    const front = r.fullHeightWalls ? r.frontReserve + 12 : r.rampEnd + 2;
+    const first = Math.ceil(front / 10) * 10;
+    const last = r.drawerDepth - r.drawerWall - 3.6;
+    // At the bottom of the 8 mm notch the top key is already tapering.
+    // Include its pocket clearance and 2 mm normal to its 45-degree edge.
+    const { notchDepth } = shelfDividerSlotDimensions(r);
+    const keySlotReserve = 16 - Math.max(0, 10 - notchDepth) + 0.8 +
+      Math.SQRT2 * (2 + settings.jointClearance);
+    const jointSlots = drawerCuts.flatMap(seam => divider ? [
+      seam - DIVIDER_DEPTH - 3.6,
+      seam + SEAM_GAP / 2 - 0.01 + 2.4 + 3.6
+    ] : hybrid ? [seam - keySlotReserve, seam + keySlotReserve] : [])
+      .filter(y => y >= front && y <= last);
+    const endSlots = last >= front && drawerCuts.every(seam => divider
+      ? last + 3.6 <= seam - DIVIDER_DEPTH || last - 3.6 >= seam + SEAM_GAP / 2 - 0.01 + 2.4
+      : Math.abs(seam - last) >= (hybrid ? keySlotReserve : 20))
+      ? [last] : [];
+    const extraSlots = [...jointSlots, ...endSlots.filter(y => jointSlots.every(slot => Math.abs(slot - y) >= 5.2))];
+    for (let y = first; y <= last; y += 10) {
+      // The rounded notch extends 1.6 mm from its centre. Leave a further
+      // 2 mm of intact side wall between it and the dovetail crosswall.
+      const clearOfJoint = drawerCuts.every(seam => divider
+        ? y + 1.6 + 2 <= seam - DIVIDER_DEPTH ||
+          y - 1.6 - 2 >= seam + SEAM_GAP / 2 - 0.01 + 2.4
+        : Math.abs(seam - y) >= (hybrid ? keySlotReserve : 20));
+      // Prioritise the positions beside the crosswall. Two 3.2 mm notch
+      // mouths need 5.2 mm between centres to retain 2 mm between them.
+      if (clearOfJoint && extraSlots.every(slot => Math.abs(slot - y) >= 5.2)) dividerSlots.push(y);
+    }
+    dividerSlots.push(...extraSlots);
+    dividerSlots.sort((a, b) => a - b);
+    if (dividerSlots.length < Math.max(1, slottedDividerCount)) errors.push('There is not enough clear depth for the selected divider slots.');
+  }
+  return { valid: !errors.length, errors, settings, shellCuts, drawerCuts, dividerSlots, slottedDividerCount, hybrid, divider, floorKeys, rearDrawerFloorDown, lapWeb, dividerDepth: DIVIDER_DEPTH,
     lapLength: LAP_LENGTH, lapGap: LAP_GAP, keySeatDepth: KEY_HEAD + KEY_SETBACK, drawerWall: r.drawerWall,
     drawerFloor: p.drawerFloor, sampleWidth: floorKeys ? 42 : 30,
     shellCount: shellCuts.length + 1, drawerCount: (drawerCuts.length + 1) * r.drawerUnits, resolved: r };
@@ -228,15 +269,16 @@ export function createShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]
   const lower = createShelfManufacturingCore(p, cards);
   if (lower.resolved.mixedRows) return createMixedShelfManufacturing(p, cards, lower);
   const distinctUpper = lower.resolved.drawerUnits > 1 && (lower.resolved.compactPair || (!!p.upperDrawer && p.separateDrawerSettings !== false));
-  if (!distinctUpper) return { ...lower, distinctUpper };
+  if (!distinctUpper) return { ...lower, distinctUpper, items: lower.items.map(item => item.part === 'divider'
+    ? { ...item, quantity: item.quantity * lower.resolved.drawerUnits } : item) };
   const upper = createShelfManufacturingCore(upperShelfDrawerParams(p), cards, 'upper');
-  const upperItems = upper.items.filter(item => item.part === 'drawer' || item.part === 'handle');
+  const upperItems = upper.items.filter(item => item.part === 'drawer' || item.part === 'handle' || item.part === 'divider');
   const copies = lower.resolved.compactPair ? lower.resolved.rows : 1;
   const items = lower.items.map(item => {
-    if (item.part === 'drawer' || item.part === 'handle') return { ...item, quantity: copies, name: `Lower · ${item.name}` };
+    if (item.part === 'drawer' || item.part === 'handle' || item.part === 'divider') return { ...item, quantity: item.part === 'divider' ? item.quantity * copies : copies, name: `Lower · ${item.name}` };
     return item;
   });
-  items.push(...upperItems.map(item => ({ ...item, quantity: copies, id: `upper-${item.id}`, name: `Upper · ${item.name}` })));
+  items.push(...upperItems.map(item => ({ ...item, quantity: item.part === 'divider' ? item.quantity * copies : copies, id: `upper-${item.id}`, name: `Upper · ${item.name}` })));
   for (const item of upper.items.filter(item => item.part === 'key')) {
     if (!items.some(existing => existing.id === item.id)) items.push(item);
   }
@@ -251,15 +293,15 @@ function createMixedShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[], 
     const base = createShelfManufacturingCore(config, cards);
     return base.resolved.compactPair ? [base, createShelfManufacturingCore(config, cards, 'upper')] : [base];
   });
-  const items = shell.items.filter(item => item.part !== 'drawer' && item.part !== 'handle');
+  const items = shell.items.filter(item => item.part !== 'drawer' && item.part !== 'handle' && item.part !== 'divider');
   const assembly = shell.assembly.filter(item => item.owner === 'shell');
   let index = 0;
   for (const row of rows) for (const drawer of row) {
     const z = shell.resolved.drawerZOffsets[index];
     index++;
     for (const item of drawer.items) {
-      if (item.part === 'drawer' || item.part === 'handle') {
-        items.push({ ...item, id: `drawer-${index}-${item.id}`, name: `Drawer ${index} · ${item.name}`, quantity: 1 });
+      if (item.part === 'drawer' || item.part === 'handle' || item.part === 'divider') {
+        items.push({ ...item, id: `drawer-${index}-${item.id}`, name: `Drawer ${index} · ${item.name}`, quantity: item.part === 'divider' ? item.quantity : 1 });
       } else if (item.part === 'key' && !items.some(existing => existing.id === item.id)) items.push(item);
     }
     assembly.push(...drawer.assembly.filter(item => item.owner !== 'shell').map(item => ({ ...item, tierZ: z })));
@@ -267,10 +309,39 @@ function createMixedShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[], 
   return { ...shell, items, assembly, drawerCount: items.filter(item => item.part === 'drawer').length, distinctUpper: false };
 }
 
+export function createSlottedShelfDividers(p: ShelfDrawerParams, plan: Pick<ReturnType<typeof resolveShelfManufacturing>, 'slottedDividerCount' | 'resolved'>) {
+  if (!plan.slottedDividerCount) return [];
+  const r = plan.resolved;
+  const { compartmentWidth, earReach, notchDepth } = shelfDividerSlotDimensions(r);
+  const width = compartmentWidth - 0.4;
+  const usableHeight = r.drawerHeight - p.drawerFloor - 0.5;
+  const earBottom = r.sideHeight - p.drawerFloor - notchDepth + 0.5;
+  const earTop = r.sideHeight - p.drawerFloor - 0.2;
+  const faceHeight = Math.min(Math.max(r.cardHeight, earBottom + 1), usableHeight - 4);
+  const tabHeight = Math.min(7, usableHeight - faceHeight);
+  const tabWidth = Math.min(width - 2, 36);
+  const plate = union(block(0, 0, 0, width, faceHeight, 1.2),
+    block((width - tabWidth) / 2, faceHeight - 0.1, 0, tabWidth, tabHeight + 0.1, 1.2),
+    block(-earReach, earBottom, 0, width + 2 * earReach, earTop - earBottom, 1.2));
+  return Array.from({ length: plan.slottedDividerCount }, (_, index) => {
+    const label = p.slottedDividerLabels?.[index]?.trim().slice(0, 24) ?? '';
+    const text = label ? createDividerTextGeometry(label, CARD_STORAGE_DIVIDER_TEXT_STROKE, CARD_STORAGE_DIVIDER_TEXT_DEPTH + 0.02) : null;
+    let geometry = plate;
+    if (text) {
+      const [min, max] = jscad.measurements.measureBoundingBox(text);
+      const factor = Math.min(1, (tabWidth - 2) / (max[0] - min[0]), (tabHeight - 2) / (max[1] - min[1]));
+      geometry = subtract(plate, translate([width / 2 - (min[0] + max[0]) * factor / 2,
+        faceHeight + tabHeight / 2 - (min[1] + max[1]) * factor / 2, 1.2 - CARD_STORAGE_DIVIDER_TEXT_DEPTH],
+      jscad.transforms.scale([factor, factor, 1], text)));
+    }
+    return { id: `slotted-divider-${index + 1}`, name: label ? `Slotted divider · ${label}` : `Slotted divider ${index + 1}`, geometry };
+  });
+}
+
 function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
   const plan = resolveShelfManufacturing(p, cards, tier);
   if (!plan.valid) throw new Error(plan.errors.join(' '));
-  const parts = createShelfDrawerParts(p, cards, tier), r = plan.resolved, s = plan.settings;
+  const parts = createShelfDrawerParts(p, cards, tier, plan.dividerSlots), r = plan.resolved, s = plan.settings;
   const items: ShelfManufacturingItem[] = [], keyGroups = new Map<string, { geometry: Geom3; quantity: number; thickness: number; owner: 'shell' | 'drawer' }>();
   const assembly: { part: ShelfPartId | 'key'; owner: 'shell' | 'drawer' | 'handle'; section: number; geometry: Geom3; upper?: boolean; tierZ?: number }[] = [];
   const add = (id: string, name: string, part: ShelfManufacturingItem['part'], geometry: Geom3, oriented: Geom3, quantity = 1) => {
@@ -334,7 +405,7 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
       // Both mating ends face upward for the two-section shell.
       let oriented = g;
       if (part === 'shell') oriented = rotateX(i === 0 ? Math.PI / 2 : -Math.PI / 2, g);
-      else if (plan.hybrid && i === 1) oriented = rotateX(-Math.PI / 2, g);
+      else if (plan.hybrid && i === 1 && !plan.rearDrawerFloorDown) oriented = rotateX(-Math.PI / 2, g);
       add(`${part}-${i + 1}`, `${part === 'shell' ? 'Shell' : 'Drawer'} · section ${i + 1}/${boundaries.length - 1}`, part,
         g, oriented);
       if (dividerDrawer) {
@@ -357,6 +428,16 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
     }
   }
   add('handle', 'Handle', 'handle', parts.handle, shelfPrintGeometry(parts, 'handle'));
+  for (const { id, name, geometry } of createSlottedShelfDividers(p, plan))
+    add(id, name, 'divider', geometry, geometry);
+  if (p.looseCardDividers) {
+    const width = r.cardWidth;
+    const height = Math.min(r.cardHeight, r.sideHeight - p.drawerFloor, r.drawerHeight - p.drawerFloor - 5.5);
+    const tabWidth = Math.min(20, width / 2);
+    const plate = union(block(0, 0, 0, width, height, 1.2),
+      block((width - tabWidth) / 2, height - 0.1, 0, tabWidth, 5.1, 1.2));
+    add('loose-card-divider', 'Removable card divider', 'divider', plate, plate, p.looseCardDividers);
+  }
   assembly.push({ part: 'handle', owner: 'handle', section: 0, geometry: parts.handle });
   if (plan.hybrid) {
     const sampleKeys: [number, 'shell' | 'drawer'][] = [[r.shellSkin, 'shell'], [r.drawerWall, 'drawer']];
@@ -534,12 +615,13 @@ export function shelfBedPreview(item: ShelfManufacturingItem, s: ShelfManufactur
 }
 
 export function shelfManufacturingSets(model: ReturnType<typeof createShelfManufacturing>, combineDrawerHandle = false) {
-  return (['shell', 'drawer', 'handle'] as const).filter(part => !combineDrawerHandle || part !== 'handle').map(part => {
+  return (['shell', 'drawer', 'handle', 'divider'] as const).filter(part =>
+    (part !== 'handle' || !combineDrawerHandle) && (part !== 'divider' || model.items.some(item => item.part === 'divider'))).map(part => {
     const items = model.items.filter(item => item.part === part || (combineDrawerHandle && part === 'drawer' && item.part === 'handle'));
     const pieces = items.flatMap(item => Array.from({ length: item.quantity }, () => ({
       name: item.name, geometry: item.printGeometry, size: item.size, key: false
     })));
-    if (part !== 'handle') {
+    if (part === 'shell' || part === 'drawer') {
       const keys = model.assembly.filter(item => item.part === 'key' && item.owner === part);
       for (const item of model.items.filter(item => item.part === 'key')) {
         const count = keys.filter(key => {
@@ -555,7 +637,7 @@ export function shelfManufacturingSets(model: ReturnType<typeof createShelfManuf
     // Shared preview/export layout. Keep distinct objects and their bed orientation.
     const placed = packShelfPrintPieces(pieces, model.settings);
     return {
-      id: `set-${part}`, name: part === 'shell' ? 'Shell' : part === 'drawer' ? combineDrawerHandle ? 'Drawer + handle' : 'Drawer' : 'Handle',
+      id: `set-${part}`, name: part === 'shell' ? 'Shell' : part === 'drawer' ? combineDrawerHandle ? 'Drawer + handle' : 'Drawer' : part === 'divider' ? 'Removable card dividers' : 'Handle',
       part, items, pieces: placed, plates: Math.max(0, ...placed.map(piece => piece.plateIndex)) + 1,
       fits: items.every(item => item.fits),
       geometry: combined(placed.map((piece, index) => {

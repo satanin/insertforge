@@ -6,7 +6,7 @@
   import { layoutShelfOpening } from '$lib/models/shelfLayout';
   import { SHELF_DRAWER_COLUMNS, SHELF_DRAWER_ROWS, shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
   import { getProjectCardSizes } from '$lib/utils/projectCards';
-  import { resolveShelfDrawer, createShelfPreview, mixedShelfDrawerRowParams, upperShelfDrawerParams, minimumShelfDrawerWallOverride, STANDARD_SHELF_DEPTH, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, MAX_SHELF_DRAWER_WALL_OVERRIDE, type ShelfDrawerParams, type ShelfDrawerTierOptions, type ShelfPartId, type ShelfPreviewCote } from '$lib/models/shelfStorage';
+  import { resolveShelfDrawer, createShelfPreview, hasShelfDividerSlots, mixedShelfDrawerRowParams, upperShelfDrawerParams, minimumShelfDrawerWallOverride, STANDARD_SHELF_DEPTH, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, MAX_SHELF_DRAWER_WALL_OVERRIDE, type ShelfDrawerParams, type ShelfDrawerTierOptions, type ShelfPartId, type ShelfPreviewCote } from '$lib/models/shelfStorage';
   import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
   import { exportShelfModule } from '$lib/utils/exportShelfModule';
   import { buildShelfProjectExport, planShelfProjectPlates, shelfProjectPreview } from '$lib/utils/exportShelfProject';
@@ -86,6 +86,11 @@
       customWindow: selected.customSettings?.labelWindow === true,
       jointStyle: p.manufacturing?.jointStyle ?? defaultShelfManufacturing.jointStyle,
       drawerWallOverride: p.drawerWallOverride,
+      fixedCardDividers: p.fixedCardDividers,
+      slottedCardDividers: p.slottedCardDividers ?? p.fixedCardDividers ?? 0,
+      slottedDividerSlots: hasShelfDividerSlots(p),
+      slottedDividerLabels: p.slottedDividerLabels,
+      looseCardDividers: p.looseCardDividers,
       ...p.upperDrawer
     };
   }
@@ -213,7 +218,7 @@
   let manufacturingPart = $state('shell-1');
   let jointPreview = $state(false), jointSeparation = $state(25);
   const manufacturingModel = $derived.by(() => {
-    if (selected?.type !== 'card-drawer' || !selected.params.manufacturing) return null;
+    if (selected?.type !== 'card-drawer' || !(selected.params.manufacturing || hasShelfDividerSlots(selected.params) || selected.params.looseCardDividers)) return null;
     try { return createShelfManufacturing(selected.params, cards); } catch { return null; }
   });
   const manufacturingItems = $derived(manufacturingModel ? shelfManufacturingSets(manufacturingModel) : []);
@@ -462,13 +467,14 @@
           <HelpRow><small>Reference opening · {KALLAX_REFERENCE.width} × {openingLayout.openingHeight} × {KALLAX_REFERENCE.depth} mm</small><HelpTip label="About the KALLAX reference">Width × height × depth. The fitted preset needs at least 336.05 mm of clear height for three rows including the upper dovetail. Measure your own opening before printing. Module dimensions and exports use each piece's saved settings.</HelpTip></HelpRow>
         </div>
       </header>
+      {#if projectFiles}<div class="shelfProjectFiles">{@render projectFiles()}</div>{/if}
       <nav class="inspectorShortcuts" aria-label="Inspector sections">
         <button disabled={!printerReference} onclick={() => revealInspectorSection('shelf-print-setup')}>Print</button>
         <button onclick={() => revealInspectorSection('shelf-project-options')}>Project</button>
         <button disabled={!selected} onclick={() => revealInspectorSection('shelf-selected-module')}>Module</button>
       </nav>
       {#if printerReference}<ShelfManufacturingEditor module={printerReference} {cards} mode="setup" onedit={id => { if (id === selected?.id) showSelectedModule(); }} />{/if}
-      <ShelfProjectOptions {projectFiles} projectExport={projectExportPanel} />
+      <ShelfProjectOptions projectExport={projectExportPanel} />
       {#if selected}
       <details bind:open={selectedModuleOpen} class="shelfInspectorGroup" id="shelf-selected-module">
         <summary class="shelfGroupHeading shelfModuleHeading">Selected module <span class="shelfScope">{selected.type === 'card-drawer' ? 'Drawer' : 'Frame'}</span></summary>
@@ -562,6 +568,48 @@
             {#if drawerParams.drawerWallOverride !== undefined}
               <button onclick={() => setDrawerWallThickness(editingUpper, drawerParams, undefined)}>Use default wall thickness</button>
             {/if}
+            {@const slottedCount = drawerParams.slottedCardDividers ?? drawerParams.fixedCardDividers ?? 0}
+            {@const slotsEnabled = hasShelfDividerSlots(drawerParams)}
+            <HelpRow><label class="checkField"><input type="checkbox" checked={slotsEnabled} onchange={event => {
+              const enabled = event.currentTarget.checked;
+              const plan = resolveShelfManufacturing({ ...drawerParams, slottedDividerSlots: enabled }, cards);
+              if (!enabled || plan.valid) updateDrawerTier(editingUpper, { slottedDividerSlots: enabled });
+              else {
+                contentError = plan.errors.join(' ');
+                event.currentTarget.checked = slotsEnabled;
+              }
+            }} /> Card divider slots</label><HelpTip label="About card divider slots">Adds notches to the drawer walls. Set the number of slotted dividers to zero to print just the drawer and add dividers later.</HelpTip></HelpRow>
+            {#if slotsEnabled}
+            <HelpRow><label>Slotted card dividers
+              <select value={slottedCount} onchange={event => {
+                const count = Number(event.currentTarget.value);
+                const plan = resolveShelfManufacturing({ ...drawerParams, slottedCardDividers: count }, cards);
+                if (plan.valid) updateDrawerTier(editingUpper, { slottedDividerSlots: true, slottedCardDividers: count, fixedCardDividers: undefined });
+                else {
+                  contentError = plan.errors.join(' ');
+                  event.currentTarget.value = String(slottedCount);
+                }
+              }}>
+                {#each Array.from({ length: 13 }, (_, index) => index) as count}<option value={count}>{count}</option>{/each}
+              </select>
+            </label><HelpTip label="About slotted card dividers">Separate tabbed plates sit in 8 mm notches with rounded entries, cut through the top of the drawer walls every 10 mm. Their ears end inside the drawer footprint. Notches skip the front ramp and joining hardware.</HelpTip></HelpRow>
+            {#each Array.from({ length: slottedCount }, (_, index) => index) as index}
+              <label>Slotted divider {index + 1} label
+                <input maxlength="24" value={drawerParams.slottedDividerLabels?.[index] ?? ''} onchange={event => {
+                  const labels = Array.from({ length: slottedCount }, (_, i) => drawerParams.slottedDividerLabels?.[i] ?? '');
+                  labels[index] = event.currentTarget.value;
+                  updateDrawerTier(editingUpper, { slottedDividerLabels: labels });
+                }} />
+              </label>
+            {/each}
+            {/if}
+            <HelpRow><label>Removable card dividers
+              <select value={drawerParams.looseCardDividers ?? 0} onchange={event => {
+                updateDrawerTier(editingUpper, { looseCardDividers: Number(event.currentTarget.value) || undefined });
+              }}>
+                {#each Array.from({ length: 13 }, (_, index) => index) as count}<option value={count}>{count}</option>{/each}
+              </select>
+            </label><HelpTip label="About removable card dividers">Separate tabbed plates that sit between cards. Download them in Export parts or with the project plates.</HelpTip></HelpRow>
             {#if !drawerResolved.compactPair}
             <HelpRow><label>Drawer wall profile
               <select value={drawerResolved?.fullHeightWalls ? 'full' : 'rebated'} onchange={event => updateDrawerTier(editingUpper, { fullHeightWalls: event.currentTarget.value === 'full' })}>
@@ -779,6 +827,7 @@
 </PaneGroup>
 
 <style>
+  .shelfProjectFiles { padding: var(--ui-gap, 0.75rem); }
   .moduleView { height: 100%; }
   .overviewHidden { visibility: hidden; }
   .shelfReference { margin-top: 0.5rem; min-width: 0; font-size: 0.8rem; }

@@ -44,7 +44,7 @@ function previewColor(hex: string): [number, number, number, number] {
   return [linear(r), linear(g), linear(b), 1];
 }
 
-function createDividerTextGeometry(text: string, strokeWidth: number, depth: number): Geom3 | null {
+export function createDividerTextGeometry(text: string, strokeWidth: number, depth: number): Geom3 | null {
   const shapes = vectorTextWithAccents({ height: 8, text })
     .filter((segment) => segment.length >= 2)
     .map((segment) =>

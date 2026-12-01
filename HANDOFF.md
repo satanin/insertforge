@@ -1,9 +1,15 @@
 # InsertForge Handoff
 
+- v1.2.51: usuario autoriza commit y push del bloque de separadores, ranuras, orientación de impresión e inspector. Laminado e impresión del solape trasero suelo abajo y nuevas ranuras junto a uniones/trasera pendientes.
+
+- Lap and Keys con ranuras: sección trasera orientada suelo abajo en fabricación y export; revisar soportes locales bajo la pestaña elevada del solape en el laminador. Mantiene posición del encaje y sólidos ensamblados. Pendiente laminado e impresión.
+
+- Ranuras de separador junto al tabique de milano, a ambos lados de Lap and Keys y junto a la pared trasera. Posiciones adicionales fuera de retícula; sustituyen las próximas si falta separación. Reserva nominal de 2 mm junto a tabique/trasera y entre entradas; Lap and Keys calcula la reserva con la pendiente del alojamiento superior y su holgura. Pendiente valoración del usuario e impresión.
+
 - Las shells compartidas de dos pisos engrosan el borde frontal del piso intermedio con una rampa de 45°. Conservan la holgura de deslizamiento del cajón inferior. Pendiente comprobar acabado impreso.
 - Merge with row above une un módulo de una fila con todos los módulos compatibles que cubren exactamente su ancho superior. Genera dos cajones en una shell compartida. Pendiente valoración del usuario.
 - Open shell back se configura por proyecto o por módulo. El ajuste global se aplica a las shells actuales y a las nuevas. Conserva un marco trasero como tope y abre cada piso de una shell compartida. Pendiente prueba impresa de acceso y extracción.
-- Pendiente estudiar separadores transversales fijos y móviles para organizar cartas dentro de cajones KALLAX, aprovechando el grosor de pared ajustable.
+- Card divider slots permite imprimir un cajón con muescas cada 10 mm y cero separadores. El usuario confirma que la muestra impresa de 40 mm con muescas pasantes de 8 mm y entrada redondeada encaja bien.
 - En el perfil ajustado el grosor de pared del cajón se resuelve por unión: 2 mm Dovetail y 2,7 mm Lap and Keys. El módulo admite un valor manual por cajón con vuelta al valor predeterminado. El paso exterior usa su cota estructural. Pendiente valoración del usuario.
 - El nuevo preset reparte la altura de los apoyos inferiores entre tres filas y prescinde de esas bases. Mide 336,05 mm de alto con milano, calculado para el hueco ensayado de 336,65 mm. El techo conserva dos remates de 2,4 mm para tapar los conectores. Pendiente prueba impresa.
 - El preset nuevo de KALLAX Modular Drawers ensaya paso de 82,9 mm, paredes de cajón de 2,7 mm y cama de 256 mm con margen de 2 mm. Conserva milanos e intercambiabilidad. El remate derecho de 2,4 mm se puede exportar por fila. Los proyectos guardados mantienen su geometría. Pendiente prueba física. [Cotas y remates verticales](docs/plans/shelf-storage.md#cota-del-reajuste-modular).
@@ -317,7 +323,7 @@
 - Rama actual: `main`
 - App visible: `InsertForge`
 - Atribucion visible: `based on Counter Slayer by Dave Snider`
-- Version visible actual: `1.2.41`
+- Version visible actual: `1.2.51`
 
 ## Desarrollo local
 

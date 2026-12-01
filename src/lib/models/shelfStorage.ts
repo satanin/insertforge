@@ -3,7 +3,7 @@ import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { CardSize, ProjectCardSleeve } from '$lib/types/project';
 import { defaultCardStorageParams, resolveCardStorage } from './cardStorageTray';
 import { DEFAULT_CARD_SLEEVE_THICKNESSES } from '$lib/utils/projectCards';
-import type { ShelfManufacturingSettings } from './shelfManufacturing';
+import { createSlottedShelfDividers, resolveShelfManufacturing, type ShelfManufacturingSettings } from './shelfManufacturing';
 import { KALLAX_MODULAR_DRAWER_WALL } from './shelfReference';
 
 export interface ShelfDrawerParams {
@@ -14,6 +14,11 @@ export interface ShelfDrawerParams {
   extraCavityHeight?: number;
   drawerWallOverride?: number;
   openShellBack?: boolean;
+  fixedCardDividers?: number;
+  slottedCardDividers?: number;
+  slottedDividerSlots?: boolean;
+  slottedDividerLabels?: string[];
+  looseCardDividers?: number;
   stackingEnabled?: boolean; labelWindow?: boolean; labelWidth?: number; labelHeight?: number;
   handleColor?: string;
   drawerColor?: string;
@@ -39,7 +44,7 @@ export interface ShelfDrawerParams {
   systemCardEnvelope?: { width: number; height: number };
 }
 export type ShelfDrawerTierOptions = Partial<Pick<ShelfDrawerParams,
-  'fullHeightWalls' | 'centerDivider' | 'interiorRows' | 'labelWindow' | 'labelWindows' | 'wideHandle' | 'drawerColor' | 'handleColor' | 'drawerWallOverride'>> &
+  'fullHeightWalls' | 'centerDivider' | 'interiorRows' | 'labelWindow' | 'labelWindows' | 'wideHandle' | 'drawerColor' | 'handleColor' | 'drawerWallOverride' | 'fixedCardDividers' | 'slottedCardDividers' | 'slottedDividerSlots' | 'slottedDividerLabels' | 'looseCardDividers'>> &
   { customWindow?: boolean; jointStyle?: ShelfManufacturingSettings['jointStyle'] };
 
 export function upperShelfDrawerParams(params: ShelfDrawerParams): ShelfDrawerParams {
@@ -50,6 +55,9 @@ export function upperShelfDrawerParams(params: ShelfDrawerParams): ShelfDrawerPa
 }
 export function isCompactShelfDrawerPair(params: ShelfDrawerParams): boolean {
   return params.stackedDrawers === true && ((params.rows ?? 1) === 1 || params.lowDrawers === true);
+}
+export function hasShelfDividerSlots(params: ShelfDrawerParams): boolean {
+  return params.slottedDividerSlots ?? ((params.slottedCardDividers ?? params.fixedCardDividers ?? 0) > 0);
 }
 export function shelfMixedDrawerRows(params: ShelfDrawerParams): [boolean, boolean] | undefined {
   const rows = params.lowDrawerRows;
@@ -90,6 +98,10 @@ const { extrudeLinear } = jscad.extrusions;
 
 export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
   const errors: string[] = [];
+  for (const [count, max] of [[p.slottedCardDividers ?? p.fixedCardDividers, 12], [p.looseCardDividers, 12]] as const) {
+    if (count !== undefined && (!Number.isInteger(count) || count < 0 || count > max))
+      errors.push(`Choose a divider count from 0 to ${max}.`);
+  }
   const drawerWall = p.drawerWallOverride ?? (p.extraCavityWidth === undefined ? p.drawerWall
     : p.manufacturing?.jointStyle === 'lap-keys' ? KALLAX_MODULAR_DRAWER_WALL : defaultShelfDrawerParams.drawerWall);
   const minimumDrawerWall = minimumShelfDrawerWallOverride(p.manufacturing?.jointStyle);
@@ -270,7 +282,7 @@ export function shelfPartRgb(hex: string | undefined, fallback = '#df9756'): [nu
 }
 
 // Assembly: X left→right, Y front→back, Z bottom→top.
-export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
+export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower', dividerSlots?: number[]) {
   const r = resolveShelfDrawer(p, cards, tier);
   if (!r.valid) throw new Error(r.errors.join(' '));
   const s = r.panelThickness, g = p.slidingClearance, t = r.drawerWall, f = p.drawerFloor;
@@ -414,6 +426,26 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], 
     block(x, y, r.handleStopZ - r.handleStopHeight - 0.1, r.handleStopWidth, depth,
       r.handleStopHeight + 0.1)));
   let drawer = union(recessedDrawer, ...stops);
+  const slots = dividerSlots ?? (hasShelfDividerSlots(p) ? resolveShelfManufacturing(p, cards, tier).dividerSlots : []);
+  if (slots.length) {
+    const { notchDepth } = shelfDividerSlotDimensions(r);
+    const bottom = sideHeight - notchDepth;
+    const radius = 0.8;
+    const cuts = slots.map(y => {
+      const arc = Array.from({ length: 7 }, (_, index): [number, number] => {
+        const angle = index * Math.PI / 12;
+        return [0.8 + radius * (1 - Math.cos(angle)), sideHeight - radius + radius * Math.sin(angle)];
+      });
+      return sideProfile(-0.1, w + 0.2, [
+        [y - 0.45, bottom], [y + 0.45, bottom], [y + 0.8, bottom + 0.35],
+        ...arc.map(([x, z]): [number, number] => [y + x, z]),
+        [y + 0.8 + radius, sideHeight + 0.1], [y - 0.8 - radius, sideHeight + 0.1],
+        ...arc.toReversed().map(([x, z]): [number, number] => [y - x, z]),
+        [y - 0.8, bottom + 0.35]
+      ]);
+    });
+    drawer = subtract(drawer, ...cuts);
+  }
   const outerFront = r.labelSlotY + fit;
   const innerFront = outerFront + r.handleTongueThickness;
   const outerBack = r.frontThickness + fit + r.handleWall;
@@ -462,7 +494,17 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], 
   const handle = jscad.colors.colorize([...shelfPartRgb(p.handleColor), 1], handleBody);
   const shellRgb: [number, number, number, number] = [...shelfPartRgb(p.shellColor, DEFAULT_SHELF_SHELL_COLOR), 1];
   return { shell: jscad.colors.colorize(shellRgb, shell), shellCutaway: jscad.colors.colorize(shellRgb, shellCutaway), drawer, handle, guideLips, retentionClip,
+    dividerSlots: slots,
     drawerOffset: [drawerX, g, r.drawerZ] as [number, number, number], resolved: r };
+}
+
+export function shelfDividerSlotDimensions(r: ReturnType<typeof resolveShelfDrawer>) {
+  return {
+    compartmentWidth: (r.drawerWidth - (r.compartments + 1) * r.drawerWall) / r.compartments,
+    // Two dividers can share a centre-wall notch at the same depth.
+    earReach: r.compartments === 1 ? r.drawerWall : r.drawerWall / 2,
+    notchDepth: 8
+  };
 }
 
 export function shelfPrintGeometry(parts: ReturnType<typeof createShelfDrawerParts>, part: ShelfPartId): Geom3 {
@@ -518,6 +560,20 @@ export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extr
     const lateralOffset = (tier: number) => tier === options.focusDrawer
       ? lateralTravel * (options.adjacent && r.stacking ? -1 : 1)
       : 0;
+    const installedDividers = Array.from({ length: r.drawerUnits }, (_, tier) => {
+      const mixed = mixedParts?.[tier];
+      const tierParts = mixed?.parts ?? (tier % 2 && upper ? upper : parts);
+      const tierParams = mixed?.params ?? (tier % 2 && upperParams ? upperParams : p);
+      const slots = tierParts.dividerSlots;
+      const count = tierParams.slottedCardDividers ?? tierParams.fixedCardDividers ?? 0;
+      if (!count || slots.length < count) return [];
+      return createSlottedShelfDividers(tierParams, { resolved: tierParts.resolved, slottedDividerCount: count })
+        .map(({ geometry }, index) => {
+          const y = slots[Math.floor((index + 1) * slots.length / (count + 1))];
+          return { y, geometry: translate([tierParts.resolved.drawerWall + 0.2, y + 0.6, tierParams.drawerFloor],
+            rotateX(Math.PI / 2, geometry)) };
+        });
+    });
     options.cotes?.push({ part: 'Shell', bounds: jscad.measurements.measureBoundingBox(parts.shell) });
     const addDrawers = (drawerPosition: [number, number, number], handlePosition: [number, number, number], primary = false) => {
       for (let tier = 0; tier < r.drawerUnits; tier++) {
@@ -537,6 +593,8 @@ export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extr
         }
         geoms.push(color(drawerGeometry, shelfPartRgb(tierParams.drawerColor, DEFAULT_SHELF_DRAWER_COLOR)),
           color(handleGeometry, shelfPartRgb(tierParams.handleColor)));
+        for (const divider of installedDividers[tier])
+          geoms.push(color(translate(lift, translate(drawerPosition, divider.geometry)), [0.94, 0.64, 0.29]));
       }
     };
     geoms.push(color(options.cutaway ? parts.shellCutaway : parts.shell, shelfPartRgb(p.shellColor, DEFAULT_SHELF_SHELL_COLOR)));
@@ -561,7 +619,11 @@ export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extr
       const rowWidth = (tierDimensions.drawerWidth - 2 * drawerWall - (tierDimensions.cardRows - 1) * dividerThickness) / tierDimensions.cardRows;
       const spans = (tier && upper ? options.upperCardSpans : options.cardSpans) ?? [[tierDimensions.frontReserve + p.cardClearance,
         tierDimensions.frontReserve + p.cardClearance + tierDimensions.capacityPerRow * tierDimensions.cardThickness]];
-      for (let column = 0; column < tierDimensions.cardRows; column++) for (const [start, end] of spans) {
+      for (let column = 0; column < tierDimensions.cardRows; column++) for (const [start, end] of spans.flatMap(([low, high]) => {
+        const cuts = column === 0 ? installedDividers[tier].map(part => part.y).filter(y => y > low && y < high) : [];
+        return [low, ...cuts.map(y => y + 0.8)].map((start, index): [number, number] =>
+          [start, index < cuts.length ? cuts[index] - 0.8 : high]);
+      })) {
         const depth = Math.floor((end - start) / tierDimensions.cardThickness) * tierDimensions.cardThickness;
         if (depth <= 0) continue;
         geoms.push(color(translate(tierOffset, block(drawerWall + (rowWidth - tierDimensions.cardWidth) / 2 + column * (rowWidth + dividerThickness), start,
