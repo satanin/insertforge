@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import jscad from '@jscad/modeling';
 import { createShelfManufacturing, defaultShelfManufacturing, resolveShelfManufacturing, shelfCornerSamplePlate, shelfDividerRearReplacement, shelfManufacturingSets, shelfClosedFrontSample } from './shelfManufacturing';
-import { createShelfDrawerParts, defaultShelfDrawerParams } from './shelfStorage';
+import { createShelfDrawerParts, createShelfPreview, defaultShelfDrawerParams, mixedShelfDrawerRowParams, type ShelfPreviewCote } from './shelfStorage';
 import { buildShelfManufacturingExport, buildShelfModuleExport, buildShelfCornerSampleExport } from '$lib/utils/exportShelfModule';
 import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
@@ -19,6 +19,104 @@ const bounds = jscad.measurements.measureBoundingBox;
 const generalize = jscad.modifiers.generalize as unknown as (options: { snap: boolean; triangulate: boolean; simplify?: boolean }, geometry: Geom3) => Geom3;
 
 describe('depth section manufacturing', () => {
+  it('moves the focused drawer and handle clear of the stack only after extraction', () => {
+    const p = { ...params, rows: 2 as const, stackedDrawers: true };
+    const measure = (extraction: number, focusDrawer?: number) => {
+      const cotes: ShelfPreviewCote[] = [];
+      createShelfPreview(p, cards, extraction, false, { focusDrawer, cotes });
+      return cotes.map(({ bounds }) => bounds);
+    };
+    const [shell, lower, lowerHandle] = measure(70);
+    const [focusedShell, focused, focusedHandle] = measure(70, 0);
+    expect(focusedShell).toEqual(shell);
+    expect(focused[0][0]).toBeGreaterThan(shell[1][0]);
+    expect(focused[0][1]).toBeCloseTo(lower[0][1]);
+    expect(focusedHandle[0][0] - lowerHandle[0][0]).toBeCloseTo(focused[0][0] - lower[0][0]);
+    expect(measure(0, 0)).toEqual(measure(0));
+    expect(measure(70, 1)[1][0][2]).toBeGreaterThan(focused[0][2]);
+  });
+
+  it.each([[true, false], [false, true]] as [boolean, boolean][])('fits one standard drawer and a split row (%s, %s)', (lowerLow, upperLow) => {
+    const p = { ...params, depth: 380, columns: 3 as const, rows: 2 as const, stackedDrawers: true,
+      lowDrawerRows: [lowerLow, upperLow] as [boolean, boolean], wideHandle: true,
+      manufacturing: { ...params.manufacturing, bedWidth: 256, bedDepth: 256, buildHeight: 256, jointStyle: 'lap-keys' as const } };
+    const parts = createShelfDrawerParts(p, cards);
+    expect(parts.resolved.drawerUnits).toBe(3);
+    let index = 0;
+    for (const row of [0, 1] as const) {
+      const config = mixedShelfDrawerRowParams(p, row);
+      for (const tier of p.lowDrawerRows[row] ? ['lower', 'upper'] as const : ['lower'] as const) {
+        const drawer = createShelfDrawerParts(config, cards, tier);
+        const [x, y, z] = drawer.drawerOffset;
+        const offset = parts.resolved.drawerZOffsets[index++];
+        for (const travel of [0, 150]) {
+          const translated = jscad.transforms.translate([x, y - travel, z + offset], drawer.drawer);
+          expect(Math.abs(volume(jscad.booleans.intersect(parts.shell, translated)))).toBeLessThan(1e-5);
+        }
+      }
+    }
+    const sets = shelfManufacturingSets(createShelfManufacturing(p, cards));
+    expect(sets.every(set => set.fits)).toBe(true);
+    expect(sets.find(set => set.part === 'drawer')?.pieces.filter(piece => !piece.key)).toHaveLength(6);
+    expect(sets.find(set => set.part === 'drawer')?.pieces.filter(piece => piece.key)).toHaveLength(18);
+    expect(sets.find(set => set.part === 'handle')?.pieces).toHaveLength(3);
+  });
+  it.each([1, 2, 3] as const)('fits four low drawers in a %i×2 shell and packs four sets', columns => {
+    const p = { ...params, depth: 380, columns, rows: 2 as const, stackedDrawers: true, lowDrawers: true,
+      wideHandle: columns > 1, manufacturing: { ...params.manufacturing, jointStyle: 'lap-keys' as const,
+        bedWidth: 256, bedDepth: 256, buildHeight: 256 } };
+    const lower = createShelfDrawerParts(p, cards);
+    const upper = createShelfDrawerParts(p, cards, 'upper');
+    const standard = createShelfDrawerParts({ ...p, lowDrawers: false }, cards);
+    expect(bounds(lower.shell)).toEqual(bounds(standard.shell));
+    expect(lower.resolved.drawerZOffsets).toHaveLength(4);
+    for (const [index, offset] of lower.resolved.drawerZOffsets.entries()) {
+      const part = index % 2 ? upper : lower;
+      const [x, y, z] = part.drawerOffset;
+      for (const travel of [0, 150]) {
+        const placed = jscad.transforms.translate([x, y - travel, z + offset], part.drawer);
+        expect(Math.abs(volume(jscad.booleans.intersect(lower.shell, placed)))).toBeLessThan(1e-5);
+      }
+    }
+    const sets = shelfManufacturingSets(createShelfManufacturing(p, cards));
+    expect(sets.every(set => set.fits)).toBe(true);
+    expect(sets.find(set => set.part === 'drawer')?.pieces.filter(piece => !piece.key)).toHaveLength(8);
+    expect(sets.find(set => set.part === 'drawer')?.pieces.filter(piece => piece.key)).toHaveLength(24);
+    expect(sets.find(set => set.part === 'handle')?.pieces).toHaveLength(4);
+  });
+  it.each([1, 2, 3] as const)('supports two low drawers on the %i×1 footprint and packs both at 380 mm', columns => {
+    const p = { ...params, columns, depth: 380, stackedDrawers: true, wideHandle: columns > 1,
+      manufacturing: { ...params.manufacturing, jointStyle: 'lap-keys' as const, bedWidth: 256, bedDepth: 256, buildHeight: 256 } };
+    const parts = createShelfDrawerParts(p, cards);
+    const upper = createShelfDrawerParts(p, cards, 'upper');
+    const standard = createShelfDrawerParts({ ...p, stackedDrawers: false }, cards);
+    expect(bounds(parts.shell)).toEqual(bounds(standard.shell));
+    const r = parts.resolved;
+    expect(r.drawerUnits).toBe(2);
+    expect(upper.resolved.drawerHeight).toBeCloseTo(47.45);
+    expect(r.sideHeight).toBeCloseTo(47.45);
+    expect(r.drawerTierPitch - r.drawerHeight).toBeCloseTo(p.slidingClearance);
+    expect(r.drawerHeight - upper.resolved.drawerHeight).toBeCloseTo(6.45);
+    expect(r.labelWindow).toBe(false);
+    for (const tier of [0, 1]) for (const travel of [0, 75, 200]) {
+      const [x, y, z] = parts.drawerOffset;
+      const current = tier ? upper : parts;
+      const offset: [number, number, number] = [x, y - travel, z + tier * r.drawerTierPitch];
+      const placed = jscad.transforms.translate(offset, current.drawer);
+      expect(Math.abs(volume(jscad.booleans.intersect(parts.shell, placed)))).toBeLessThan(1e-5);
+      const handle = jscad.transforms.translate(offset, current.handle);
+      expect(Math.abs(volume(jscad.booleans.intersect(parts.shell, handle)))).toBeLessThan(1e-5);
+      if (tier === 1) {
+        const lowered = jscad.transforms.translate([0, 0, -0.1], placed);
+        expect(volume(jscad.booleans.intersect(parts.guideLips, lowered))).toBeGreaterThan(1);
+      }
+    }
+    const sets = shelfManufacturingSets(createShelfManufacturing(p, cards));
+    expect(sets.every(set => set.fits)).toBe(true);
+    expect(sets.find(set => set.part === 'drawer')?.pieces.filter(piece => !piece.key)).toHaveLength(4);
+    expect(sets.find(set => set.part === 'drawer')?.items.some(item => item.name.startsWith('Upper'))).toBe(true);
+    expect(sets.find(set => set.part === 'handle')?.pieces).toHaveLength(2);
+  });
   it('exports separately configured tiers and clears guide lips for the full-height tier', () => {
     const p = { ...params, depth: 380, columns: 2 as const, rows: 2 as const, stackedDrawers: true,
       fullHeightWalls: true, centerDivider: false,

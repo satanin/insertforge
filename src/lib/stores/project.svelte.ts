@@ -3652,6 +3652,8 @@ function newShelfDrawerParams(columns: 1 | 2 | 3, rows: 1 | 2): ShelfDrawerParam
   params.columns = columns;
   params.rows = rows === 2 ? rows : undefined;
   params.stackedDrawers = undefined;
+  params.lowDrawers = undefined;
+  params.lowDrawerRows = undefined;
   params.upperDrawer = undefined;
   params.separateDrawerSettings = undefined;
   params.fullHeightWalls = undefined;
@@ -3863,7 +3865,7 @@ export function selectShelfModule(id: string): void {
 export function shelfMergeNeighbours(id: string): { id: string; name: string; differences: string[] }[] {
   const modules = project.shelfModules ?? [];
   const selected = modules.find(module => module.id === id);
-  if (selected?.type !== 'card-drawer' || selected.params.rows === 2 || (selected.params.columns ?? 1) >= 3) return [];
+  if (selected?.type !== 'card-drawer' || selected.params.rows === 2 || selected.params.stackedDrawers || (selected.params.columns ?? 1) >= 3) return [];
   const layout = layoutShelfOpening(modules, getProjectCardSizes(project));
   const cell = layout.placed.find(item => item.id === id);
   if (!cell) return [];
@@ -3891,7 +3893,7 @@ export function shelfMergeNeighbours(id: string): { id: string; name: string; di
     handleColor: 'Handle colour', drawerColor: 'Drawer colour', shellColor: 'Shell colour', manufacturing: 'Print setup', cardSizeId: 'Card format', sleeve: 'Sleeve', orientation: 'Card orientation' };
   const baseline = normalise(selected.params);
   const ignored = new Set(['columns', 'centerDivider', 'interiorRows', 'wideHandle', 'labelWindows']);
-  return layout.placed.filter(item => item.id !== id && item.rows === 1 && item.columns + cell.columns <= 3 && item.row === cell.row
+  return layout.placed.filter(item => item.id !== id && item.rows === 1 && item.drawerUnits === 1 && item.columns + cell.columns <= 3 && item.row === cell.row
     && (item.column + item.columns === cell.column || cell.column + cell.columns === item.column))
     .flatMap(item => {
       const other = modules.find(module => module.id === item.id);
@@ -3986,7 +3988,7 @@ export function updateShelfModule(id: string, params: Partial<ShelfDrawerParams>
     const next = resolveShelfDrawer(candidate, cards);
     if (!next.valid) return next.errors.join(' ');
   }
-  if (candidate.rows === 2 && candidate.stackedDrawers && candidate.upperDrawer && candidate.separateDrawerSettings !== false) {
+  if (candidate.stackedDrawers && candidate.upperDrawer && candidate.separateDrawerSettings !== false) {
     const upper = resolveShelfDrawer(upperShelfDrawerParams(candidate), getProjectCardSizes(project));
     if (!upper.valid) return `Upper drawer: ${upper.errors.join(' ')}`;
   }

@@ -19,6 +19,8 @@ export interface ShelfDrawerParams {
   columns?: 1 | 2 | 3;
   rows?: 1 | 2;
   stackedDrawers?: boolean;
+  lowDrawers?: boolean;
+  lowDrawerRows?: [boolean, boolean];
   upperDrawer?: ShelfDrawerTierOptions;
   separateDrawerSettings?: boolean;
   fullHeightWalls?: boolean;
@@ -39,7 +41,20 @@ export function upperShelfDrawerParams(params: ShelfDrawerParams): ShelfDrawerPa
   const { jointStyle, customWindow: _customWindow, ...drawerOptions } = (params.separateDrawerSettings !== false ? params.upperDrawer : undefined) ?? {};
   return { ...params, ...drawerOptions,
     ...(jointStyle && params.manufacturing ? { manufacturing: { ...params.manufacturing, jointStyle } } : {}),
-    rows: 1, stackedDrawers: false, upperDrawer: undefined };
+    rows: 1, stackedDrawers: isCompactShelfDrawerPair(params), upperDrawer: undefined };
+}
+export function isCompactShelfDrawerPair(params: ShelfDrawerParams): boolean {
+  return params.stackedDrawers === true && ((params.rows ?? 1) === 1 || params.lowDrawers === true);
+}
+export function shelfMixedDrawerRows(params: ShelfDrawerParams): [boolean, boolean] | undefined {
+  const rows = params.lowDrawerRows;
+  return params.rows === 2 && params.stackedDrawers && rows && rows[0] !== rows[1] ? rows : undefined;
+}
+
+export function mixedShelfDrawerRowParams(params: ShelfDrawerParams, row: 0 | 1): ShelfDrawerParams {
+  const drawer = row === 0 ? params : upperShelfDrawerParams(params);
+  return { ...drawer, rows: 1, stackedDrawers: shelfMixedDrawerRows(params)?.[row] === true,
+    lowDrawers: undefined, lowDrawerRows: undefined, upperDrawer: undefined };
 }
 export interface ShelfDrawerModule { id: string; name: string; nameMode?: 'auto' | 'custom'; type: 'card-drawer'; params: ShelfDrawerParams; placement?: { column: number; row: number }; customSettings?: { depth?: boolean; labelWindow?: boolean }; }
 export interface ShelfFrameParams { columns: number; rows: number; pitchWidth: number; pitchHeight: number; depth: number; wall: number; }
@@ -63,7 +78,7 @@ const { union, subtract, intersect } = jscad.booleans;
 const { translate, rotateX, rotateY, rotateZ } = jscad.transforms;
 const { extrudeLinear } = jscad.extrusions;
 
-export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
+export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
   const errors: string[] = [];
   for (const [key, min, max] of [
     ['depth', 45, 1000], ['shellThickness', 1.2, 10], ['drawerWall', 1.2, 10],
@@ -85,7 +100,8 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
   }
   const handleRetention = p.handleRetention === true;
   const panelThickness = stacking ? Math.max(p.shellThickness, JOINT_HEIGHT + JOINT_GAP + socketWebThickness) : p.shellThickness;
-  const labelWindow = p.labelWindow !== false;
+  const compactPair = isCompactShelfDrawerPair(p);
+  const labelWindow = !compactPair && p.labelWindow !== false;
   // Reserve a Premium-sleeved label independently of the stored card sleeve.
   const premiumThickness = Math.max(DEFAULT_CARD_SLEEVE_THICKNESSES.premium,
     ...cards.filter(card => !card.id.startsWith('inventory-'))
@@ -147,35 +163,48 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[]) {
   const trackHeight = bottomTracks ? 0.5 : 0, trackWidth = Math.max(3, p.drawerWall);
   const drawerZ = panelThickness + trackHeight;
   const cellHeight = drawerZ + standardDrawerHeight + p.slidingClearance + roofThickness;
-  const drawerUnits = rows === 2 && p.stackedDrawers === true ? 2 : 1;
+  const mixedRows = shelfMixedDrawerRows(p);
+  const drawerUnits = mixedRows ? 3 : compactPair ? 2 * rows : rows === 2 && p.stackedDrawers === true ? 2 : 1;
   const extraHeight = rows === 2 && drawerUnits === 1 ? cellHeight : 0;
-  const drawerHeight = standardDrawerHeight + extraHeight;
+  const lipClearance = 2, lipThickness = 2.4;
+  const sideGap = p.slidingClearance;
+  const lipRootThickness = lipThickness + sideGap + p.drawerWall;
+  const rebatedHeight = p.drawerFloor + systemCardHeight * 0.5 + extraHeight;
+  const lipZ = drawerZ + rebatedHeight + lipClearance;
+  const drawerTierPitch = compactPair ? lipZ + lipRootThickness - drawerZ : cellHeight;
+  const lowDrawerHeight = compactPair
+    ? Math.min(lipZ - drawerZ, cellHeight - roofThickness - lipZ - lipRootThickness) - p.slidingClearance
+    : standardDrawerHeight + extraHeight;
+  const drawerHeight = compactPair && tier === 'lower'
+    ? drawerTierPitch - p.slidingClearance
+    : lowDrawerHeight;
   const labelZ = p.drawerFloor + extraHeight;
   const availableCardWidth = (drawerWidth - 2 * p.drawerWall - (centerDivider ? (compartments - 1) * p.drawerWall : 0)) / cardRows - 2 * p.cardClearance;
   const availableCardHeight = drawerHeight - p.drawerFloor - p.headroom;
-  if (content.cardWidth > availableCardWidth + 1e-6 || content.cardHeight > availableCardHeight + 1e-6)
+  if (!compactPair && (content.cardWidth > availableCardWidth + 1e-6 || content.cardHeight > availableCardHeight + 1e-6))
     errors.push(`These cards need ${content.cardWidth.toFixed(1)} × ${content.cardHeight.toFixed(1)} mm; this drawer allows ${availableCardWidth.toFixed(1)} × ${availableCardHeight.toFixed(1)} mm per row including the configured clearances and headroom. Choose another format, sleeve or orientation.`);
   const handleStopZ = drawerHeight - handleWall - HANDLE_GAP;
   if (2 * trackWidth >= drawerWidth || drawerWidth < 26 || drawerHeight < p.drawerFloor + 30 || content.cardHeight < 14)
     errors.push('Card format is too small for the handle and bearing tracks.');
-  const lipClearance = 2, lipThickness = 2.4;
-  const sideGap = p.slidingClearance;
-  const lipRootThickness = lipThickness + sideGap + p.drawerWall;
   const frontOverhang = 0;
   const bodyWidth = drawerWidth + panelThickness + shellSkin + 2 * sideGap;
   // Only bottom/left contain female sockets and need the thicker backing.
   const bodyHeight = cellHeight * rows;
-  const fullHeightWalls = p.fullHeightWalls === true;
-  const rebatedHeight = p.drawerFloor + systemCardHeight * 0.5 + extraHeight;
-  const sideHeight = fullHeightWalls ? drawerHeight : rebatedHeight;
+  const fullHeightWalls = compactPair || p.fullHeightWalls === true;
+  const sideHeight = fullHeightWalls ? lowDrawerHeight : rebatedHeight;
   const rampStart = Math.min(drawerDepth * 0.15, frontThickness + 14);
   const rampEnd = Math.min(drawerDepth - p.drawerWall, rampStart + Math.min(55, drawerDepth * 0.35));
-  const lipStart = rampEnd + p.slidingClearance;
-  const lipZ = drawerZ + rebatedHeight + lipClearance;
+  const lipStart = compactPair ? Math.max(10, frontThickness + handleClearance + handleWall + 2 * p.slidingClearance) : rampEnd + p.slidingClearance;
+  const drawerZOffsets = mixedRows ? mixedRows.flatMap((low, row) => {
+    const z = row * cellHeight;
+    return low ? [z, z + lipZ + lipRootThickness - drawerZ] : [z];
+  }) : Array.from({ length: drawerUnits }, (_, index) => compactPair
+    ? Math.floor(index / 2) * cellHeight + (index % 2) * drawerTierPitch
+    : index * drawerTierPitch);
   const stackKeyHeight = stacking ? JOINT_HEIGHT : 0;
   return { valid: errors.length === 0, errors,
     width: bodyWidth + stackKeyHeight, depth: p.depth, height: bodyHeight + stackKeyHeight,
-    bodyWidth, bodyHeight, cellWidth, cellHeight, columns, rows, drawerUnits, centerDivider, compartments, cardRows, labelWindows, labelSlotXs, wideHandle, drawerWidth, drawerDepth, drawerHeight, drawerZ,
+    bodyWidth, bodyHeight, cellWidth, cellHeight, columns, rows, drawerUnits, mixedRows, compactPair, drawerTierPitch, drawerZOffsets, centerDivider, compartments, cardRows, labelWindows, labelSlotXs, wideHandle, drawerWidth, drawerDepth, drawerHeight, drawerZ,
     capacity: content.capacity * cardRows * drawerUnits, capacityPerRow: content.capacity, cardWidth: content.cardWidth, cardHeight: content.cardHeight,
     cardThickness: content.cardThickness, frontThickness, panelThickness, shellSkin, roofThickness, socketWebThickness, bottomTracks, trackHeight, trackWidth,
     frontReserve, handleWall, handleTongueThickness, handleDrop, handleRise, handleSeatDepth, handleBayDepth,
@@ -221,8 +250,8 @@ export function shelfPartRgb(hex: string | undefined, fallback = '#df9756'): [nu
 }
 
 // Assembly: X left→right, Y front→back, Z bottom→top.
-export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[]) {
-  const r = resolveShelfDrawer(p, cards);
+export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
+  const r = resolveShelfDrawer(p, cards, tier);
   if (!r.valid) throw new Error(r.errors.join(' '));
   const s = r.panelThickness, g = p.slidingClearance, t = p.drawerWall, f = p.drawerFloor;
   const w = r.drawerWidth, d = r.drawerDepth, h = r.drawerHeight;
@@ -251,7 +280,7 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[]) 
   const rightLip = alongY(polygon({ points: lipPoints.map(([x, z]): [number, number] => [r.bodyWidth - skin + s - x, z]).reverse() }),
     r.lipStart, p.depth - skin + 0.1);
   const standardLips = union(leftLip, rightLip);
-  const guideLips = r.fullHeightWalls ? jscad.geometries.geom3.create() : standardLips;
+  const guideLips = r.fullHeightWalls && !r.compactPair ? jscad.geometries.geom3.create() : standardLips;
   const male: Geom3[] = [], female: Geom3[] = [];
   if (r.stacking) {
     const rail = alongY(jointProfile(), r.jointStart, p.depth);
@@ -267,20 +296,34 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[]) 
       female.push(translate([0, 0, z], rotateY(Math.PI / 2, socket)));
     }
   }
-  const upperTracks = r.drawerUnits === 2 ? tracks.map(track => translate([0, 0, r.cellHeight], track)) : [];
-  const middleFloor = r.drawerUnits === 2 ? [translate([0, 0, r.cellHeight], floor)] : [];
-  const guideTiers = r.fullHeightWalls ? [] : [0];
-  if (r.drawerUnits === 2 && !upperShelfDrawerParams(p).fullHeightWalls) guideTiers.push(r.cellHeight);
+  const sharedDoubleHeight = r.rows === 2 && r.drawerUnits > 1;
+  const upperTracks = sharedDoubleHeight ? tracks.map(track => translate([0, 0, r.cellHeight], track)) : [];
+  const middleFloor = sharedDoubleHeight ? [translate([0, 0, r.cellHeight], floor)] : [];
+  const guideTiers = !r.fullHeightWalls || r.compactPair ? [0] : [];
+  if (sharedDoubleHeight && (r.compactPair || !upperShelfDrawerParams(p).fullHeightWalls)) guideTiers.push(r.cellHeight);
+  const mixedGuides = r.mixedRows?.flatMap((low, index) => {
+    const row = index as 0 | 1;
+    const config = resolveShelfDrawer(mixedShelfDrawerRowParams(p, row), cards);
+    if (config.fullHeightWalls && !low) return [];
+    return [{ z: row * r.cellHeight, start: config.lipStart }];
+  });
+  const shellGuides = mixedGuides?.map(({ z, start }) => translate([0, 0, z], union(
+    alongY(polygon({ points: lipPoints }), start, p.depth - skin + 0.1),
+    alongY(polygon({ points: lipPoints.map(([x, h]): [number, number] => [r.bodyWidth - skin + s - x, h]).reverse() }), start, p.depth - skin + 0.1)
+  ))) ?? guideTiers.map(z => translate([0, 0, z], standardLips));
+  const cutawayGuides = mixedGuides?.map(({ z, start }) => translate([0, 0, z],
+    alongY(polygon({ points: lipPoints }), start, p.depth - skin + 0.1)))
+    ?? guideTiers.map(z => translate([0, 0, z], leftLip));
   const shellBase = union(floor, leftWall, rightWall, back, roof, ...middleFloor, ...tracks, ...upperTracks,
-    ...guideTiers.map(z => translate([0, 0, z], standardLips)), ...male);
+    ...shellGuides, ...male);
   const shell = female.length ? subtract(shellBase, ...female) : shellBase;
   const cutawayBase = union(floor, leftWall, back, ...middleFloor, ...tracks, ...upperTracks,
-    ...guideTiers.map(z => translate([0, 0, z], leftLip)));
+    ...cutawayGuides);
   const shellCutaway = female.length ? subtract(cutawayBase, ...female) : cutawayBase;
   const sideHeight = r.sideHeight;
   const rampStart = Math.min(d * 0.15, r.frontThickness + 14);
   const rampEnd = Math.min(d - t, rampStart + Math.min(55, d * 0.35));
-  const sidePoints: [number, number][] = r.fullHeightWalls ? [[0, f], [d, f], [d, h], [0, h]]
+  const sidePoints: [number, number][] = r.fullHeightWalls ? [[0, f], [d, f], [d, sideHeight], [0, sideHeight]]
     : [[0, f], [d, f], [d, sideHeight],
     [rampEnd, sideHeight], [rampStart, h], [0, h]];
   const faceLeft = -r.frontOverhang, faceWidth = w + 2 * r.frontOverhang;
@@ -397,10 +440,17 @@ export function shelfExplodeOffsets(amount: number, drawerDepth: number, handleH
 export type ShelfPreviewCote = { part: string; bounds: [[number, number, number], [number, number, number]] };
 
 export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extraction: number, contents: boolean,
-  options: { cutaway?: boolean; stack?: boolean; adjacent?: boolean; print?: boolean; cotes?: ShelfPreviewCote[]; assembledDrawer?: Geom3; assembledUpper?: Geom3; cardSpans?: [number, number][]; upperCardSpans?: [number, number][] } = {}) {
+  options: { cutaway?: boolean; stack?: boolean; adjacent?: boolean; print?: boolean; drawerOpenFraction?: number; focusDrawer?: number; cotes?: ShelfPreviewCote[]; assembledDrawer?: Geom3; assembledUpper?: Geom3; cardSpans?: [number, number][]; upperCardSpans?: [number, number][] } = {}) {
   const parts = createShelfDrawerParts(p, cards), r = parts.resolved;
-  const upperParams = r.drawerUnits === 2 && p.upperDrawer && p.separateDrawerSettings !== false ? upperShelfDrawerParams(p) : null;
-  const upper = upperParams ? createShelfDrawerParts(upperParams, cards) : null;
+  const upperParams = !r.mixedRows && r.drawerUnits > 1 && (r.compactPair || (p.upperDrawer && p.separateDrawerSettings !== false))
+    ? upperShelfDrawerParams(p) : null;
+  const upper = upperParams ? createShelfDrawerParts(upperParams, cards, 'upper') : null;
+  const mixedParts = r.mixedRows ? ([0, 1] as const).flatMap(row => {
+    const params = mixedShelfDrawerRowParams(p, row);
+    const parts = createShelfDrawerParts(params, cards);
+    const lower = { params, parts };
+    return parts.resolved.compactPair ? [lower, { params, parts: createShelfDrawerParts(params, cards, 'upper') }] : [lower];
+  }) : undefined;
   const drawer = options.assembledDrawer ?? parts.drawer;
   const color = (geom: Geom3, rgb: [number, number, number]) => jscad.colors.colorize([...rgb, 1], geom);
   const geoms: Geom3[] = [];
@@ -414,24 +464,39 @@ export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extr
   } else {
     const offset = [...parts.drawerOffset] as [number, number, number];
     const exploded = shelfExplodeOffsets(extraction, r.drawerDepth, r.handleHeight);
-    offset[1] -= exploded.drawerTravel;
+    offset[1] -= options.drawerOpenFraction === undefined ? exploded.drawerTravel : options.drawerOpenFraction * r.drawerDepth;
     const handleOffset = [...offset] as [number, number, number];
     handleOffset[2] += exploded.handleLift;
-    if (options.cotes) {
-      const measured = { Shell: parts.shell, Drawer: translate(offset, drawer), Handle: translate(handleOffset, parts.handle) };
-      for (const [part, geom] of Object.entries(measured))
-        options.cotes.push({ part, bounds: jscad.measurements.measureBoundingBox(geom) });
-    }
-    const addDrawers = (drawerPosition: [number, number, number], handlePosition: [number, number, number]) => {
+    const lateralTravel = (r.bodyWidth + 18) * Math.max(0, Math.min(1, (extraction - 60) / 10));
+    const focusedTravel = options.drawerOpenFraction === undefined
+      ? (r.drawerDepth + 20) * Math.min(extraction / 60, 1) - exploded.drawerTravel
+      : 0;
+    const lateralOffset = (tier: number) => tier === options.focusDrawer
+      ? lateralTravel * (options.adjacent && r.stacking ? -1 : 1)
+      : 0;
+    options.cotes?.push({ part: 'Shell', bounds: jscad.measurements.measureBoundingBox(parts.shell) });
+    const addDrawers = (drawerPosition: [number, number, number], handlePosition: [number, number, number], primary = false) => {
       for (let tier = 0; tier < r.drawerUnits; tier++) {
-        const lift: [number, number, number] = [0, 0, tier * r.cellHeight];
-        const tierParams = tier && upperParams ? upperParams : p;
-        geoms.push(color(translate(lift, translate(drawerPosition, tier && upper ? options.assembledUpper ?? upper.drawer : drawer)), shelfPartRgb(tierParams.drawerColor, DEFAULT_SHELF_DRAWER_COLOR)),
-          color(translate(lift, translate(handlePosition, tier && upper ? upper.handle : parts.handle)), shelfPartRgb(tierParams.handleColor)));
+        const lift: [number, number, number] = [
+          primary ? lateralOffset(tier) : 0,
+          primary && tier === options.focusDrawer ? -focusedTravel : 0,
+          r.drawerZOffsets[tier]
+        ];
+        const mixed = mixedParts?.[tier];
+        const isUpper = tier % 2 === 1 && upper;
+        const tierParams = mixed?.params ?? (isUpper && upperParams ? upperParams : p);
+        const drawerGeometry = translate(lift, translate(drawerPosition, mixed?.parts.drawer ?? (isUpper ? options.assembledUpper ?? upper.drawer : drawer)));
+        const handleGeometry = translate(lift, translate(handlePosition, mixed?.parts.handle ?? (isUpper ? upper.handle : parts.handle)));
+        if (primary && tier === (options.focusDrawer ?? 0)) {
+          options.cotes?.push({ part: 'Drawer', bounds: jscad.measurements.measureBoundingBox(drawerGeometry) },
+            { part: 'Handle', bounds: jscad.measurements.measureBoundingBox(handleGeometry) });
+        }
+        geoms.push(color(drawerGeometry, shelfPartRgb(tierParams.drawerColor, DEFAULT_SHELF_DRAWER_COLOR)),
+          color(handleGeometry, shelfPartRgb(tierParams.handleColor)));
       }
     };
     geoms.push(color(options.cutaway ? parts.shellCutaway : parts.shell, shelfPartRgb(p.shellColor, DEFAULT_SHELF_SHELL_COLOR)));
-    addDrawers(offset, handleOffset);
+    addDrawers(offset, handleOffset, true);
     const neighbours = [...(options.stack && r.stacking ? [[0, 0, r.bodyHeight]] : []),
       ...(options.adjacent && r.stacking ? [[r.bodyWidth, 0, 0]] : [])];
     for (const position of neighbours) {
@@ -440,9 +505,13 @@ export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extr
       const drawerPos = parts.drawerOffset.map((v, i) => v + pos[i]) as [number, number, number];
       addDrawers(drawerPos, drawerPos);
     }
-    if (contents) for (let tier = 0; tier < r.drawerUnits; tier++) {
+    if (contents && !r.compactPair && !r.mixedRows) for (let tier = 0; tier < r.drawerUnits; tier++) {
       const tierDimensions = tier && upper ? upper.resolved : r;
-      const tierOffset: [number, number, number] = [offset[0], offset[1], offset[2] + tier * r.cellHeight];
+      const tierOffset: [number, number, number] = [
+        offset[0] + lateralOffset(tier),
+        offset[1] - (tier === options.focusDrawer ? focusedTravel : 0),
+        offset[2] + r.drawerZOffsets[tier]
+      ];
       const dividerThickness = tierDimensions.centerDivider ? p.drawerWall : 0;
       const rowWidth = (tierDimensions.drawerWidth - 2 * p.drawerWall - (tierDimensions.cardRows - 1) * dividerThickness) / tierDimensions.cardRows;
       const spans = (tier && upper ? options.upperCardSpans : options.cardSpans) ?? [[tierDimensions.frontReserve + p.cardClearance,

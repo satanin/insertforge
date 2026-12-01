@@ -2,7 +2,7 @@ import jscad from '@jscad/modeling';
 import { packShelfPrintPieces } from './shelfPlatePacking';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { CardSize } from '$lib/types/project';
-import { createShelfDrawerParts, resolveShelfDrawer, shelfPrintGeometry, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
+import { createShelfDrawerParts, mixedShelfDrawerRowParams, resolveShelfDrawer, shelfPrintGeometry, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
 
 export interface ShelfManufacturingSettings {
   split: boolean;
@@ -73,9 +73,9 @@ function balancedCuts(length: number, limit: number, firstMinimum: number, stagg
   const shift = Math.min(stagger, Math.max(0, limit - step), Math.max(0, step - firstMinimum));
   return Array.from({ length: count - 1 }, (_, i) => step * (i + 1) - shift);
 }
-export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]) {
+export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
   const settings = { ...defaultShelfManufacturing, ...p.manufacturing };
-  const r = resolveShelfDrawer(p, cards), errors: string[] = [...r.errors];
+  const r = resolveShelfDrawer(p, cards, tier), errors: string[] = [...r.errors];
   for (const [label, value, min, max] of [
     ['Bed width', settings.bedWidth, 50, 2000], ['Bed depth', settings.bedDepth, 50, 2000],
     ['Build height', settings.buildHeight, 40, 2000], ['Bed margin', settings.margin, 0, 30],
@@ -226,15 +226,17 @@ function dividerJoint(width: number, seam: number, floor: number, height: number
 }
 export function createShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]) {
   const lower = createShelfManufacturingCore(p, cards);
-  const distinctUpper = lower.resolved.drawerUnits === 2 && !!p.upperDrawer && p.separateDrawerSettings !== false;
+  if (lower.resolved.mixedRows) return createMixedShelfManufacturing(p, cards, lower);
+  const distinctUpper = lower.resolved.drawerUnits > 1 && (lower.resolved.compactPair || (!!p.upperDrawer && p.separateDrawerSettings !== false));
   if (!distinctUpper) return { ...lower, distinctUpper };
-  const upper = createShelfManufacturingCore(upperShelfDrawerParams(p), cards);
+  const upper = createShelfManufacturingCore(upperShelfDrawerParams(p), cards, 'upper');
   const upperItems = upper.items.filter(item => item.part === 'drawer' || item.part === 'handle');
+  const copies = lower.resolved.compactPair ? lower.resolved.rows : 1;
   const items = lower.items.map(item => {
-    if (item.part === 'drawer' || item.part === 'handle') return { ...item, quantity: 1, name: `Lower · ${item.name}` };
+    if (item.part === 'drawer' || item.part === 'handle') return { ...item, quantity: copies, name: `Lower · ${item.name}` };
     return item;
   });
-  items.push(...upperItems.map(item => ({ ...item, id: `upper-${item.id}`, name: `Upper · ${item.name}` })));
+  items.push(...upperItems.map(item => ({ ...item, quantity: copies, id: `upper-${item.id}`, name: `Upper · ${item.name}` })));
   for (const item of upper.items.filter(item => item.part === 'key')) {
     if (!items.some(existing => existing.id === item.id)) items.push(item);
   }
@@ -243,12 +245,34 @@ export function createShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[]
   return { ...lower, items, assembly, distinctUpper };
 }
 
-function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[]) {
-  const plan = resolveShelfManufacturing(p, cards);
+function createMixedShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[], shell: ReturnType<typeof createShelfManufacturingCore>) {
+  const rows = ([0, 1] as const).map(row => {
+    const config = mixedShelfDrawerRowParams(p, row);
+    const base = createShelfManufacturingCore(config, cards);
+    return base.resolved.compactPair ? [base, createShelfManufacturingCore(config, cards, 'upper')] : [base];
+  });
+  const items = shell.items.filter(item => item.part !== 'drawer' && item.part !== 'handle');
+  const assembly = shell.assembly.filter(item => item.owner === 'shell');
+  let index = 0;
+  for (const row of rows) for (const drawer of row) {
+    const z = shell.resolved.drawerZOffsets[index];
+    index++;
+    for (const item of drawer.items) {
+      if (item.part === 'drawer' || item.part === 'handle') {
+        items.push({ ...item, id: `drawer-${index}-${item.id}`, name: `Drawer ${index} · ${item.name}`, quantity: 1 });
+      } else if (item.part === 'key' && !items.some(existing => existing.id === item.id)) items.push(item);
+    }
+    assembly.push(...drawer.assembly.filter(item => item.owner !== 'shell').map(item => ({ ...item, tierZ: z })));
+  }
+  return { ...shell, items, assembly, drawerCount: items.filter(item => item.part === 'drawer').length, distinctUpper: false };
+}
+
+function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
+  const plan = resolveShelfManufacturing(p, cards, tier);
   if (!plan.valid) throw new Error(plan.errors.join(' '));
-  const parts = createShelfDrawerParts(p, cards), r = plan.resolved, s = plan.settings;
+  const parts = createShelfDrawerParts(p, cards, tier), r = plan.resolved, s = plan.settings;
   const items: ShelfManufacturingItem[] = [], keyGroups = new Map<string, { geometry: Geom3; quantity: number; thickness: number; owner: 'shell' | 'drawer' }>();
-  const assembly: { part: ShelfPartId | 'key'; owner: 'shell' | 'drawer' | 'handle'; section: number; geometry: Geom3; upper?: boolean }[] = [];
+  const assembly: { part: ShelfPartId | 'key'; owner: 'shell' | 'drawer' | 'handle'; section: number; geometry: Geom3; upper?: boolean; tierZ?: number }[] = [];
   const add = (id: string, name: string, part: ShelfManufacturingItem['part'], geometry: Geom3, oriented: Geom3, quantity = 1) => {
     if ((part === 'drawer' || part === 'shell') && parts[part].color) {
       geometry = jscad.colors.colorize(parts[part].color!, geometry);
@@ -464,7 +488,7 @@ export function shelfJointPreview(model: ReturnType<typeof createShelfManufactur
   const geoms = model.assembly.map(item => {
     const offset: [number, number, number] = item.owner === 'shell' ? [0, 0, 0]
       : [...model.drawerOffset];
-    if (item.upper) offset[2] += model.resolved.cellHeight;
+    offset[2] += item.tierZ ?? (item.upper ? model.resolved.drawerTierPitch : 0);
     if (item.owner !== 'shell') offset[0] += model.resolved.width + 30;
     offset[1] += travel * (item.section + (item.part === 'key' ? 0.5 : 0));
     const color: [number, number, number, number] = item.part === 'key' ? [0.95, 0.64, 0.25, 1] : item.owner === 'shell'
@@ -522,7 +546,7 @@ export function shelfManufacturingSets(model: ReturnType<typeof createShelfManuf
           const size = dimensions(key.geometry);
           return Math.abs(Math.min(...size) - item.size[2]) < 0.001;
         }).length;
-        const copies = part === 'drawer' && !model.distinctUpper ? model.resolved.drawerUnits : 1;
+        const copies = part !== 'drawer' || model.resolved.mixedRows ? 1 : model.distinctUpper ? model.resolved.drawerUnits / 2 : model.resolved.drawerUnits;
         for (let i = 0; i < count * copies; i++) pieces.push({
           name: item.name, geometry: item.printGeometry, size: item.size, key: true
         });

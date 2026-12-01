@@ -40,6 +40,8 @@
   let view = $state<'2d' | '3d'>('3d');
   let alignment = $state<'front' | 'rear'>('rear');
   let showTrims = $state(true);
+  let drawerOpening = $state(0);
+  $effect(() => { selected?.id; drawerOpening = 0; });
   let geometry = $state<BufferGeometry | null>(null);
   let selectionOutline = $state<BufferGeometry | null>(null);
   const buildOpening = createShelfOpeningBuilder();
@@ -50,7 +52,8 @@
     let next: BufferGeometry | null = null;
     try {
       const ranges: OpeningFaceRange[] = [];
-      next = jscadToBufferGeometry(buildOpening(modules, getProjectCardSizes(project), ranges, alignment, showTrims, trimColor));
+      const opening = selected ? { moduleId: selected.id, fraction: drawerOpening / 100 } : undefined;
+      next = jscadToBufferGeometry(buildOpening(modules, getProjectCardSizes(project), ranges, alignment, showTrims, trimColor, opening));
       faceRanges = ranges;
       geometryError = '';
     } catch (error) { geometryError = error instanceof Error ? error.message : 'Could not generate opening preview.'; }
@@ -81,6 +84,12 @@
       <button aria-pressed={view === '2d'} onclick={() => view = '2d'}>2D layout</button>
       <button aria-pressed={view === '3d'} onclick={() => view = '3d'}>3D opening</button>
     </div>
+    {#if view === '3d' && selectedPlaced}
+      <label class="drawerOpeningControl">Open drawer
+        <input type="range" aria-label="Open drawer" min="0" max="70" step="1" bind:value={drawerOpening} />
+        <output>{drawerOpening}%</output>
+      </label>
+    {/if}
     <details class="viewOptions">
       <summary>View options</summary>
       <div class="viewOptionsBody">
@@ -117,15 +126,15 @@
           <title>{module.name} · {module.width.toFixed(1)} × {module.height.toFixed(1)} mm</title>
           <rect class="shell" x={module.x} y={module.y} width={module.width} height={module.height} fill={module.shellColor} stroke="#263744" stroke-width="1" />
           {#each module.faces as face, tier}
-          {@const top = module.y + tier * module.height / module.drawerUnits}
-          <rect class="drawerFace" x={module.x + 4} y={top + 5} width={module.width - 8} height={module.height / module.drawerUnits - 9} rx="1" fill={face.drawerColor} />
+          {@const top = module.y + (face.front?.top ?? tier * module.height / module.drawerUnits + 5)}
+          <rect class="drawerFace" x={module.x + 4} y={top} width={module.width - 8} height={face.front?.height ?? module.height / module.drawerUnits - 9} rx="1" fill={face.drawerColor} />
           {#if face.labelWindow}
             {#each Array(face.labelWindows) as _, index}
-              <rect aria-label="Identification window" x={module.x + 10 + index * (module.width - 16) / face.labelWindows} y={top + 24}
+              <rect aria-label="Identification window" x={module.x + 10 + index * (module.width - 16) / face.labelWindows} y={top + 19}
                 width={(module.width - 16) / face.labelWindows - 4} height={module.height / module.rows - 54} rx="1" fill="#d9c7a7" />
             {/each}
           {/if}
-          <rect x={module.x + (face.wideHandle ? 7 : module.width * 0.18)} y={top + 8} width={face.wideHandle ? module.width - 14 : module.width * 0.64} height="12" rx="1" fill={face.color} />
+          <rect x={module.x + (face.wideHandle ? 7 : module.width * 0.18)} y={top + 3} width={face.wideHandle ? module.width - 14 : module.width * 0.64} height="12" rx="1" fill={face.color} />
           {/each}
           <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 8} text-anchor="middle" fill="#e8f0f5" font-size="8">{shelfDrawerFootprint(module.columns, module.rows)}</text>
           <text x={module.x + module.width / 2} y={module.y + module.height / 2 + 20} text-anchor="middle" fill="#e8f0f5" font-size="6">{modules.findIndex(item => item.id === module.id) + 1}</text>
@@ -179,7 +188,7 @@
     {#if removing && selected}
       <div class="deletePrompt" role="group" aria-label="Confirm drawer deletion"><strong>Delete {selected.name}?</strong><div class="actions"><button class="shelfDanger" onclick={() => { removeShelfModule(selected.id); removing = false; }}>Confirm delete</button><button onclick={() => removing = false}>Cancel</button></div></div>
     {/if}
-    {#if selected?.type === 'card-drawer' && selectedPlaced?.rows === 1}
+    {#if selected?.type === 'card-drawer' && selectedPlaced?.rows === 1 && selectedPlaced.drawerUnits === 1}
       <HelpRow>
         <div class="actions">
           {#if selectedPlaced.columns > 1}
@@ -239,6 +248,9 @@
   .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
   .drawerSizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-gap, 0.5rem); }
   .drawerSizes > button { min-width: 0; white-space: normal; }
+  .drawerOpeningControl { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: 0.85rem; }
+  .drawerOpeningControl input { width: 7.5rem; accent-color: var(--shelf-accent); }
+  .drawerOpeningControl output { min-width: 3ch; text-align: end; }
   .viewOptions[open] { flex-basis: 100%; }
   .viewOptions summary { width: fit-content; padding: 0.45rem 0.65rem; color: var(--fg); background: var(--contrastLow); border: var(--borderThin); border-radius: 0.35rem; cursor: pointer; font-weight: 600; }
   .viewOptionsBody { display: flex; flex-wrap: wrap; align-items: center; gap: 0.65rem; padding-top: 0.65rem; }

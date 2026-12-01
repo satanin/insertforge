@@ -45,6 +45,9 @@ test('merging automatic drawers renumbers their names and retains a customised d
   const name = page.getByRole('textbox', { name: 'Name', exact: true });
   await name.fill('Cartas Magic');
   await name.press('Tab');
+  const views = page.getByRole('navigation', { name: 'Shelf workspace view' });
+  await expect(views.getByRole('button', { name: 'Cartas Magic', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await views.getByRole('button', { name: 'KALLAX overview', exact: true }).click();
   const layout = page.getByRole('group', { name: 'Front view of the KALLAX opening' });
   await page.getByRole('button', { name: '2D layout', exact: true }).click();
   await layout.getByRole('button', { name: 'Select Drawer 1 × 1 · 3', exact: true }).click();
@@ -79,16 +82,43 @@ test('card content preserves a full KALLAX opening and rejects a format that doe
   await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
   await expect(page.locator('#shelf-project-options').getByText('Advanced system settings', { exact: true })).toHaveCount(0);
   await format.selectOption('fit-mini');
+  await page.getByRole('button', { name: 'KALLAX overview', exact: true }).click();
   await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
   await expect(opening.getByText(/Outside the opening/)).toHaveCount(0);
   const accepted = await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules);
   await format.selectOption('fit-large');
   await expect(format).toHaveValue('fit-mini');
   await expect(editor.getByRole('alert')).toContainText('this drawer allows');
+  await expect(opening).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules)).toEqual(accepted);
   await page.reload();
   await expect(format).toHaveValue('fit-mini');
   await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
+});
+
+test('editing one of several drawers switches the viewer and focuses that drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.addInitScript(project => {
+    const source = project.shelfModules.find((module: { type: string }) => module.type === 'card-drawer');
+    project.shelfModules = [{ ...source, placement: undefined, name: 'Drawer pair',
+      params: { ...source.params, columns: 1, rows: 2, stackedDrawers: true, separateDrawerSettings: true } }];
+    project.selectedShelfModuleId = source.id;
+    localStorage.setItem('counter-tray-project', JSON.stringify(project));
+    localStorage.setItem('insertforge-interface', 'modern');
+  }, reference);
+  await page.goto('/');
+  const views = page.locator('main').getByRole('navigation', { name: 'Shelf workspace view' });
+  await expect(views.getByRole('button', { name: 'KALLAX overview' })).toHaveAttribute('aria-pressed', 'true');
+  const profiles = page.getByRole('combobox', { name: 'Drawer wall profile' });
+  const focus = page.getByRole('combobox', { name: 'Focus drawer' });
+  await profiles.nth(1).selectOption('full');
+  await expect(views.getByRole('button', { name: 'Drawer pair' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(focus).toHaveValue('1');
+  await expect(page.getByRole('slider', { name: 'Explode' })).toHaveValue('70');
+  await profiles.nth(0).selectOption('full');
+  await expect(focus).toHaveValue('0');
+  await focus.selectOption({ label: 'All drawers' });
+  await expect(focus).toHaveValue('');
 });
 
 test('3MF process choices stay hidden even in projects with a saved Draft preference', async ({ page }) => {

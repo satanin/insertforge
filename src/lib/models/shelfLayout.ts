@@ -1,12 +1,13 @@
 import type { CardSize } from '$lib/types/project';
-import { resolveShelfDrawer, upperShelfDrawerParams, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, type ShelfModule } from './shelfStorage';
+import { mixedShelfDrawerRowParams, resolveShelfDrawer, upperShelfDrawerParams, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, type ShelfModule } from './shelfStorage';
 import { KALLAX_REFERENCE } from './shelfReference';
 
 /** Pack compatible modules left to right, starting at the bottom of the opening. */
 export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
   const drawers = modules.filter(module => module.type === 'card-drawer');
   const reference = drawers[0] && resolveShelfDrawer(drawers[0].params, cards);
-  type DrawerFace = { color: string; drawerColor: string; labelWindow: boolean; labelWindows: number; wideHandle: boolean };
+  type DrawerFace = { color: string; drawerColor: string; labelWindow: boolean; labelWindows: number; wideHandle: boolean;
+    front?: { top: number; height: number } };
   const placed: { id: string; name: string; column: number; row: number; x: number; y: number; width: number; height: number; shellColor: string; columns: number; rows: number; drawerUnits: number; faces: DrawerFace[] }[] = [];
   const unplaced: { id: string; name: string; reason: string }[] = [];
   const margin = 1.5;
@@ -63,13 +64,33 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
     }
     occupied.push(position);
     const face: DrawerFace = { color: module.params.handleColor ?? '#df9756', drawerColor: module.params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
-      labelWindow: r.labelWindow, labelWindows: r.labelWindows, wideHandle: r.wideHandle };
-    const faces = [face];
-    if (r.drawerUnits === 2) {
+      labelWindow: r.labelWindow, labelWindows: r.labelWindows, wideHandle: r.wideHandle,
+      ...(r.compactPair ? { front: { top: r.bodyHeight - r.drawerZ - r.drawerHeight, height: r.drawerHeight } } : {}) };
+    let faces = [face];
+    if (r.mixedRows) {
+      let index = 0;
+      faces = ([0, 1] as const).flatMap(row => {
+        const params = mixedShelfDrawerRowParams(module.params, row);
+        const tiers = r.mixedRows![row] ? ['lower', 'upper'] as const : ['lower'] as const;
+        return tiers.map(tier => {
+          const drawer = resolveShelfDrawer(params, cards, tier);
+          const top = r.bodyHeight - r.drawerZ - r.drawerZOffsets[index++] - drawer.drawerHeight;
+          return { color: params.handleColor ?? '#df9756', drawerColor: params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
+            labelWindow: drawer.labelWindow, labelWindows: drawer.labelWindows, wideHandle: drawer.wideHandle,
+            front: { top, height: drawer.drawerHeight } };
+        });
+      }).reverse();
+    } else if (r.drawerUnits > 1) {
       const params = upperShelfDrawerParams(module.params);
-      const upper = resolveShelfDrawer(params, cards);
-      faces.unshift({ color: params.handleColor ?? '#df9756', drawerColor: params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
-        labelWindow: upper.labelWindow, labelWindows: upper.labelWindows, wideHandle: upper.wideHandle });
+      const upper = resolveShelfDrawer(params, cards, 'upper');
+      const upperFace = { color: params.handleColor ?? '#df9756', drawerColor: params.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR,
+        labelWindow: upper.labelWindow, labelWindows: upper.labelWindows, wideHandle: upper.wideHandle };
+      faces = r.drawerZOffsets.map((offset, tier) => {
+        const isUpper = tier % 2 === 1;
+        if (!r.compactPair) return isUpper ? upperFace : face;
+        const height = isUpper ? upper.drawerHeight : r.drawerHeight;
+        return { ...(isUpper ? upperFace : face), front: { top: r.bodyHeight - r.drawerZ - offset - height, height } };
+      }).reverse();
     }
     placed.push({ id: module.id, name: module.name, column: position.x, row: position.y, x: sideGap + position.x * reference.cellWidth,
       y: KALLAX_REFERENCE.height - margin - (position.y + r.rows) * reference.cellHeight,

@@ -7,16 +7,17 @@
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
   import DimensionReadout from './DimensionReadout.svelte';
-  let { module, cards, model = null, onpreview = () => {}, mode = 'exports' }: { module: ShelfDrawerModule; cards: CardSize[];
+  let { module, cards, model = null, onpreview = () => {}, onedit, mode = 'exports' }: { module: ShelfDrawerModule; cards: CardSize[]; onedit?: (id: string) => void;
     model?: ReturnType<typeof createShelfManufacturing> | null; onpreview?: (id: string) => void; mode?: 'setup' | 'exports' } = $props();
   const plan = $derived(resolveShelfManufacturing(module.params, cards));
-  const upperPlan = $derived(plan.resolved.drawerUnits === 2 && module.params.upperDrawer && module.params.separateDrawerSettings !== false
+  const upperPlan = $derived(plan.resolved.drawerUnits > 1 && module.params.upperDrawer && module.params.separateDrawerSettings !== false
     ? resolveShelfManufacturing(upperShelfDrawerParams(module.params), cards) : null);
   const settings = $derived(plan.settings);
   let busy = $state(false), error = $state('');
   const exportSets = $derived(model ? shelfManufacturingSets(model) : []);
   function update(key: keyof ShelfManufacturingSettings, value: number | boolean) {
-    updateShelfModule(module.id, { manufacturing: { ...settings, [key]: value } });
+    const updateError = updateShelfModule(module.id, { manufacturing: { ...settings, [key]: value } });
+    if (!updateError) onedit?.(module.id);
   }
   async function download(id: string, format: 'stl' | '3mf') {
     busy = true; error = '';
@@ -41,7 +42,7 @@
     <section>
       <div class="dimensionSummary">
         <DimensionReadout label="Shell sections" value={String(plan.shellCount)} />
-        <DimensionReadout label="Drawer sections" value={String(upperPlan ? plan.drawerCuts.length + 1 + upperPlan.drawerCount : plan.drawerCount)} />
+        <DimensionReadout label="Drawer sections" value={String(upperPlan ? (plan.drawerCuts.length + upperPlan.drawerCuts.length + 2) * plan.resolved.drawerUnits / 2 : plan.drawerCount)} />
       </div>
     </section>
       <details><summary>Drawer joint details</summary><section>

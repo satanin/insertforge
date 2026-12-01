@@ -1,5 +1,15 @@
 # InsertForge Handoff
 
+- El selector KALLAX/módulo está en el visor. Editar el módulo abre su vista. Focus drawer permite separar lateralmente un cajón para inspeccionarlo, y las ediciones por cajón lo enfocan automáticamente. Pendiente valoración visual del usuario.
+
+- Los módulos de doble altura permiten elegir por separado si la fila superior y la inferior contienen un cajón estándar o dos bajos. Los dos repartos mixtos dan tres cajones y conservan la huella y el piso central de la shell. Pendiente prueba impresa.
+
+- Drawer 1 × 2, 2 × 2 y 3 × 2 ofrecen Four low drawers, dos pares de cajones bajos en una shell con piso central. Cada pareja conserva la holgura frontal de 0,5 mm del prototipo de una fila. El 3MF incluye cuatro cajones y sus tiradores. Pendiente prueba física.
+
+- En la vista 3D KALLAX, Open drawer abre hasta el 70 % del recorrido del módulo seleccionado y vuelve a cerrar al cambiar de selección. Los módulos con dos cajones mueven ambos. Es un control de vista.
+
+- Drawer 1 × 1, 2 × 1 y 3 × 1 admiten dos cajones bajos, con fondo estándar de 380 mm y sus huellas externas normales. El superior desliza sobre los labios laterales, que arrancan a 10 mm del frente en el modelo de referencia. El frontal inferior sube 6,45 mm para ocultar las guías y deja 0,5 mm de holgura con el superior. El 3MF distingue las piezas de ambos cajones. Sin ventana estándar ni tope de extracción en esta versión. Pendiente probar con carga, especialmente la flexión del fondo superior de 3 × 1, y decidir después la longitud de una muestra corta.
+
 - Los módulos usan Drawer ancho × alto en botones, recuentos, nombres automáticos y nombres de placas. Los nombres personalizados se conservan.
 
 - Reset module restaura los parámetros del módulo y hereda las opciones comunes del proyecto. Reset project restaura las opciones comunes y las de todos los módulos sin sustituir la composición. Se conservan nombres, huellas y posiciones explícitas. Ambos piden confirmación y validan que los módulos que cabían sigan teniendo sitio.

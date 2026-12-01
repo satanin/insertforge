@@ -6,7 +6,7 @@
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
   import DimensionReadout from './DimensionReadout.svelte';
-  let { module }: { module: ShelfFrameModule } = $props();
+  let { module, onedit }: { module: ShelfFrameModule; onedit?: () => void } = $props();
   const r = $derived(resolveShelfFrame(module.params));
   let busy = $state(false), error = $state('');
   let sourceId = $state('');
@@ -18,7 +18,10 @@
     { key: 'depth', label: 'Depth (mm)', min: 45, max: 1000, step: 1 },
     { key: 'wall', label: 'Frame wall (mm)', min: 6, max: 30, step: 0.5 }
   ] as const;
-  function change(key: keyof ShelfFrameParams, input: HTMLInputElement) { updateShelfFrame(module.id, { [key]: input.valueAsNumber }); }
+  function change(params: Partial<ShelfFrameParams>, name?: string) {
+    updateShelfFrame(module.id, params, name);
+    onedit?.();
+  }
   async function download(format: 'stl' | '3mf') {
     busy = true; error = '';
     try { await exportShelfModule(module, [], 'shell', format); }
@@ -27,16 +30,19 @@
   }
 </script>
 <section>
-  <label>Name<input value={module.name} onchange={e => updateShelfFrame(module.id, {}, e.currentTarget.value)} /></label>
+  <label>Name<input value={module.name} onchange={e => change({}, e.currentTarget.value)} /></label>
   <h3>Dimensions</h3>
   <div class="grid">{#each fields as field}
-    <label>{field.label}<input type="number" min={field.min} max={field.max} step={field.step} value={module.params[field.key]} onchange={e => change(field.key, e.currentTarget)} /></label>
+    <label>{field.label}<input type="number" min={field.min} max={field.max} step={field.step} value={module.params[field.key]} onchange={e => change({ [field.key]: e.currentTarget.valueAsNumber })} /></label>
   {/each}</div>
   <div class="dimensionSummary"><DimensionReadout label="System cell · width × height" size={[module.params.pitchWidth, module.params.pitchHeight]} /></div>
   <label>Reference drawer<select value={source?.id ?? ''} onchange={e => sourceId = e.currentTarget.value} disabled={!drawers.length}>
     {#each drawers as drawer}<option value={drawer.id}>{drawer.name}</option>{/each}
   </select></label>
-  <HelpRow><button disabled={!source} onclick={() => { error = source && syncShelfFrames(source.id, module.id) ? '' : 'Choose a valid drawer with dovetail connections enabled.'; }}>Update from reference drawer</button><HelpTip label="About frame compatibility">Copies cell pitch and depth from the reference drawer now, retaining this frame's columns, rows and wall thickness. Later drawer changes do not resize saved frames automatically. Connections stay aligned to each cell. Male above/right, female below/left. Assemble by sliding from the rear; allow access behind the composition.</HelpTip></HelpRow>
+  <HelpRow><button disabled={!source} onclick={() => {
+    error = source && syncShelfFrames(source.id, module.id) ? '' : 'Choose a valid drawer with dovetail connections enabled.';
+    if (!error) onedit?.();
+  }}>Update from reference drawer</button><HelpTip label="About frame compatibility">Copies cell pitch and depth from the reference drawer now, retaining this frame's columns, rows and wall thickness. Later drawer changes do not resize saved frames automatically. Connections stay aligned to each cell. Male above/right, female below/left. Assemble by sliding from the rear; allow access behind the composition.</HelpTip></HelpRow>
   {#if r.valid}
     <div class="dimensionSummary">
       <DimensionReadout label="Exterior · width × depth × height" size={[r.width, r.depth, r.height]} />

@@ -13,7 +13,8 @@ export interface OpeningFaceRange { id: string; start: number; end: number; }
 /** Cache only the variants present in the current opening, including all geometry settings. */
 export function createShelfOpeningBuilder() {
   let cache = new Map<string, Geom3>();
-  return (modules: ShelfModule[], cards: CardSize[], faceRanges?: OpeningFaceRange[], alignment: 'front' | 'rear' = 'front', showTrims = false, trimColor = DEFAULT_SHELF_TRIM_COLOR) => {
+  return (modules: ShelfModule[], cards: CardSize[], faceRanges?: OpeningFaceRange[], alignment: 'front' | 'rear' = 'front', showTrims = false, trimColor = DEFAULT_SHELF_TRIM_COLOR,
+    drawerOpening?: { moduleId: string; fraction: number }) => {
     const layout = layoutShelfOpening(modules, cards);
     const nextCache = new Map<string, Geom3>();
     const { width: w, height: h, depth: d } = KALLAX_REFERENCE;
@@ -49,8 +50,9 @@ export function createShelfOpeningBuilder() {
     for (const placed of layout.placed) {
       const module = modules.find(item => item.id === placed.id)!;
       if (module.type !== 'card-drawer') continue;
-      const key = JSON.stringify([module.params, cards]);
-      const geometry = nextCache.get(key) ?? cache.get(key) ?? createShelfPreview(module.params, cards, 0, false);
+      const fraction = drawerOpening?.moduleId === module.id ? Math.max(0, Math.min(0.7, drawerOpening.fraction)) : 0;
+      const key = JSON.stringify([module.params, cards, fraction]);
+      const geometry = nextCache.get(key) ?? cache.get(key) ?? createShelfPreview(module.params, cards, 0, false, { drawerOpenFraction: fraction });
       nextCache.set(key, geometry);
       const source = jscad.geometries.geom3.toPolygons(geometry);
       const translated = jscad.transforms.translate([placed.x, depthOffset, h - placed.y - placed.height], geometry);
