@@ -5,13 +5,36 @@ import { getProjectCardSizes } from '$lib/utils/projectCards';
 import { createShelfManufacturing, shelfManufacturingSets } from '$lib/models/shelfManufacturing';
 import { resolveShelfDrawer } from '$lib/models/shelfStorage';
 import referenceProject from '../../../static/projects/kallax-4x3-vertical-v1.json?raw';
-import { populateKallaxOpening, convertShelfDrawers, shelfMergeCandidates, shelfMergeNeighbours, canAddShelfModule, applyShelfProjectOptions, setShelfDrawerCustomSetting, setShelfExportProcess, resetShelfDefaults } from './project.svelte';
+import { populateKallaxOpening, convertShelfDrawers, shelfMergeCandidates, shelfMergeNeighbours, canAddShelfModule, applyShelfProjectOptions, setShelfDrawerCustomSetting, setShelfExportProcess, resetShelfDefaults, canMergeShelfDrawerAbove, mergeShelfDrawerAbove } from './project.svelte';
 import { layoutShelfOpening } from '$lib/models/shelfLayout';
 import { createShelfOpeningBuilder, type OpeningFaceRange } from '$lib/models/shelfOpeningGeometry';
 import jscad from '@jscad/modeling';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 describe('project types', () => {
+  it('merges a double with both drawers directly above only when the full width is compatible', () => {
+    createNewProject('shelf-storage', 'Vertical merge', true);
+    const [left, right] = getProject().shelfModules!;
+    expect(convertShelfDrawers(left.id, right.id)).toBe(true);
+    const cards = getProjectCardSizes(getProject());
+    const layout = () => layoutShelfOpening(getProject().shelfModules!, cards);
+    const before = layout().placed;
+    const above = before.filter(item => item.row === 1 && item.column < 2);
+    expect(above).toHaveLength(2);
+    updateShelfModule(above[0].id, { depth: 250 });
+    expect(canMergeShelfDrawerAbove(left.id)).toBe(false);
+    expect(mergeShelfDrawerAbove(left.id)).toBe(false);
+    updateShelfModule(above[0].id, { depth: 380 });
+    expect(canMergeShelfDrawerAbove(left.id)).toBe(true);
+    expect(mergeShelfDrawerAbove(left.id)).toBe(true);
+    const after = layout();
+    expect(after.unplaced).toEqual([]);
+    expect(after.placed.find(item => item.id === left.id)).toMatchObject({ column: 0, row: 0, columns: 2, rows: 2, drawerUnits: 2 });
+    for (const item of above) expect(after.placed.some(placed => placed.id === item.id)).toBe(false);
+    for (const { id, column, row, width, height } of before.filter(item => item.id !== left.id && !above.includes(item)))
+      expect(after.placed.find(placed => placed.id === id)).toMatchObject({ column, row, width, height });
+  });
+
   it('applies the project shell-back option to current, reset and new modules', () => {
     createNewProject('shelf-storage', 'Shell backs', true);
     const first = getProject().shelfModules![0];

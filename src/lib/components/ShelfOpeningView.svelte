@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SHELF_DRAWER_COLUMNS, SHELF_DRAWER_ROWS, shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
-  import { getProject, selectShelfModule, addShelfModule, canAddShelfModule, removeShelfModule, populateKallaxOpening, shelfMergeNeighbours, convertShelfDrawers } from '$lib/stores/project.svelte';
+  import { getProject, selectShelfModule, addShelfModule, canAddShelfModule, removeShelfModule, populateKallaxOpening, shelfMergeNeighbours, convertShelfDrawers, canMergeShelfDrawerAbove, mergeShelfDrawerAbove } from '$lib/stores/project.svelte';
   import { getProjectCardSizes } from '$lib/utils/projectCards';
   import { layoutShelfOpening } from '$lib/models/shelfLayout';
   import { KALLAX_REFERENCE } from '$lib/models/shelfReference';
@@ -33,6 +33,7 @@
   const trimPrintSettings = $derived({ ...defaultShelfManufacturing, ...(selected?.type === 'card-drawer' ? selected.params.manufacturing : undefined) });
   const mergeNeighbours = $derived(selected ? shelfMergeNeighbours(selected.id) : []);
   const mergeCandidates = $derived(mergeNeighbours.filter(item => !item.differences.length));
+  const canMergeAbove = $derived(selected ? canMergeShelfDrawerAbove(selected.id) : false);
   const selectedPlaced = $derived(layout.placed.find(module => module.id === selected?.id));
   const canAddSingle = $derived(canAddShelfModule(1));
   const canAddDouble = $derived(canAddShelfModule(2));
@@ -40,6 +41,11 @@
   function convert(neighbourId?: string) {
     if (!selected) return;
     conversionError = convertShelfDrawers(selected.id, neighbourId) ? '' : 'Could not convert these drawers. Check their positions and settings.';
+    removing = false;
+  }
+  function mergeAbove() {
+    if (!selected) return;
+    conversionError = mergeShelfDrawerAbove(selected.id) ? '' : 'Could not merge with the row above.';
     removing = false;
   }
   let removing = $state(false);
@@ -214,8 +220,9 @@
               <span>{mergeNeighbours.length ? 'Align the settings below to merge' : 'No compatible adjacent drawer in this row'}</span>
             {/each}
           {/if}
+          {#if canMergeAbove}<button onclick={mergeAbove}>Merge with row above</button>{/if}
         </div>
-        <HelpTip label="About splitting and merging drawers">Split keeps depth, content format, colour and manufacturing settings, and creates single drawers with standard handles. Merge joins adjacent drawers with matching settings in the same row, up to three cells. A double uses a centre divider; a triple starts with an open interior and Lap and keys to avoid transverse dividers. Creating a triple reduces bed margins above 3 mm to 3 mm throughout the project. Existing cells stay in place. Print the new matching shell, drawer and handle.</HelpTip>
+        <HelpTip label="About splitting and merging drawers">Split creates single drawers with standard handles. Merge joins compatible drawers in the same row, up to three cells. Merge with row above uses the entire width above the selection and creates two drawers in one shared shell. Other modules stay in place.</HelpTip>
       </HelpRow>
       {#if selectedPlaced.columns < 3}
         {#each mergeNeighbours.filter(item => item.differences.length) as neighbour}

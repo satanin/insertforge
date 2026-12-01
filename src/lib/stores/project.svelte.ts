@@ -3897,16 +3897,10 @@ export function selectShelfModule(id: string): void {
   autosave();
 }
 
-export function shelfMergeNeighbours(id: string): { id: string; name: string; differences: string[] }[] {
-  const modules = project.shelfModules ?? [];
-  const selected = modules.find(module => module.id === id);
-  if (selected?.type !== 'card-drawer' || selected.params.rows === 2 || selected.params.stackedDrawers || (selected.params.columns ?? 1) >= 3) return [];
-  const layout = layoutShelfOpening(modules, getProjectCardSizes(project));
-  const cell = layout.placed.find(item => item.id === id);
-  if (!cell) return [];
+function shelfMergeCompare(source: ShelfDrawerParams, cards: ReturnType<typeof getProjectCardSizes>) {
   // A merge must not silently discard different content, manufacturing or appearance settings.
   const normalise = (params: ShelfDrawerParams) => {
-    const r = resolveShelfDrawer(params, getProjectCardSizes(project));
+    const r = resolveShelfDrawer(params, cards);
     return { ...defaultShelfDrawerParams, ...params,
       rows: r.rows,
       systemCardEnvelope: { width: r.systemCardWidth, height: r.systemCardHeight },
@@ -3929,25 +3923,82 @@ export function shelfMergeNeighbours(id: string): { id: string; name: string; di
   const labels: Record<string, string> = { depth: 'Exterior depth', labelWindow: 'Identification window',
     openShellBack: 'Open shell back',
     handleColor: 'Handle colour', drawerColor: 'Drawer colour', shellColor: 'Shell colour', manufacturing: 'Print setup', cardSizeId: 'Card format', sleeve: 'Sleeve', orientation: 'Card orientation' };
-  const baseline = normalise(selected.params);
+  const baseline = normalise(source);
   const ignored = new Set(['columns', 'centerDivider', 'interiorRows', 'wideHandle', 'labelWindows']);
+  return (params: ShelfDrawerParams) => {
+    const candidate = normalise(params);
+    const keys = new Set([...Object.keys(baseline), ...Object.keys(candidate)]);
+    const a = baseline as unknown as Record<string, unknown>, b = candidate as unknown as Record<string, unknown>;
+    const display = (value: unknown) => typeof value === 'boolean' ? value ? 'On' : 'Off' : typeof value === 'object' ? 'different settings' : String(value ?? 'default');
+    return [...keys].filter(key => !ignored.has(key) && canonical(a[key]) !== canonical(b[key]))
+      .map(key => `${labels[key] ?? key.replace(/([A-Z])/g, ' $1')}: ${display(a[key])} / ${display(b[key])}`);
+  };
+}
+
+export function shelfMergeNeighbours(id: string): { id: string; name: string; differences: string[] }[] {
+  const modules = project.shelfModules ?? [];
+  const selected = modules.find(module => module.id === id);
+  if (selected?.type !== 'card-drawer' || selected.params.rows === 2 || selected.params.stackedDrawers || (selected.params.columns ?? 1) >= 3) return [];
+  const cards = getProjectCardSizes(project);
+  const layout = layoutShelfOpening(modules, cards);
+  const cell = layout.placed.find(item => item.id === id);
+  if (!cell) return [];
+  const compare = shelfMergeCompare(selected.params, cards);
   return layout.placed.filter(item => item.id !== id && item.rows === 1 && item.drawerUnits === 1 && item.columns + cell.columns <= 3 && item.row === cell.row
     && (item.column + item.columns === cell.column || cell.column + cell.columns === item.column))
     .flatMap(item => {
       const other = modules.find(module => module.id === item.id);
       if (other?.type !== 'card-drawer') return [];
-      const candidate = normalise(other.params);
-      const keys = new Set([...Object.keys(baseline), ...Object.keys(candidate)]);
-      const a = baseline as unknown as Record<string, unknown>, b = candidate as unknown as Record<string, unknown>;
-      const display = (value: unknown) => typeof value === 'boolean' ? value ? 'On' : 'Off' : typeof value === 'object' ? 'different settings' : String(value ?? 'default');
-      const differences = [...keys].filter(key => !ignored.has(key) && canonical(a[key]) !== canonical(b[key]))
-        .map(key => `${labels[key] ?? key.replace(/([A-Z])/g, ' $1')}: ${display(a[key])} / ${display(b[key])}`);
-      return [{ id: item.id, name: item.name, differences }];
+      return [{ id: item.id, name: item.name, differences: compare(other.params) }];
     });
 }
 
 export function shelfMergeCandidates(id: string): { id: string; name: string }[] {
   return shelfMergeNeighbours(id).filter(item => !item.differences.length).map(({ id, name }) => ({ id, name }));
+}
+
+function planShelfMergeAbove(id: string) {
+  if (project.projectType !== 'shelf-storage') return null;
+  const modules = project.shelfModules ?? [];
+  const source = modules.find(module => module.id === id);
+  if (source?.type !== 'card-drawer') return null;
+  const cards = getProjectCardSizes(project);
+  const layout = layoutShelfOpening(modules, cards);
+  const cell = layout.placed.find(item => item.id === id);
+  if (!cell || cell.rows !== 1 || cell.drawerUnits !== 1) return null;
+  const above = layout.placed.filter(item => item.row === cell.row + 1 && item.rows === 1 && item.drawerUnits === 1
+    && item.column >= cell.column && item.column + item.columns <= cell.column + cell.columns)
+    .sort((a, b) => a.column - b.column);
+  if (above.reduce((width, item) => width + item.columns, 0) !== cell.columns) return null;
+  const compare = shelfMergeCompare(source.params, cards);
+  const neighbours = above.map(item => modules.find(module => module.id === item.id));
+  if (!neighbours.every((module): module is ShelfDrawerModule => module?.type === 'card-drawer' && compare(module.params).length === 0)) return null;
+  const params = { ...source.params, rows: 2 as const, stackedDrawers: true };
+  const manufacturing = resolveShelfManufacturing(params, cards);
+  if (!manufacturing.valid || (!manufacturing.settings.split && params.depth > manufacturing.settings.buildHeight)) return null;
+  return { modules, source, neighbours, params, layout, cell };
+}
+
+export function canMergeShelfDrawerAbove(id: string): boolean {
+  return planShelfMergeAbove(id) !== null;
+}
+
+export function mergeShelfDrawerAbove(id: string): boolean {
+  const plan = planShelfMergeAbove(id);
+  if (!plan) return false;
+  const { modules, source, neighbours, params, layout, cell } = plan;
+  const removed = new Set(neighbours.map(module => module.id));
+  const name = neighbours.reduce((current, neighbour) => ({ ...current, ...mergedShelfDrawerName(current, neighbour) }), source);
+  const placements = new Map(layout.placed.map(item => [item.id, { column: item.column, row: item.row }]));
+  project.shelfModules = modules.filter(module => !removed.has(module.id)).map(module => {
+    if (module.id === id) return { ...source, ...name, params, placement: { column: cell.column, row: cell.row } };
+    const placement = placements.get(module.id);
+    return module.type === 'card-drawer' && placement ? { ...module, placement } : module;
+  });
+  project.selectedShelfModuleId = id;
+  refreshShelfDrawerNames();
+  autosave();
+  return true;
 }
 
 export function convertShelfDrawers(id: string, neighbourId?: string): boolean {

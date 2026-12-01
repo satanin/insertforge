@@ -1,5 +1,6 @@
 # InsertForge Handoff
 
+- Merge with row above une un módulo de una fila con todos los módulos compatibles que cubren exactamente su ancho superior. Genera dos cajones en una shell compartida. Pendiente valoración del usuario.
 - Open shell back se configura por proyecto o por módulo. El ajuste global se aplica a las shells actuales y a las nuevas. Conserva un marco trasero como tope y abre cada piso de una shell compartida. Pendiente prueba impresa de acceso y extracción.
 - Pendiente estudiar separadores transversales fijos y móviles para organizar cartas dentro de cajones KALLAX, aprovechando el grosor de pared ajustable.
 - En el perfil ajustado el grosor de pared del cajón se resuelve por unión: 2 mm Dovetail y 2,7 mm Lap and Keys. El módulo admite un valor manual por cajón con vuelta al valor predeterminado. El paso exterior usa su cota estructural. Pendiente valoración del usuario.
