@@ -1,5 +1,6 @@
 # InsertForge Handoff
 
+- Las shells compartidas de dos pisos engrosan el borde frontal del piso intermedio con una rampa de 45°. Conservan la holgura de deslizamiento del cajón inferior. Pendiente comprobar acabado impreso.
 - Merge with row above une un módulo de una fila con todos los módulos compatibles que cubren exactamente su ancho superior. Genera dos cajones en una shell compartida. Pendiente valoración del usuario.
 - Open shell back se configura por proyecto o por módulo. El ajuste global se aplica a las shells actuales y a las nuevas. Conserva un marco trasero como tope y abre cada piso de una shell compartida. Pendiente prueba impresa de acceso y extracción.
 - Pendiente estudiar separadores transversales fijos y móviles para organizar cartas dentro de cajones KALLAX, aprovechando el grosor de pared ajustable.

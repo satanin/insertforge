@@ -332,7 +332,17 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], 
     return alongY(opening, p.depth - skin - 0.1, p.depth + 0.1);
   })) : backPanel;
   const upperTracks = sharedDoubleHeight ? tracks.map(track => translate([0, 0, r.cellHeight], track)) : [];
-  const middleFloor = sharedDoubleHeight ? [translate([0, 0, r.cellHeight], floor)] : [];
+  // Match a standard shell's roof clearance at the front. Behind the face,
+  // taper back to the original floor with a 45° slope for rear-down printing.
+  const middleFloor = sharedDoubleHeight ? [
+    translate([0, 0, r.cellHeight], floor),
+    sideProfile(0, r.bodyWidth, [
+      [0, r.cellHeight - r.roofThickness],
+      [r.roofThickness, r.cellHeight],
+      [r.roofThickness, r.cellHeight + 0.1],
+      [0, r.cellHeight + 0.1]
+    ])
+  ] : [];
   const guideTiers = !r.fullHeightWalls || r.compactPair ? [0] : [];
   if (sharedDoubleHeight && (r.compactPair || !upperShelfDrawerParams(p).fullHeightWalls)) guideTiers.push(r.cellHeight);
   const mixedGuides = r.mixedRows?.flatMap((low, index) => {
