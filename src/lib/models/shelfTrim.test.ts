@@ -8,6 +8,17 @@ import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
 import { createShelfDrawerParts, defaultShelfDrawerParams } from './shelfStorage';
 
 describe('prototype shelf trims', () => {
+  it('covers the narrow right frontage and clears the existing dovetail behind it', () => {
+    const cards = [{ id: 'standard', name: 'Standard', width: 66, length: 91, thickness: 0.3 }];
+    const { shell, resolved } = createShelfDrawerParts(defaultShelfDrawerParams, cards);
+    const assembled = assembleShelfTrim(2.4, resolved.cellHeight, 'right');
+    const placed = jscad.transforms.translate([resolved.bodyWidth, 0, 0], assembled);
+    expect(Math.abs(jscad.measurements.measureVolume(jscad.booleans.intersect(shell, placed)))).toBeLessThan(1e-5);
+    expect(jscad.measurements.measureBoundingBox(placed)[1][0]).toBeCloseTo(resolved.width);
+    const front = jscad.primitives.cuboid({ size: [2.4, 1, resolved.cellHeight], center: [1.2, 0.5, resolved.cellHeight / 2] });
+    expect(jscad.measurements.measureVolume(jscad.booleans.intersect(front, assembled))).toBeCloseTo(2.4 * resolved.cellHeight);
+  });
+
   it('adds material at the loaded hook root and rounds its outer tip corners', () => {
     const hook = createShelfTrimHook();
     const probe = (x: number, y: number) => jscad.primitives.cuboid({ size: [0.1, 0.1, 4], center: [x, y, 2] });

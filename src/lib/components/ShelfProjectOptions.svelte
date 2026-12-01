@@ -15,6 +15,8 @@
   const drawers = $derived((project.shelfModules ?? []).filter(module => module.type === 'card-drawer'));
   const depth = $derived(project.shelfOptions?.depth ?? drawers[0]?.params.depth ?? defaultShelfDrawerParams.depth);
   const labelWindow = $derived(project.shelfOptions?.labelWindow ?? (drawers[0]?.params.labelWindow !== false));
+  const openShellBack = $derived(project.shelfOptions?.openShellBack ?? false);
+  const mixedShellBacks = $derived(drawers.some(module => (module.params.openShellBack === true) !== openShellBack));
   const jointStyle = $derived(project.shelfOptions?.jointStyle ?? drawers[0]?.params.manufacturing?.jointStyle ?? 'divider-dovetail');
   const mixedJointStyles = $derived(drawers.flatMap(({ params }) => [
     params.manufacturing?.jointStyle ?? 'divider-dovetail',
@@ -81,6 +83,7 @@
       <input id="project-drawer-length" type="number" min="45" max="1000" step="1" value={depth} onchange={event => apply({ depth: event.currentTarget.valueAsNumber })} />
     </div>
     <HelpRow><label class="check"><input type="checkbox" checked={labelWindow} onchange={event => apply({ labelWindow: event.currentTarget.checked })} /> Identification window</label><HelpTip label="About project identification windows">Changing this enables or closes the identification windows on every drawer, including custom window options, and sets the default for new drawers. Double drawers retain their one/two window setting and handle width. Drawer geometry, exports and both previews update together.</HelpTip></HelpRow>
+    <HelpRow><label class="check"><input type="checkbox" checked={openShellBack} indeterminate={mixedShellBacks} onchange={event => apply({ openShellBack: event.currentTarget.checked })} /> Open shell back</label><HelpTip label="About opening all shell backs">Applies to all drawer shells and sets the default for new modules. You can still change individual shells in Selected module.</HelpTip></HelpRow>
     <details class="shelfNestedDisclosure">
       <summary>Project colours</summary>
       <div class="colourBody">

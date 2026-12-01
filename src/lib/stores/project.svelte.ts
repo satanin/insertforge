@@ -87,7 +87,7 @@ import {
   isLooseTray
 } from '$lib/types/project';
 import { loadProject, loadWorkspaceProject, migrateProjectData, parkWorkspaceProject } from '$lib/utils/storage';
-import { KALLAX_MODULAR_WORKSPACE_NAME } from '$lib/models/shelfReference';
+import { KALLAX_MODULAR_DRAWER_WALL, KALLAX_MODULAR_EXTRA_CAVITY_HEIGHT, KALLAX_MODULAR_EXTRA_CAVITY_WIDTH, KALLAX_MODULAR_WORKSPACE_NAME } from '$lib/models/shelfReference';
 import { createDefaultDiceSizes } from '$lib/models/dice';
 import { defaultDiceTrayParams, validateDiceTray, getDiceTrayMinimumWallThickness, type DiceTrayParams } from '$lib/models/diceTray';
 import type { InventoryAssignment, InventoryGroup, InventoryKind } from '$lib/types/project';
@@ -3649,10 +3649,12 @@ export function populateKallaxOpening(): void {
     const module = addShelfModule(index === 10 ? 2 : 1)!;
     updateShelfModule(module.id, {
       sleeve: 'premium', shellThickness: 3.6, roofThickness: 3.6, socketWebThickness: 1,
-      drawerFloor: 2, drawerWall: 2, bottomTracks: false, headroom: 1,
+      drawerFloor: 2, drawerWall: KALLAX_MODULAR_DRAWER_WALL, bottomTracks: false, headroom: 1,
+      extraCavityWidth: KALLAX_MODULAR_EXTRA_CAVITY_WIDTH,
+      extraCavityHeight: KALLAX_MODULAR_EXTRA_CAVITY_HEIGHT,
       handleClearance: 0.12, handleRetention: true,
-      manufacturing: { split: true, bedWidth: 250, bedDepth: 250, buildHeight: 250,
-        margin: 5, jointClearance: 0.15, jointStyle: project.shelfOptions?.jointStyle ?? 'divider-dovetail' }
+      manufacturing: { split: true, bedWidth: 256, bedDepth: 256, buildHeight: 256,
+        margin: 2, jointClearance: 0.15, jointStyle: project.shelfOptions?.jointStyle ?? 'divider-dovetail' }
     });
   }
   project.selectedShelfModuleId = project.shelfModules![0].id;
@@ -3679,6 +3681,7 @@ function newShelfDrawerParams(columns: 1 | 2 | 3, rows: 1 | 2): ShelfDrawerParam
   params.lowDrawerRows = undefined;
   params.upperDrawer = undefined;
   params.separateDrawerSettings = undefined;
+  params.openShellBack = project.shelfOptions?.openShellBack;
   params.fullHeightWalls = undefined;
   params.centerDivider = columns === 2;
   params.interiorRows = undefined;
@@ -3750,20 +3753,27 @@ export function resetShelfDefaults(moduleId?: string): string {
   const cards = getProjectCardSizes(project);
   const standard = cards.find(card => card.id === DEFAULT_CARD_SIZE_IDS.standard || card.id === defaultShelfDrawerParams.cardSizeId);
   const drawers = modules.filter(module => module.type === 'card-drawer');
-  const bed = drawers.some(module => module.params.rows === 2) ? 256 : 250;
-  const margin = bed === 250 && drawers.some(module => module.params.columns === 3) ? 3 : 5;
+  const widerDrawers = drawers[0]?.params.drawerWall === KALLAX_MODULAR_DRAWER_WALL;
+  const extraCavityWidth = drawers[0]?.params.extraCavityWidth;
+  const extraCavityHeight = drawers[0]?.params.extraCavityHeight;
+  const bed = extraCavityWidth !== undefined || widerDrawers || drawers.some(module => module.params.rows === 2) ? 256 : 250;
+  const margin = extraCavityWidth !== undefined ? 2 : widerDrawers || (bed === 250 && drawers.some(module => module.params.columns === 3)) ? 3 : 5;
   const defaults = (columns: 1 | 2 | 3 = 1, rows: 1 | 2 = 1): ShelfDrawerParams => ({
     ...defaultShelfDrawerParams,
     cardSizeId: standard?.id ?? getProjectDefaultCardSizeId(),
     sleeve: 'premium',
-    columns, rows,
+    columns, rows: rows === 2 ? 2 : undefined,
     centerDivider: columns === 2 && rows === 1,
     wideHandle: columns > 1,
     labelWindows: columns === 2 && rows === 1 ? 2 : 1,
     shellThickness: 3.6, roofThickness: 3.6, socketWebThickness: 1,
+    drawerWall: widerDrawers ? KALLAX_MODULAR_DRAWER_WALL : defaultShelfDrawerParams.drawerWall,
+    extraCavityWidth,
+    extraCavityHeight,
     bottomTracks: false, headroom: 1, handleClearance: 0.12, handleRetention: true,
     depth: overrides?.depth ?? defaultShelfDrawerParams.depth,
     labelWindow: overrides?.labelWindow ?? true,
+    openShellBack: overrides?.openShellBack,
     ...(overrides?.drawerColor ? { drawerColor: overrides.drawerColor } : {}),
     ...(overrides?.shellColor ? { shellColor: overrides.shellColor } : {}),
     ...(overrides?.handleColor ? { handleColor: overrides.handleColor } : {}),
@@ -3801,6 +3811,8 @@ export function applyShelfProjectOptions(options: Partial<import('$lib/types/pro
     return { error: 'Enter a drawer length between 45 and 1000 mm.', count: 0 };
   }
   const drawers = (project.shelfModules ?? []).filter(module => module.type === 'card-drawer');
+  if ('openShellBack' in options && typeof options.openShellBack !== 'boolean')
+    return { error: 'Choose whether to open the shell backs.', count: 0 };
   for (const key of ['drawerColor', 'handleColor', 'shellColor', 'trimColor'] as const) {
     if (key in options && !/^#[0-9a-f]{6}$/i.test(options[key] ?? '')) return { error: 'Choose a valid colour.', count: 0 };
   }
@@ -3896,9 +3908,11 @@ export function shelfMergeNeighbours(id: string): { id: string; name: string; di
   const normalise = (params: ShelfDrawerParams) => {
     const r = resolveShelfDrawer(params, getProjectCardSizes(project));
     return { ...defaultShelfDrawerParams, ...params,
+      rows: r.rows,
       systemCardEnvelope: { width: r.systemCardWidth, height: r.systemCardHeight },
       labelWindow: params.labelWindow !== false, stackingEnabled: params.stackingEnabled !== false,
       fullHeightWalls: params.fullHeightWalls === true,
+      openShellBack: params.openShellBack === true,
       bottomTracks: params.bottomTracks !== false, handleRetention: params.handleRetention === true,
       roofThickness: params.roofThickness ?? params.shellThickness,
       socketWebThickness: params.socketWebThickness ?? 1.2, handleClearance: params.handleClearance ?? 0.25,
@@ -3913,6 +3927,7 @@ export function shelfMergeNeighbours(id: string): { id: string; name: string; di
     return JSON.stringify(value) ?? '';
   };
   const labels: Record<string, string> = { depth: 'Exterior depth', labelWindow: 'Identification window',
+    openShellBack: 'Open shell back',
     handleColor: 'Handle colour', drawerColor: 'Drawer colour', shellColor: 'Shell colour', manufacturing: 'Print setup', cardSizeId: 'Card format', sleeve: 'Sleeve', orientation: 'Card orientation' };
   const baseline = normalise(selected.params);
   const ignored = new Set(['columns', 'centerDivider', 'interiorRows', 'wideHandle', 'labelWindows']);

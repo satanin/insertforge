@@ -4,11 +4,16 @@ import type { CardSize, ProjectCardSleeve } from '$lib/types/project';
 import { defaultCardStorageParams, resolveCardStorage } from './cardStorageTray';
 import { DEFAULT_CARD_SLEEVE_THICKNESSES } from '$lib/utils/projectCards';
 import type { ShelfManufacturingSettings } from './shelfManufacturing';
+import { KALLAX_MODULAR_DRAWER_WALL } from './shelfReference';
 
 export interface ShelfDrawerParams {
   cardSizeId: string; sleeve: ProjectCardSleeve; orientation: 'vertical' | 'horizontal';
   depth: number; shellThickness: number; drawerWall: number; drawerFloor: number;
   slidingClearance: number; cardClearance: number; headroom: number;
+  extraCavityWidth?: number;
+  extraCavityHeight?: number;
+  drawerWallOverride?: number;
+  openShellBack?: boolean;
   stackingEnabled?: boolean; labelWindow?: boolean; labelWidth?: number; labelHeight?: number;
   handleColor?: string;
   drawerColor?: string;
@@ -34,7 +39,7 @@ export interface ShelfDrawerParams {
   systemCardEnvelope?: { width: number; height: number };
 }
 export type ShelfDrawerTierOptions = Partial<Pick<ShelfDrawerParams,
-  'fullHeightWalls' | 'centerDivider' | 'interiorRows' | 'labelWindow' | 'labelWindows' | 'wideHandle' | 'drawerColor' | 'handleColor'>> &
+  'fullHeightWalls' | 'centerDivider' | 'interiorRows' | 'labelWindow' | 'labelWindows' | 'wideHandle' | 'drawerColor' | 'handleColor' | 'drawerWallOverride'>> &
   { customWindow?: boolean; jointStyle?: ShelfManufacturingSettings['jointStyle'] };
 
 export function upperShelfDrawerParams(params: ShelfDrawerParams): ShelfDrawerParams {
@@ -72,6 +77,11 @@ export const defaultShelfDrawerParams: ShelfDrawerParams = {
   labelWindow: true, labelWidth: 63, labelHeight: 88, handleColor: '#df9756', drawerColor: DEFAULT_SHELF_DRAWER_COLOR, shellColor: DEFAULT_SHELF_SHELL_COLOR
 };
 export const MIN_STACK_SOCKET_WEB = 1.2;
+// Keep custom sides thinner than the fixed frontal wall and guide lead-in.
+export const MAX_SHELF_DRAWER_WALL_OVERRIDE = 6;
+export function minimumShelfDrawerWallOverride(jointStyle: ShelfManufacturingSettings['jointStyle']) {
+  return jointStyle === 'lap-keys' ? 2 : 1.2;
+}
 const JOINT_HEIGHT = 2.4, JOINT_NECK = 27, JOINT_HEAD = 30, JOINT_GAP = 0.2, HANDLE_GAP = 0.25;
 const { cuboid, polygon } = jscad.primitives;
 const { union, subtract, intersect } = jscad.booleans;
@@ -80,6 +90,11 @@ const { extrudeLinear } = jscad.extrusions;
 
 export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
   const errors: string[] = [];
+  const drawerWall = p.drawerWallOverride ?? (p.extraCavityWidth === undefined ? p.drawerWall
+    : p.manufacturing?.jointStyle === 'lap-keys' ? KALLAX_MODULAR_DRAWER_WALL : defaultShelfDrawerParams.drawerWall);
+  const minimumDrawerWall = minimumShelfDrawerWallOverride(p.manufacturing?.jointStyle);
+  if (p.drawerWallOverride !== undefined && (!Number.isFinite(drawerWall) || drawerWall < minimumDrawerWall || drawerWall > MAX_SHELF_DRAWER_WALL_OVERRIDE))
+    errors.push(`Drawer wall thickness: choose a value between ${minimumDrawerWall} and ${MAX_SHELF_DRAWER_WALL_OVERRIDE} mm.`);
   for (const [key, min, max] of [
     ['depth', 45, 1000], ['shellThickness', 1.2, 10], ['drawerWall', 1.2, 10],
     ['drawerFloor', 0.8, 10], ['slidingClearance', 0.1, 3], ['cardClearance', 0.2, 10], ['headroom', 0, 40]
@@ -88,6 +103,10 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max)
       errors.push(`${key}: choose a value between ${min} and ${max} mm.`);
   }
+  if (p.extraCavityWidth !== undefined && (!Number.isFinite(p.extraCavityWidth) || p.extraCavityWidth < 0))
+    errors.push('Extra cavity width must be a non-negative number.');
+  if (p.extraCavityHeight !== undefined && (!Number.isFinite(p.extraCavityHeight) || p.extraCavityHeight < 0))
+    errors.push('Extra cavity height must be a non-negative number.');
   const stacking = p.stackingEnabled !== false;
   const socketWebThickness = p.socketWebThickness ?? MIN_STACK_SOCKET_WEB;
   const roofThickness = p.roofThickness ?? p.shellThickness;
@@ -110,7 +129,7 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
   const handleTongueThickness = 1.4;
   const labelSlotDepth = Math.max(handleTongueThickness + 2 * handleClearance, premiumThickness + 0.6);
   const labelSlotY = labelFaceWall;
-  const frontThickness = Math.max(labelFaceWall + labelSlotDepth + labelBackWall, p.drawerWall);
+  const frontThickness = Math.max(labelFaceWall + labelSlotDepth + labelBackWall, drawerWall);
   const handleWall = 2.4, handleDrop = 8;
   const handleRise = 0, handleStopHeight = 3, handleStopWidth = 3;
   const handleSeatDepth = handleWall + HANDLE_GAP;
@@ -120,8 +139,8 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
   const drawerDepth = p.depth - shellSkin - 2 * p.slidingClearance;
   const content = resolveCardStorage({ ...defaultCardStorageParams,
     cardSizeId: p.cardSizeId, sleeve: p.sleeve, orientation: p.orientation,
-    sizing: 'length', exteriorLength: drawerDepth - (frontReserve - p.drawerWall),
-    wallThickness: p.drawerWall, floorThickness: p.drawerFloor, clearance: p.cardClearance,
+    sizing: 'length', exteriorLength: drawerDepth - (frontReserve - drawerWall),
+    wallThickness: drawerWall, floorThickness: p.drawerFloor, clearance: p.cardClearance,
     lid: false, maxHeight: null, dividers: []
   }, cards);
   errors.push(...content.errors);
@@ -144,21 +163,22 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
   if (centerDivider && (!Number.isInteger(compartments) || compartments < 2 || compartments > columns)) errors.push('Choose a supported number of interior compartments.');
   const cardRows = centerDivider ? compartments : columns;
   const labelWindows = centerDivider && p.labelWindows === compartments ? compartments : 1;
-  const singleDrawerWidth = Math.max(systemCardWidth + 2 * (p.cardClearance + p.drawerWall), labelWidth + 0.6 + 2 * p.drawerWall);
+  const singleDrawerWidth = Math.max(systemCardWidth + 2 * (p.cardClearance + p.drawerWall), labelWidth + 0.6 + 2 * p.drawerWall)
+    + (p.extraCavityWidth ?? 0);
   const cellWidth = singleDrawerWidth + panelThickness + shellSkin + 2 * p.slidingClearance;
   const drawerWidth = columns === 1 ? singleDrawerWidth : columns * cellWidth - panelThickness - shellSkin - 2 * p.slidingClearance;
   const labelSlotWidth = labelWidth + 0.6;
   const labelSlotXs = labelWindows > 1
     ? Array.from({ length: compartments }, (_, index) => compartments === columns
       ? (drawerWidth - (columns - 1) * cellWidth - labelSlotWidth) / 2 + index * cellWidth
-      : p.drawerWall + (drawerWidth - 2 * p.drawerWall - (compartments - 1) * p.drawerWall) / compartments * (index + 0.5) + index * p.drawerWall - labelSlotWidth / 2)
+      : drawerWall + (drawerWidth - (compartments + 1) * drawerWall) / compartments * (index + 0.5) + index * drawerWall - labelSlotWidth / 2)
     : [(drawerWidth - labelSlotWidth) / 2];
   const wideHandle = columns > 1 && p.wideHandle === true;
   const labelHandleGap = 0.85;
   const rows = p.rows ?? 1;
   if (rows !== 1 && rows !== 2) errors.push('Choose a standard or double-height drawer.');
   const standardDrawerHeight = Math.max(p.drawerFloor + systemCardHeight + p.headroom,
-    p.drawerFloor + labelHeight + handleDrop + labelHandleGap);
+    p.drawerFloor + labelHeight + handleDrop + labelHandleGap) + (p.extraCavityHeight ?? 0);
   const bottomTracks = p.bottomTracks !== false;
   const trackHeight = bottomTracks ? 0.5 : 0, trackWidth = Math.max(3, p.drawerWall);
   const drawerZ = panelThickness + trackHeight;
@@ -179,7 +199,7 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
     ? drawerTierPitch - p.slidingClearance
     : lowDrawerHeight;
   const labelZ = p.drawerFloor + extraHeight;
-  const availableCardWidth = (drawerWidth - 2 * p.drawerWall - (centerDivider ? (compartments - 1) * p.drawerWall : 0)) / cardRows - 2 * p.cardClearance;
+  const availableCardWidth = (drawerWidth - 2 * drawerWall - (centerDivider ? (compartments - 1) * drawerWall : 0)) / cardRows - 2 * p.cardClearance;
   const availableCardHeight = drawerHeight - p.drawerFloor - p.headroom;
   if (!compactPair && (content.cardWidth > availableCardWidth + 1e-6 || content.cardHeight > availableCardHeight + 1e-6))
     errors.push(`These cards need ${content.cardWidth.toFixed(1)} × ${content.cardHeight.toFixed(1)} mm; this drawer allows ${availableCardWidth.toFixed(1)} × ${availableCardHeight.toFixed(1)} mm per row including the configured clearances and headroom. Choose another format, sleeve or orientation.`);
@@ -193,7 +213,7 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
   const fullHeightWalls = compactPair || p.fullHeightWalls === true;
   const sideHeight = fullHeightWalls ? lowDrawerHeight : rebatedHeight;
   const rampStart = Math.min(drawerDepth * 0.15, frontThickness + 14);
-  const rampEnd = Math.min(drawerDepth - p.drawerWall, rampStart + Math.min(55, drawerDepth * 0.35));
+  const rampEnd = Math.min(drawerDepth - drawerWall, rampStart + Math.min(55, drawerDepth * 0.35));
   const lipStart = compactPair ? Math.max(10, frontThickness + handleClearance + handleWall + 2 * p.slidingClearance) : rampEnd + p.slidingClearance;
   const drawerZOffsets = mixedRows ? mixedRows.flatMap((low, row) => {
     const z = row * cellHeight;
@@ -203,7 +223,7 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
     : index * drawerTierPitch);
   const stackKeyHeight = stacking ? JOINT_HEIGHT : 0;
   return { valid: errors.length === 0, errors,
-    width: bodyWidth + stackKeyHeight, depth: p.depth, height: bodyHeight + stackKeyHeight,
+    width: bodyWidth + stackKeyHeight, depth: p.depth, height: bodyHeight + stackKeyHeight, drawerWall,
     bodyWidth, bodyHeight, cellWidth, cellHeight, columns, rows, drawerUnits, mixedRows, compactPair, drawerTierPitch, drawerZOffsets, centerDivider, compartments, cardRows, labelWindows, labelSlotXs, wideHandle, drawerWidth, drawerDepth, drawerHeight, drawerZ,
     capacity: content.capacity * cardRows * drawerUnits, capacityPerRow: content.capacity, cardWidth: content.cardWidth, cardHeight: content.cardHeight,
     cardThickness: content.cardThickness, frontThickness, panelThickness, shellSkin, roofThickness, socketWebThickness, bottomTracks, trackHeight, trackWidth,
@@ -253,13 +273,13 @@ export function shelfPartRgb(hex: string | undefined, fallback = '#df9756'): [nu
 export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
   const r = resolveShelfDrawer(p, cards, tier);
   if (!r.valid) throw new Error(r.errors.join(' '));
-  const s = r.panelThickness, g = p.slidingClearance, t = p.drawerWall, f = p.drawerFloor;
+  const s = r.panelThickness, g = p.slidingClearance, t = r.drawerWall, f = p.drawerFloor;
   const w = r.drawerWidth, d = r.drawerDepth, h = r.drawerHeight;
   const floor = block(0, 0, 0, r.bodyWidth, p.depth, s);
   const skin = r.shellSkin;
   const leftWall = block(0, 0, s, s, p.depth, r.bodyHeight - s - r.roofThickness);
   const rightWall = block(r.bodyWidth - skin, 0, s, skin, p.depth, r.bodyHeight - s - r.roofThickness);
-  const back = block(s, p.depth - skin, s, r.bodyWidth - s - skin, skin, r.bodyHeight - s - r.roofThickness);
+  const backPanel = block(s, p.depth - skin, s, r.bodyWidth - s - skin, skin, r.bodyHeight - s - r.roofThickness);
   const roof = block(0, 0, r.bodyHeight - r.roofThickness, r.bodyWidth, p.depth, r.roofThickness);
   const drawerX = s + r.sideGap;
   const tracks = r.bottomTracks ? [drawerX, drawerX + w - r.trackWidth].map(x => sideProfile(x, r.trackWidth, [
@@ -268,7 +288,7 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], 
   // Capture the existing side-wall tops, without adding ledges to the drawer.
   // Start behind the tall front transition; extraction moves that transition
   // away from the lips. Join the back wall for rear-face-down printing.
-  const lipReach = r.sideGap + t;
+  const lipReach = r.sideGap + p.drawerWall;
   // Both bearing faces are flat. Keep the full root thickness through the tip
   // so the upper surface can support a future tier without weakening the root.
   const lipPoints: [number, number][] = [
@@ -297,6 +317,20 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], 
     }
   }
   const sharedDoubleHeight = r.rows === 2 && r.drawerUnits > 1;
+  // Keep a continuous bearing rim and both sides of the rear stop. Separate
+  // openings leave the shared middle floor supported at the back.
+  const back = p.openShellBack ? subtract(backPanel, ...(sharedDoubleHeight ? [0, r.cellHeight] : [0]).map(base => {
+    const rim = 7;
+    const bottom = base + s + rim;
+    const top = base + (sharedDoubleHeight ? r.cellHeight : r.bodyHeight) - r.roofThickness - rim;
+    const width = r.bodyWidth - s - skin - 2 * rim;
+    const opening = jscad.primitives.roundedRectangle({
+      size: [width, top - bottom],
+      center: [s + rim + width / 2, (bottom + top) / 2],
+      roundRadius: 4, segments: 16
+    });
+    return alongY(opening, p.depth - skin - 0.1, p.depth + 0.1);
+  })) : backPanel;
   const upperTracks = sharedDoubleHeight ? tracks.map(track => translate([0, 0, r.cellHeight], track)) : [];
   const middleFloor = sharedDoubleHeight ? [translate([0, 0, r.cellHeight], floor)] : [];
   const guideTiers = !r.fullHeightWalls || r.compactPair ? [0] : [];
@@ -512,14 +546,15 @@ export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extr
         offset[1] - (tier === options.focusDrawer ? focusedTravel : 0),
         offset[2] + r.drawerZOffsets[tier]
       ];
-      const dividerThickness = tierDimensions.centerDivider ? p.drawerWall : 0;
-      const rowWidth = (tierDimensions.drawerWidth - 2 * p.drawerWall - (tierDimensions.cardRows - 1) * dividerThickness) / tierDimensions.cardRows;
+      const { drawerWall } = tierDimensions;
+      const dividerThickness = tierDimensions.centerDivider ? drawerWall : 0;
+      const rowWidth = (tierDimensions.drawerWidth - 2 * drawerWall - (tierDimensions.cardRows - 1) * dividerThickness) / tierDimensions.cardRows;
       const spans = (tier && upper ? options.upperCardSpans : options.cardSpans) ?? [[tierDimensions.frontReserve + p.cardClearance,
         tierDimensions.frontReserve + p.cardClearance + tierDimensions.capacityPerRow * tierDimensions.cardThickness]];
       for (let column = 0; column < tierDimensions.cardRows; column++) for (const [start, end] of spans) {
         const depth = Math.floor((end - start) / tierDimensions.cardThickness) * tierDimensions.cardThickness;
         if (depth <= 0) continue;
-        geoms.push(color(translate(tierOffset, block(p.drawerWall + (rowWidth - tierDimensions.cardWidth) / 2 + column * (rowWidth + dividerThickness), start,
+        geoms.push(color(translate(tierOffset, block(drawerWall + (rowWidth - tierDimensions.cardWidth) / 2 + column * (rowWidth + dividerThickness), start,
           p.drawerFloor, tierDimensions.cardWidth, depth, tierDimensions.cardHeight)), [0.8, 0.62, 0.35]));
       }
       if (tierDimensions.labelWindow) for (const x of tierDimensions.labelSlotXs) geoms.push(color(translate(tierOffset,

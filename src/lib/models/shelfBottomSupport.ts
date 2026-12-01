@@ -23,10 +23,11 @@ export function createShelfBottomKey() {
 
 export function planShelfBottomSupports(modules: ShelfModule[], cards: CardSize[]): { pieces: ShelfBottomSupport[]; error: string } {
   const layout = layoutShelfOpening(modules, cards);
+  if (layout.fittedHeight) return { pieces: [], error: 'The fitted module height replaces bottom supports.' };
   const reference = modules.find(module => module.type === 'card-drawer');
   if (reference?.type !== 'card-drawer' || !layout.placed.length) return { pieces: [], error: 'Add stacking drawers first.' };
   const r = resolveShelfDrawer(reference.params, cards);
-  const columns = Math.round((KALLAX_REFERENCE.width - 2 * layout.sideGap) / r.cellWidth);
+  const { columns } = layout;
   const bottom = layout.placed.filter(piece => piece.row === 0);
   if (bottom.reduce((sum, piece) => sum + piece.columns, 0) !== columns) return { pieces: [], error: 'Fill the bottom row first.' };
   const bottomIds = new Set(bottom.map(piece => piece.id));

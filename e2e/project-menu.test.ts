@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('shows visual workspace choices on entry and opens the selected workspace', async ({ page }) => {
+test('shows visual workspace choices on first entry and resumes the last workspace on reload', async ({ page }) => {
   await page.goto('/');
   const menu = page.getByRole('dialog', { name: 'Projects', exact: true });
   const box = menu.getByRole('button', { name: 'Continue Box insert', exact: true });
@@ -11,7 +11,23 @@ test('shows visual workspace choices on entry and opens the selected workspace',
   await kallax.click();
   await expect(menu).toBeHidden();
   await expect(page.getByRole('heading', { name: 'KALLAX Modular Drawers', exact: true })).toBeVisible();
+  await page.getByText('View options', { exact: true }).click();
+  await expect(page.getByText('Above roof connectors · 0.60 mm in reference opening')).toBeVisible();
+  await page.getByRole('button', { name: 'Inspect / print trims and supports' }).click();
+  const trims = page.getByRole('dialog', { name: 'Trims and supports', exact: true });
+  const rightTrimDownload = page.waitForEvent('download');
+  await trims.getByRole('button', { name: 'Download right · 3MF', exact: true }).click();
+  expect((await rightTrimDownload).suggestedFilename()).toContain('right-2.40x111.22mm.3mf');
+  await trims.getByRole('button', { name: 'Top trims', exact: true }).click();
+  const topTrimDownload = page.waitForEvent('download');
+  await trims.getByRole('button', { name: /Download top trims/ }).click();
+  expect((await topTrimDownload).suggestedFilename()).toContain('kallax-top-trims-open-back-2.4mm');
+  await expect(trims.getByRole('button', { name: 'Bottom supports', exact: true })).toHaveCount(0);
+  await trims.getByRole('button', { name: 'Close', exact: true }).click();
   await page.reload();
+  await expect(page.getByRole('heading', { name: 'KALLAX Modular Drawers', exact: true })).toBeVisible();
+  await expect(menu).toBeHidden();
+  await page.getByTitle('Project menu', { exact: true }).click();
   await expect(menu.getByRole('button', { name: 'Continue KALLAX Modular Drawers', exact: true })).toBeVisible();
   await box.click();
   await expect(menu).toBeHidden();

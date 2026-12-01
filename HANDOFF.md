@@ -1,6 +1,11 @@
 # InsertForge Handoff
 
-- Projects se abre al entrar al editor y usa tarjetas con vistas 3D para Box insert y KALLAX Modular Drawers. El usuario aprueba las vistas revisadas. Añadir Game Mat Tube como espacio cuando se integre su rama.
+- Open shell back se configura por proyecto o por módulo. El ajuste global se aplica a las shells actuales y a las nuevas. Conserva un marco trasero como tope y abre cada piso de una shell compartida. Pendiente prueba impresa de acceso y extracción.
+- Pendiente estudiar separadores transversales fijos y móviles para organizar cartas dentro de cajones KALLAX, aprovechando el grosor de pared ajustable.
+- En el perfil ajustado el grosor de pared del cajón se resuelve por unión: 2 mm Dovetail y 2,7 mm Lap and Keys. El módulo admite un valor manual por cajón con vuelta al valor predeterminado. El paso exterior usa su cota estructural. Pendiente valoración del usuario.
+- El nuevo preset reparte la altura de los apoyos inferiores entre tres filas y prescinde de esas bases. Mide 336,05 mm de alto con milano, calculado para el hueco ensayado de 336,65 mm. El techo conserva dos remates de 2,4 mm para tapar los conectores. Pendiente prueba impresa.
+- El preset nuevo de KALLAX Modular Drawers ensaya paso de 82,9 mm, paredes de cajón de 2,7 mm y cama de 256 mm con margen de 2 mm. Conserva milanos e intercambiabilidad. El remate derecho de 2,4 mm se puede exportar por fila. Los proyectos guardados mantienen su geometría. Pendiente prueba física. [Cotas y remates verticales](docs/plans/shelf-storage.md#cota-del-reajuste-modular).
+- Projects se abre automáticamente sólo en la primera visita al editor en cada navegador. Luego se abre desde la barra superior. El usuario aprueba las vistas revisadas. Añadir Game Mat Tube como espacio cuando se integre su rama.
 - El menú Projects permite continuar un Box insert y un KALLAX guardados en el mismo navegador. Conserva el proyecto activo anterior al cambiar de tipo y pide confirmación si se reemplaza un destino existente. Pendiente valoración del usuario.
 - Nombres confirmados: KALLAX Modular Drawers para el espacio actual y KALLAX Custom Layout para el futuro diseñador de hueco completo. Próximo paso: estudiar un perfil modular más ancho, manteniendo las medidas de los módulos ya impresos. Ver [plan](docs/plans/shelf-storage.md#dos-modos-kallax).
 

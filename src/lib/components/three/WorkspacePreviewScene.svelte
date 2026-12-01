@@ -3,7 +3,7 @@
   import type { ProjectType } from '$lib/types/project';
   import { DEFAULT_CARD_SIZES } from '$lib/stores/project.svelte';
   import { DEFAULT_CARD_SIZE_IDS } from '$lib/models/counterTray';
-  import { KALLAX_REFERENCE } from '$lib/models/shelfReference';
+  import { KALLAX_MODULAR_DRAWER_WALL, KALLAX_MODULAR_EXTRA_CAVITY_HEIGHT, KALLAX_MODULAR_EXTRA_CAVITY_WIDTH, KALLAX_MODULAR_TESTED_OPENING_HEIGHT, KALLAX_REFERENCE } from '$lib/models/shelfReference';
   import { createShelfOpeningBuilder } from '$lib/models/shelfOpeningGeometry';
   import { defaultShelfDrawerParams, type ShelfDrawerModule } from '$lib/models/shelfStorage';
   import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
@@ -25,6 +25,9 @@
           shellThickness: 3.6,
           roofThickness: 3.6,
           socketWebThickness: 1,
+          drawerWall: KALLAX_MODULAR_DRAWER_WALL,
+          extraCavityWidth: KALLAX_MODULAR_EXTRA_CAVITY_WIDTH,
+          extraCavityHeight: KALLAX_MODULAR_EXTRA_CAVITY_HEIGHT,
           bottomTracks: false,
           headroom: 1,
           handleClearance: 0.12,
@@ -40,8 +43,8 @@
     });
     const solid = createShelfOpeningBuilder()(modules, DEFAULT_CARD_SIZES, undefined, 'front', false, undefined,
       { moduleId: 'sample-5', fraction: 0.32 });
-    const { width, height, depth } = KALLAX_REFERENCE;
-    return jscadToBufferGeometry(solid).translate(-width / 2, -depth / 2, -height / 2).rotateX(-Math.PI / 2);
+    const { width, depth } = KALLAX_REFERENCE;
+    return jscadToBufferGeometry(solid).translate(-width / 2, -depth / 2, -KALLAX_MODULAR_TESTED_OPENING_HEIGHT / 2).rotateX(-Math.PI / 2);
   });
   $effect(() => {
     const geometry = shelfGeometry;

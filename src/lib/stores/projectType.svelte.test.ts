@@ -2,16 +2,44 @@ import { describe, expect, it } from 'vitest';
 import { addShelfModule, addShelfFrame, updateShelfFrame, syncShelfFrames, selectShelfModule, removeShelfModule, updateShelfModule, restoreShelfDrawerSystem, createNewProject, getProject, importProject, initProject, resetProject, switchWorkspace } from './project.svelte';
 import { exportProjectToJson, importProjectFromJson } from '$lib/utils/storage';
 import { getProjectCardSizes } from '$lib/utils/projectCards';
-import { createShelfManufacturing } from '$lib/models/shelfManufacturing';
+import { createShelfManufacturing, shelfManufacturingSets } from '$lib/models/shelfManufacturing';
 import { resolveShelfDrawer } from '$lib/models/shelfStorage';
 import referenceProject from '../../../static/projects/kallax-4x3-vertical-v1.json?raw';
-import { populateKallaxOpening, convertShelfDrawers, shelfMergeCandidates, shelfMergeNeighbours, canAddShelfModule, applyShelfProjectOptions, setShelfDrawerCustomSetting, setShelfExportProcess } from './project.svelte';
+import { populateKallaxOpening, convertShelfDrawers, shelfMergeCandidates, shelfMergeNeighbours, canAddShelfModule, applyShelfProjectOptions, setShelfDrawerCustomSetting, setShelfExportProcess, resetShelfDefaults } from './project.svelte';
 import { layoutShelfOpening } from '$lib/models/shelfLayout';
 import { createShelfOpeningBuilder, type OpeningFaceRange } from '$lib/models/shelfOpeningGeometry';
 import jscad from '@jscad/modeling';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 describe('project types', () => {
+  it('applies the project shell-back option to current, reset and new modules', () => {
+    createNewProject('shelf-storage', 'Shell backs', true);
+    const first = getProject().shelfModules![0];
+    expect(applyShelfProjectOptions({ openShellBack: true }).error).toBe('');
+    expect(getProject().shelfModules!.every(module => module.type === 'card-drawer' && module.params.openShellBack)).toBe(true);
+    updateShelfModule(first.id, { openShellBack: false });
+    expect(resetShelfDefaults(first.id)).toBe('');
+    expect(getProject().shelfModules![0]).toMatchObject({ params: { openShellBack: true } });
+    removeShelfModule(first.id);
+    expect(addShelfModule(1, true)?.params.openShellBack).toBe(true);
+    importProject(importProjectFromJson(exportProjectToJson(getProject())));
+    expect(getProject().shelfOptions?.openShellBack).toBe(true);
+    expect(applyShelfProjectOptions({ openShellBack: false }).error).toBe('');
+    expect(getProject().shelfModules!.every(module => module.type === 'card-drawer' && module.params.openShellBack === false)).toBe(true);
+  });
+
+  it('can merge a reset single-row drawer with a neighbour that omits its default row count', () => {
+    createNewProject('shelf-storage', 'Reset drawer', true);
+    const [first, neighbour] = getProject().shelfModules!;
+    expect(resetShelfDefaults(first.id)).toBe('');
+    expect(shelfMergeCandidates(first.id)).toContainEqual(expect.objectContaining({ id: neighbour.id }));
+
+    // Older resets stored the explicit row count in their JSON.
+    updateShelfModule(first.id, { rows: 1 });
+    expect(shelfMergeCandidates(first.id)).toContainEqual(expect.objectContaining({ id: neighbour.id }));
+    expect(convertShelfDrawers(first.id, neighbour.id)).toBe(true);
+  });
+
   it('resumes each workspace after a switch and reload, including changes awaiting autosave', () => {
     createNewProject('insert', 'Box draft');
     createNewProject('shelf-storage', 'Shelf draft');
@@ -53,15 +81,22 @@ describe('project types', () => {
     const project = getProject();
     const cards = getProjectCardSizes(project);
     const before = layoutShelfOpening(project.shelfModules!, cards);
+    expect(before.sideGap).toBeCloseTo(0.5);
+    expect(before.rightSideGap).toBeCloseTo(2.9);
+    expect(before.columns).toBe(4);
+    expect(before.trims).toMatchObject([{ side: 'right', width: 2.4 }]);
     const double = before.placed.find(item => item.columns === 2)!;
     const neighbour = shelfMergeCandidates(double.id)[0];
     expect(neighbour).toBeDefined();
     expect(convertShelfDrawers(double.id, neighbour.id)).toBe(true);
     const triple = project.shelfModules!.find(module => module.id === double.id)!;
+    if (triple.type !== 'card-drawer') throw new Error('Expected triple drawer');
+    expect(resolveShelfDrawer(triple.params, cards).width).toBeCloseTo(251.1);
+    expect(shelfManufacturingSets(createShelfManufacturing(triple.params, cards)).every(set => set.fits)).toBe(true);
     expect(triple.name).toMatch(/^Drawer 3 × 1 · /);
     expect(triple.params).toMatchObject({ columns: 3, centerDivider: false, wideHandle: true, bottomTracks: false,
-      manufacturing: { margin: 3, jointStyle: 'lap-keys' } });
-    for (const module of project.shelfModules!) if (module.type === 'card-drawer') expect(module.params.manufacturing?.margin).toBe(3);
+      manufacturing: { margin: 2, jointStyle: 'lap-keys' } });
+    for (const module of project.shelfModules!) if (module.type === 'card-drawer') expect(module.params.manufacturing?.margin).toBe(2);
     const layout = layoutShelfOpening(project.shelfModules!, cards);
     expect(layout.unplaced).toEqual([]);
     const tripleCell = layout.placed.find(item => item.id === double.id)!;
@@ -190,8 +225,12 @@ describe('project types', () => {
     expect(getProject().shelfExportProcess).toBe('draft');
   });
   it('centres shell bodies for equal trims while reserving right connector clearance', () => {
-    createNewProject('shelf-storage', 'KALLAX', true);
-    const modules = getProject().shelfModules!;
+    importProject(importProjectFromJson(referenceProject));
+    const source = getProject().shelfModules![0];
+    if (source.type !== 'card-drawer') throw new Error('Expected drawer');
+    const modules = Array.from({ length: 12 }, (_, index) => ({
+      ...source, id: `legacy-trim-${index}`, placement: undefined
+    }));
     const cards = getProjectCardSizes(getProject());
     const layout = layoutShelfOpening(modules, cards);
     const first = modules.find(module => module.type === 'card-drawer')!;

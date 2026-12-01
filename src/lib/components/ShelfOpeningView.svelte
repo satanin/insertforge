@@ -23,7 +23,13 @@
   const bottomSupportPlan = $derived(planShelfBottomSupports(modules, getProjectCardSizes(project)));
   const selected = $derived(modules.find(module => module.id === project.selectedShelfModuleId));
   const referenceDrawer = $derived(modules.find(module => module.type === 'card-drawer'));
-  const trimRowHeight = $derived(referenceDrawer?.type === 'card-drawer' ? resolveShelfDrawer(referenceDrawer.params, getProjectCardSizes(project)).cellHeight : 0);
+  const referenceDimensions = $derived(referenceDrawer?.type === 'card-drawer'
+    ? resolveShelfDrawer(referenceDrawer.params, getProjectCardSizes(project))
+    : undefined);
+  const trimRowHeight = $derived(referenceDimensions?.cellHeight ?? 0);
+  const topRailClearance = $derived(layout.placed.length
+    ? Math.min(...layout.placed.map(module => module.y)) - (referenceDimensions?.stackKeyHeight ?? 0)
+    : undefined);
   const trimPrintSettings = $derived({ ...defaultShelfManufacturing, ...(selected?.type === 'card-drawer' ? selected.params.manufacturing : undefined) });
   const mergeNeighbours = $derived(selected ? shelfMergeNeighbours(selected.id) : []);
   const mergeCandidates = $derived(mergeNeighbours.filter(item => !item.differences.length));
@@ -79,7 +85,7 @@
 <section class="openingView" aria-label="KALLAX opening layout">
   <header>
     <HelpRow><h2>KALLAX opening</h2><HelpTip label="About the opening layout">3D shows the actual assembled shells, drawers and handles. Rotate and zoom to inspect them; click a drawer to select it. The 2D layout is a front schematic with clickable drawers, identification windows and handle colours. Shell bodies are centred horizontally for equal visible side spaces, with 1.5 mm bottom fitting margin. The right connector occupies part of its side space, within the trim socket. Adding or removing a drawer repacks the opening. Furniture boards and prototype trims are excluded from project exports. Measure your furniture before printing.</HelpTip></HelpRow>
-    <span>335 × 335 mm · depth {KALLAX_REFERENCE.depth} mm</span>
+    <span>{KALLAX_REFERENCE.width} × {layout.openingHeight} mm · depth {KALLAX_REFERENCE.depth} mm</span>
     <div class="actions" role="group" aria-label="Opening view">
       <button aria-pressed={view === '2d'} onclick={() => view = '2d'}>2D layout</button>
       <button aria-pressed={view === '3d'} onclick={() => view = '3d'}>3D opening</button>
@@ -104,7 +110,14 @@
         {/if}
         <HelpRow><button aria-pressed={showTrims} onclick={() => showTrims = !showTrims}>Show trims</button><HelpTip label="About prototype side trims">V2 trims have equal visible body widths and fronts flush with the shells. They attach to existing dovetails: male on the left, female on the right. Carriers extend 35 mm behind the front, leaving 0.5 mm clearance from furniture. Inspect / print side trims offers individual 3MF samples with insertion instructions. Project exports exclude these prototypes. Physical fit of V2 still needs testing.</HelpTip></HelpRow>
         <ShelfTrimPrototype trims={layout.trims} rowHeight={trimRowHeight} settings={trimPrintSettings} topTrims={topTrimPlan.pieces} topTrimError={topTrimPlan.error} bottomSupports={bottomSupportPlan.pieces} bottomSupportError={bottomSupportPlan.error} colour={trimColor} />
-        {#if layout.placed.length}<output>Front side space · {layout.sideGap.toFixed(1)} mm each{showTrims ? ' · trims preview only' : ''}</output>{/if}
+        {#if layout.placed.length}
+          <output>Front side space · {Math.abs(layout.sideGap - layout.rightSideGap) < 0.01
+            ? `${layout.sideGap.toFixed(1)} mm each`
+            : `${layout.sideGap.toFixed(1)} mm left · ${layout.rightSideGap.toFixed(1)} mm right, including connector`}</output>
+        {/if}
+        {#if topRailClearance !== undefined}
+          <output>Above roof connectors · {topRailClearance.toFixed(2)} mm in reference opening</output>
+        {/if}
       </div>
     </details>
   </header>
@@ -115,9 +128,9 @@
       {/await}
     </div>
     {#if view === '2d'}
-    <svg viewBox="-15 -15 365 365" role="group" aria-label="Front view of the KALLAX opening">
-      <rect x="-9" y="-9" width="353" height="353" fill="#b8ab94" />
-      <rect width="335" height="335" fill="var(--contrastLow)" />
+    <svg viewBox={`-15 -15 365 ${layout.openingHeight + 30}`} role="group" aria-label="Front view of the KALLAX opening">
+      <rect x="-9" y="-9" width="353" height={layout.openingHeight + 18} fill="#b8ab94" />
+      <rect width="335" height={layout.openingHeight} fill="var(--contrastLow)" />
       {#each layout.placed as module (module.id)}
         <g role="button" tabindex="0" aria-label={`Select ${module.name}`} aria-pressed={module.id === selected?.id}
           onclick={() => { removing = false; selectShelfModule(module.id); }}
@@ -148,7 +161,7 @@
           <rect aria-label={`${trim.side} prototype side trim`} x={trim.x} y={trim.y} width={trim.width} height={trim.height} fill={trimColor} />
         {/each}
         {#each topTrimPlan.pieces as trim}
-          <rect aria-label={`Top prototype trim ${trim.index + 1}`} x={trim.x} y={335 - trim.z - trim.height} width={trim.width} height={trim.height} fill={trimColor} />
+          <rect aria-label={`Top prototype trim ${trim.index + 1}`} x={trim.x} y={layout.openingHeight - trim.z - trim.height} width={trim.width} height={trim.height} fill={trimColor} />
         {/each}
       {/if}
     </svg>

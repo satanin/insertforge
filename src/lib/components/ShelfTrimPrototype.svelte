@@ -23,6 +23,14 @@
   let opened = $state(false);
   let mode = $state<'sample' | 'row' | 'complete' | 'hook' | 'top' | 'bottom'>('complete');
   let busy = $state(false), error = $state('');
+  const hasSideTrims = $derived(trims.length === 2);
+
+  function openTrims() {
+    mode = hasSideTrims ? 'complete' : trims.length ? 'row' : topTrims.length ? 'top' : 'bottom';
+    error = '';
+    opened = true;
+    dialog.showModal();
+  }
   const plan = $derived.by(() => {
     try {
       if (mode === 'bottom') {
@@ -51,12 +59,12 @@
       }
       const sections = mode === 'complete' && trims.length ? planShelfTrimSections(trims[0].height, rowHeight)
         : [{ id: '', index: 0, length: mode === 'sample' ? 40 : rowHeight, extraction: false }];
-      const pieces = sections.flatMap(section => trims.filter(trim => trim.width >= MIN_TRIM_WIDTH && rowHeight >= 40).map(trim => {
+      const pieces = sections.flatMap(section => trims.filter(trim => rowHeight >= 40).map(trim => {
         const side = trim.side as TrimSide;
         const extraction = mode === 'complete' && section.extraction && side === 'left';
         const fitted = fitShelfPrint(createShelfTrim(trim.width, section.length, side, rowHeight, extraction), settings);
         return { id: `${side}-${section.id}`, side, width: trim.width, length: section.length, section: section.id, extraction,
-          label: `${side === 'left' ? 'Left · male' : 'Right · female'}${section.id ? ` · ${section.id}` : ''}${extraction ? ' · extraction port' : ''}`,
+          label: `${side === 'left' ? 'Left · male' : trim.width < MIN_TRIM_WIDTH ? 'Right · open-back trim prototype' : 'Right · female'}${section.id ? ` · ${section.id}` : ''}${extraction ? ' · extraction port' : ''}`,
           ...fitted, geometry: fitted.printGeometry };
       }));
       if (mode === 'complete') {
@@ -130,25 +138,34 @@
   }
 </script>
 
-<button disabled={trims.length !== 2} onclick={() => { opened = true; dialog.showModal(); }}>Inspect / print side trims</button>
+<button disabled={!trims.length && !topTrims.length && !bottomSupports.length} onclick={openTrims}>{hasSideTrims ? 'Inspect / print side trims' : 'Inspect / print trims and supports'}</button>
 <dialog bind:this={dialog} onclose={() => opened = false} aria-labelledby="trim-title">
-  <header><h2 id="trim-title">Side trims · print prototype</h2><button onclick={() => dialog.close()}>Close</button></header>
+  <header><h2 id="trim-title">{hasSideTrims ? 'Side trims · print prototype' : 'Trims and supports'}</h2><button onclick={() => dialog.close()}>Close</button></header>
   {#if opened}
     <div class="controls">
       <div class="actions" role="group" aria-label="Trim test length">
-        <button aria-pressed={mode === 'complete'} onclick={() => mode = 'complete'}>Complete side trims</button>
-        <button aria-pressed={mode === 'hook'} onclick={() => mode = 'hook'}>Extraction hook</button>
-        <button aria-pressed={mode === 'sample'} onclick={() => mode = 'sample'}>40 mm dovetail sample</button>
-        <button aria-pressed={mode === 'row'} onclick={() => mode = 'row'}>One row · {rowHeight.toFixed(2)} mm</button>
+        {#if hasSideTrims}
+          <button aria-pressed={mode === 'complete'} onclick={() => mode = 'complete'}>Complete side trims</button>
+          <button aria-pressed={mode === 'hook'} onclick={() => mode = 'hook'}>Extraction hook</button>
+        {/if}
+        {#if trims.length}
+          <button aria-pressed={mode === 'sample'} onclick={() => mode = 'sample'}>40 mm dovetail sample</button>
+          <button aria-pressed={mode === 'row'} onclick={() => mode = 'row'}>One row · {rowHeight.toFixed(2)} mm</button>
+        {/if}
         <button aria-pressed={mode === 'top'} onclick={() => mode = 'top'}>Top trims</button>
-        <button aria-pressed={mode === 'bottom'} onclick={() => mode = 'bottom'}>Bottom supports</button>
+        {#if bottomSupports.length || !topTrims.some(trim => trim.openBack)}
+          <button aria-pressed={mode === 'bottom'} onclick={() => mode = 'bottom'}>Bottom supports</button>
+        {/if}
       </div>
       <HelpRow><span>{mode === 'hook' ? 'Finger hook · 24 mm opening · print flat' : mode === 'bottom' ? 'Bottom · rear end down · vertical male rails' : mode === 'top' ? 'Top · front end down · vertical roof sockets' : 'Left · rear end down / Right · front end down'}</span><HelpTip label="About trim testing">Print male bottom supports and left side trims on their rear end; female right/top trims print on their closed front end. Hook prints flat. Parts retain existing shell joint profiles. Bottom supports replace top covers in the measured 8 mm-clearance test and all insert from the rear. Side section numbers run bottom to top; top covers run left to right. Each accessory set has its own one-plate export. Strength and extraction still need physical testing.</HelpTip></HelpRow>
       {#if mode === 'bottom'}
         <HelpRow><span>Bottom V2 · 5 mm level · reinforced 0.9 mm port walls</span><HelpTip label="About bottom supports">Height stays 5 mm, preserving the validated fit. Front walls around the through-port increase from 0.3 to 0.9 mm; the port is now 20 × 3.2 mm. Use the included dedicated bottom key: its blade is 2.8 × 9 mm, preserving cross-sectional area while allowing thicker walls. The old V7 side key no longer fits. Insert horizontally, shift 8 mm right and pull; push back, shift left and withdraw to release. Rear supports are unchanged; their 0.2 mm tape recesses must be filled flush for retention. Remove top trims. Supports insert from rear; fronts align with shell fronts and rears with shell rears. Test empty first. General opening view remains unraised.</HelpTip></HelpRow>
+      {:else if mode === 'top' && topTrims.some(trim => trim.openBack)}
+        <output>Top trims · 2.4 mm · open socket behind the front. Test fit on loose shells.</output>
       {:else if mode === 'top'}
         <HelpRow><span>Top V2 · two halves · physical fit +2 mm</span><HelpTip label="About top trims">Two equal covers, numbered left to right, each with two roof sockets in the reference layout. Height is 2 mm greater than V1 after the physical test left about 3 mm of free space. Socket positions are unchanged. This is a test correction for the measured furniture, not a change to the nominal 335 mm reference; in that nominal opening this taller prototype exceeds the available height. The central seam is 0.2 mm. Front face on bed, sockets vertical and open upwards. Fit on loose shells first. These covers slide out forwards and are not extraction handles. Side and top sets export separately.</HelpTip></HelpRow>
-      {:else}<output>Left · insert from rear. Right · insert from front. Test on a loose shell.</output>{/if}
+      {:else if hasSideTrims}<output>Left · insert from rear. Right · insert from front. Test on a loose shell.</output>
+      {:else}<output>Right trim · print on the closed front and test the open socket on a loose shell.</output>{/if}
       {#if mode === 'complete' || mode === 'hook'}
         <HelpRow><span>V7 · rounded hook · V6 through-slot · central left only</span><HelpTip label="About removable extraction hook">The 4.4 × 16 mm slot passes through the entire 35 mm depth. The V7 hook adds a 2 mm inner root fillet and rounded outer corners. Insert until the toe clears the rear by 5 mm, lower 7 mm to leave room for the fillet, then pull against the actual rear face. Push back, raise 7 mm and withdraw to release. Shaft 4 × 6 mm, rear toe 8 mm deep, handle 8 mm thick, finger opening 24 mm. V6 trims are unchanged and compatible; only the hook needs reprinting. Right trims cannot transmit a forward pull. Test the empty shelf first; strength is unvalidated.</HelpTip></HelpRow>
       {/if}

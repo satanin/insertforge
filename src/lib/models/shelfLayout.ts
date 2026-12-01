@@ -1,10 +1,13 @@
 import type { CardSize } from '$lib/types/project';
 import { mixedShelfDrawerRowParams, resolveShelfDrawer, upperShelfDrawerParams, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, type ShelfModule } from './shelfStorage';
-import { KALLAX_REFERENCE } from './shelfReference';
+import { KALLAX_MODULAR_TESTED_OPENING_HEIGHT, KALLAX_REFERENCE } from './shelfReference';
+import { MIN_TRIM_WIDTH, OPEN_BACK_RIGHT_TRIM_WIDTH } from './shelfTrim';
 
 /** Pack compatible modules left to right, starting at the bottom of the opening. */
 export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
   const drawers = modules.filter(module => module.type === 'card-drawer');
+  const fittedHeight = drawers[0]?.params.extraCavityHeight !== undefined;
+  const openingHeight = fittedHeight ? KALLAX_MODULAR_TESTED_OPENING_HEIGHT : KALLAX_REFERENCE.height;
   const reference = drawers[0] && resolveShelfDrawer(drawers[0].params, cards);
   type DrawerFace = { color: string; drawerColor: string; labelWindow: boolean; labelWindows: number; wideHandle: boolean;
     front?: { top: number; height: number } };
@@ -14,16 +17,20 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
   type CellRect = { x: number; y: number; width: number; height: number };
   const occupied: CellRect[] = [];
   if (!reference?.valid || !reference.stacking) {
-    return { placed, unplaced: modules.map(module => ({ id: module.id, name: module.name, reason: 'Needs a valid stacking drawer reference.' })), sideGap: 0, trims: [] };
+    return { placed, unplaced: modules.map(module => ({ id: module.id, name: module.name, reason: 'Needs a valid stacking drawer reference.' })), openingHeight, fittedHeight, columns: 0, sideGap: 0, rightSideGap: 0, trims: [] };
   }
-  // Body centring must still leave the fitting margin beyond the right male.
-  const columns = Math.max(0, Math.floor((KALLAX_REFERENCE.width - 2 * (margin + reference.stackKeyHeight)) / reference.cellWidth));
-  const rows = Math.max(0, Math.floor((KALLAX_REFERENCE.height - 2 * margin - reference.stackKeyHeight) / reference.cellHeight));
-  // Centre shell bodies so the visible side trims have equal widths. The right
-  // connector fits inside that side's trim; capacity still reserves its envelope.
-  // Keep cells
-  // stable when adding/removing drawers, rather than centring each partial row.
-  const sideGap = (KALLAX_REFERENCE.width - columns * reference.cellWidth) / 2;
+  // The new profile centres the complete width, including the right male.
+  const fitOuterEnvelope = drawers[0].params.extraCavityWidth !== undefined;
+  const reservedWidth = fitOuterEnvelope ? 1 + reference.stackKeyHeight : 2 * (margin + reference.stackKeyHeight);
+  const columns = Math.max(0, Math.floor((KALLAX_REFERENCE.width - reservedWidth + 1e-6) / reference.cellWidth));
+  const bottomGap = fittedHeight ? 0 : margin;
+  const topGap = fittedHeight ? 0.6 : margin;
+  const rows = Math.max(0, Math.floor((openingHeight - bottomGap - topGap - reference.stackKeyHeight + 1e-6) / reference.cellHeight));
+  // Keep cells stable when adding/removing drawers. Older profiles centre the
+  // bodies to keep both of their printed trims the same width.
+  const freeWidth = KALLAX_REFERENCE.width - columns * reference.cellWidth;
+  const sideGap = (freeWidth - (fitOuterEnvelope ? reference.stackKeyHeight : 0)) / 2;
+  const rightSideGap = freeWidth - sideGap;
   // Reserve saved cells first so adding a module cannot displace converted drawers.
   const ordered = [...modules].sort((a, b) => Number(b.type === 'card-drawer' && !!b.placement) - Number(a.type === 'card-drawer' && !!a.placement));
   for (const module of ordered) {
@@ -93,7 +100,7 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
       }).reverse();
     }
     placed.push({ id: module.id, name: module.name, column: position.x, row: position.y, x: sideGap + position.x * reference.cellWidth,
-      y: KALLAX_REFERENCE.height - margin - (position.y + r.rows) * reference.cellHeight,
+      y: openingHeight - bottomGap - (position.y + r.rows) * reference.cellHeight,
       width: r.bodyWidth, height: r.bodyHeight, columns: r.columns, rows: r.rows,
       shellColor: module.params.shellColor ?? DEFAULT_SHELF_SHELL_COLOR,
       drawerUnits: r.drawerUnits, faces });
@@ -101,9 +108,14 @@ export function layoutShelfOpening(modules: ShelfModule[], cards: CardSize[]) {
   const usedRows = Math.max(0, ...placed.map(module => module.row + module.rows));
   const height = usedRows * reference.cellHeight + reference.stackKeyHeight;
   // Equal visible widths; the right socket masks its connector within the trim.
-  const trims = usedRows && columns && sideGap > 0.5 ? [
-    { side: 'left', x: 0.5, y: KALLAX_REFERENCE.height - margin - height, width: sideGap - 0.5, height },
-    { side: 'right', x: sideGap + columns * reference.cellWidth, y: KALLAX_REFERENCE.height - margin - height, width: sideGap - 0.5, height }
+  const rightEdgeFilled = Array.from({ length: usedRows }, (_, row) => occupied.some(cell =>
+    cell.x + cell.width === columns && cell.y <= row && row < cell.y + cell.height)).every(Boolean);
+  const trims = usedRows && columns && !fitOuterEnvelope && sideGap - 0.5 >= MIN_TRIM_WIDTH ? [
+    { side: 'left', x: 0.5, y: openingHeight - bottomGap - height, width: sideGap - 0.5, height },
+    { side: 'right', x: sideGap + columns * reference.cellWidth, y: openingHeight - bottomGap - height, width: sideGap - 0.5, height }
+  ] : fitOuterEnvelope && usedRows && rightEdgeFilled ? [
+    { side: 'right', x: sideGap + columns * reference.cellWidth, y: openingHeight - bottomGap - height,
+      width: OPEN_BACK_RIGHT_TRIM_WIDTH, height }
   ] : [];
-  return { placed, unplaced, sideGap, trims };
+  return { placed, unplaced, openingHeight, fittedHeight, columns, sideGap, rightSideGap, trims };
 }

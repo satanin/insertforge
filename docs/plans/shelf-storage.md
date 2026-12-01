@@ -7,6 +7,14 @@ Nombres confirmados por el usuario. Modular Drawers identifica el espacio existe
 - **KALLAX Modular Drawers**. Propuesta de nombre para la familia de cajones de huellas predefinidas, ampliable poco a poco. Mantener el paso actual como perfil para proyectos y piezas existentes. Probar un perfil ancho para configuraciones nuevas a partir del montaje con remates ya ensayado. Calcular el paso sobre el hueco medido, descontando holgura de montaje y el macho lateral si sigue sobresaliendo. Verificar el 3 × 1 con el margen de impresión de la X1C y probar si la anchura recuperada permite reforzar la pared del cajón alrededor del asiento de las llaves.
 - **KALLAX Custom Layout**. Propuesta de nombre para el diseñador de hueco completo con ancho y alto variables. Empezar por el editor frontal, con divisiones locales y cotas útiles de cada zona, y su vista 3D. Validar en una composición pequeña shells, cajones y tiradores a medida antes de estudiar paredes compartidas. Distinguir encaje en la estantería de encaje de cada pieza en la cama de impresión.
 
+### Cota del reajuste modular
+
+El objetivo reproduce la envolvente de 334 mm probada con remates. Conservar los milanos en todos los módulos para mantener la intercambiabilidad. El paso nuevo es 82,9 mm: cuatro cuerpos suman 331,6 mm y el macho exterior añade 2,4 mm. La envolvente se centra con 0,5 mm por lado. La pared de la shell conserva su grosor y la cavidad gana 1,3 mm por celda respecto al ensayo de 81,6 mm. El triple con macho mide 251,1 mm y usa un margen de 2 mm en cama de 256 mm.
+
+El lado derecho deja una franja frontal de 2,9 mm medida desde el cuerpo. El prototipo de remate ocupa 2,4 mm y conserva 0,5 mm frente a la madera. Su cara frontal es maciza y el alojamiento atraviesa el lateral exterior detrás del frente. Se exporta una pieza por fila para probar la retención del milano y la adhesión. Si se estudia una shell con lateral plano, identificarla como exclusiva del extremo derecho.
+
+El reajuste vertical reparte los 5 mm de los apoyos inferiores probados entre tres filas. El paso sube de 109,55 a 111,22 mm y se conserva el grosor de la shell. Las bases apoyan directamente en la estantería. La altura total es 336,05 mm incluyendo el milano superior. El hueco de 336,65 mm se deduce de los 328,65 mm anteriores más los 8 mm medidos sobre el cuerpo. Quedan 0,6 mm en esa referencia. El nuevo montaje no cabe en un hueco real de 335 mm. Los dos remates superiores de 2,4 mm sólo cubren el milano y no aumentan la envolvente. Pendiente comprobar la colocación y retención impresa.
+
 ## Inspector plegable y datos de lectura — 2026-11-29
 
 ### Primera versión de módulo triple

@@ -6,13 +6,13 @@
   import { layoutShelfOpening } from '$lib/models/shelfLayout';
   import { SHELF_DRAWER_COLUMNS, SHELF_DRAWER_ROWS, shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
   import { getProjectCardSizes } from '$lib/utils/projectCards';
-  import { resolveShelfDrawer, createShelfPreview, mixedShelfDrawerRowParams, upperShelfDrawerParams, STANDARD_SHELF_DEPTH, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, type ShelfDrawerParams, type ShelfDrawerTierOptions, type ShelfPartId, type ShelfPreviewCote } from '$lib/models/shelfStorage';
+  import { resolveShelfDrawer, createShelfPreview, mixedShelfDrawerRowParams, upperShelfDrawerParams, minimumShelfDrawerWallOverride, STANDARD_SHELF_DEPTH, DEFAULT_SHELF_DRAWER_COLOR, DEFAULT_SHELF_SHELL_COLOR, MAX_SHELF_DRAWER_WALL_OVERRIDE, type ShelfDrawerParams, type ShelfDrawerTierOptions, type ShelfPartId, type ShelfPreviewCote } from '$lib/models/shelfStorage';
   import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
   import { exportShelfModule } from '$lib/utils/exportShelfModule';
   import { buildShelfProjectExport, planShelfProjectPlates, shelfProjectPreview } from '$lib/utils/exportShelfProject';
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
-  import { KALLAX_MODULAR_WORKSPACE_NAME, KALLAX_REFERENCE_DIMENSIONS } from '$lib/models/shelfReference';
+  import { KALLAX_MODULAR_WORKSPACE_NAME, KALLAX_REFERENCE } from '$lib/models/shelfReference';
   import ShelfFitPreview from './ShelfFitPreview.svelte';
   import ShelfOpeningView from './ShelfOpeningView.svelte';
   import ShelfProjectOptions from './ShelfProjectOptions.svelte';
@@ -85,6 +85,7 @@
       drawerColor: p.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR, handleColor: p.handleColor ?? '#df9756',
       customWindow: selected.customSettings?.labelWindow === true,
       jointStyle: p.manufacturing?.jointStyle ?? defaultShelfManufacturing.jointStyle,
+      drawerWallOverride: p.drawerWallOverride,
       ...p.upperDrawer
     };
   }
@@ -96,6 +97,15 @@
       : { ...options, upperDrawer: upperSnapshot() };
     contentError = updateShelfModule(selected.id, changes);
     if (!contentError) focusEditedDrawer(editingUpper);
+  }
+
+  function setDrawerWallThickness(editingUpper: boolean, params: ShelfDrawerParams, value: number | undefined) {
+    const candidate = { ...params, drawerWallOverride: value };
+    const check = params.manufacturing?.split
+      ? resolveShelfManufacturing(candidate, cards)
+      : resolveShelfDrawer(candidate, cards);
+    if (check.valid) updateDrawerTier(editingUpper, { drawerWallOverride: value });
+    else contentError = check.errors.join(' ');
   }
 
   function setDrawerWindowOverride(editingUpper: boolean, enabled: boolean) {
@@ -129,7 +139,8 @@
     if (!contentError) focusEditedDrawer(editingUpper);
   }
   const frameResolved = $derived(selected?.type === 'open-frame' ? resolveShelfFrame(selected.params) : null);
-  const placementIssue = $derived(layoutShelfOpening(modules, cards).unplaced.find(item => item.id === selected?.id));
+  const openingLayout = $derived(layoutShelfOpening(modules, cards));
+  const placementIssue = $derived(openingLayout.unplaced.find(item => item.id === selected?.id));
   let contentError = $state('');
   let resetError = $state('');
   let resetModuleRevision = $state(0);
@@ -244,7 +255,6 @@
 
   const manufacturing = [
     { key: 'shellThickness', label: 'Shell thickness', min: 1.2, max: 10 },
-    { key: 'drawerWall', label: 'Drawer walls', min: 1.2, max: 10 },
     { key: 'drawerFloor', label: 'Drawer floor', min: 0.8, max: 10 },
     { key: 'slidingClearance', label: 'Sliding clearance / side', min: 0.1, max: 3 },
     { key: 'cardClearance', label: 'Card clearance / side', min: 0.2, max: 10 }
@@ -449,7 +459,7 @@
       <header class="editorNavigation">
         <h2>{KALLAX_MODULAR_WORKSPACE_NAME}</h2>
         <div class="shelfReference">
-          <HelpRow><small>Reference opening · {KALLAX_REFERENCE_DIMENSIONS}</small><HelpTip label="About the KALLAX reference">Designed around a KALLAX opening (width × height × depth). Measure your own furniture before printing. Compatibility with other shelving systems has not been established. Module dimensions and exports use each piece's saved settings.</HelpTip></HelpRow>
+          <HelpRow><small>Reference opening · {KALLAX_REFERENCE.width} × {openingLayout.openingHeight} × {KALLAX_REFERENCE.depth} mm</small><HelpTip label="About the KALLAX reference">Width × height × depth. The fitted preset needs at least 336.05 mm of clear height for three rows including the upper dovetail. Measure your own opening before printing. Module dimensions and exports use each piece's saved settings.</HelpTip></HelpRow>
         </div>
       </header>
       <nav class="inspectorShortcuts" aria-label="Inspector sections">
@@ -539,6 +549,19 @@
               <HelpRow><span>Drawer joint design</span><HelpTip label="About drawer joint design">Used when the drawer must split to fit the printer. Dovetail adds a fixed divider across the drawer. Lap and keys joins overlapping floor sections with printed keys.</HelpTip></HelpRow>
               <ShelfJointDesignPicker value={drawerParams.manufacturing?.jointStyle ?? 'divider-dovetail'} onchange={style => setDrawerJoint(editingUpper, style)} />
             </div>
+            {@const minimumWall = minimumShelfDrawerWallOverride(drawerParams.manufacturing?.jointStyle)}
+            <label>Drawer wall thickness (mm)
+              <input type="number" min={minimumWall} max={MAX_SHELF_DRAWER_WALL_OVERRIDE} step="0.1" value={drawerResolved.drawerWall} aria-describedby={minimumWall === 2 ? `lap-wall-minimum-${editingUpper ? 'upper' : 'lower'}` : undefined} onchange={event => {
+                setDrawerWallThickness(editingUpper, drawerParams, event.currentTarget.valueAsNumber);
+                if (contentError) event.currentTarget.value = String(drawerResolved.drawerWall);
+              }} />
+            </label>
+            {#if minimumWall === 2}
+              <small id={`lap-wall-minimum-${editingUpper ? 'upper' : 'lower'}`}>Lap and Keys needs at least 2 mm of wall thickness around the key seats.</small>
+            {/if}
+            {#if drawerParams.drawerWallOverride !== undefined}
+              <button onclick={() => setDrawerWallThickness(editingUpper, drawerParams, undefined)}>Use default wall thickness</button>
+            {/if}
             {#if !drawerResolved.compactPair}
             <HelpRow><label>Drawer wall profile
               <select value={drawerResolved?.fullHeightWalls ? 'full' : 'rebated'} onchange={event => updateDrawerTier(editingUpper, { fullHeightWalls: event.currentTarget.value === 'full' })}>
@@ -583,6 +606,7 @@
             </div>
           {/snippet}
           <label>Shell colour <input type="color" value={selected.params.shellColor ?? DEFAULT_SHELF_SHELL_COLOR} onchange={e => updateShelfModule(selected.id, { shellColor: e.currentTarget.value })} /></label>
+          <HelpRow><label class="checkField"><input type="checkbox" checked={selected.params.openShellBack === true} onchange={e => updateShelfModule(selected.id, { openShellBack: e.currentTarget.checked || undefined })} /> Open shell back</label><HelpTip label="About shell back access">Leaves a rim to stop the drawer. Remove a drawer to reach through its shell. Check access and grip on an unloaded assembly first.</HelpTip></HelpRow>
           {#if resolved.drawerUnits > 1}
             <label class="checkField"><input type="checkbox" checked={separateDrawers} onchange={e => {
               const enabled = e.currentTarget.checked;
@@ -628,7 +652,7 @@
             <div class="dimensionSummary">
               <DimensionReadout label="Shell" size={[resolved.width, resolved.depth, resolved.height]} />
               <DimensionReadout label="Drawer" size={[resolved.drawerWidth, resolved.drawerDepth, resolved.drawerHeight]} />
-              {#if resolved.columns === 3 && !resolved.centerDivider}<DimensionReadout label="Open interior width" size={[resolved.drawerWidth - 2 * selected.params.drawerWall]} />{/if}
+              {#if resolved.columns === 3 && !resolved.centerDivider}<DimensionReadout label="Open interior width" size={[resolved.drawerWidth - 2 * resolved.drawerWall]} />{/if}
               {#if resolved.columns === 3 && resolved.centerDivider}<DimensionReadout label="Clear width per compartment" size={[resolved.availableCardWidth + 2 * selected.params.cardClearance]} />{/if}
               <DimensionReadout label="System cell · width × height" size={[resolved.cellWidth, resolved.cellHeight]} />
               {#if resolved.rows > 1}<DimensionReadout label="Cells occupied · width × height" value={`${resolved.columns} × ${resolved.rows}`} />{/if}
@@ -636,7 +660,7 @@
             </div>
             <div class="dimensionSummary">
               {#if resolved.compactPair}
-                <DimensionReadout label="Low drawer interior · width × height" size={[resolved.drawerWidth - 2 * selected.params.drawerWall, resolved.sideHeight - selected.params.drawerFloor]} />
+                <DimensionReadout label="Low drawer interior · width × height" size={[resolved.drawerWidth - 2 * resolved.drawerWall, resolved.sideHeight - selected.params.drawerFloor]} />
               {:else}
                 <DimensionReadout label="Available per row · width × height" size={[resolved.availableCardWidth, resolved.availableCardHeight]} />
               {/if}
@@ -701,7 +725,7 @@
           </div>
           <div class="dimensionSummary">
             <strong>Drawer</strong>
-            <DimensionReadout label="Wall thickness" size={[selected.params.drawerWall]} />
+            <DimensionReadout label="Wall thickness" size={[resolved.drawerWall]} />
             <DimensionReadout label="Floor thickness" size={[selected.params.drawerFloor]} />
             <DimensionReadout label="Sliding clearance per side" size={[selected.params.slidingClearance]} />
             <DimensionReadout label="Minimum card clearance per side" size={[selected.params.cardClearance]} />
@@ -709,7 +733,7 @@
             <DimensionReadout label="Front reinforcement thickness" size={[resolved.frontThickness]} />
             <DimensionReadout label="Drawer support" value={resolved.bottomTracks ? 'Bearing tracks' : 'Flat shell floor'} />
             {#if resolved.bottomTracks}<DimensionReadout label="Bearing track · width × height" size={[resolved.trackWidth, resolved.trackHeight]} />{/if}
-            {#if !resolved.labelWindow}<DimensionReadout label="Closed front thickness" size={[Math.min(resolved.frontThickness, Math.max(selected.params.drawerWall, resolved.labelFaceWall))]} />{/if}
+            {#if !resolved.labelWindow}<DimensionReadout label="Closed front thickness" size={[Math.min(resolved.frontThickness, Math.max(resolved.drawerWall, resolved.labelFaceWall))]} />{/if}
           </div>
           {#if systemEditing}<HelpRow><button disabled={!resolved.bottomTracks} onclick={transferBottomTracks}>Transfer bottom tracks to drawer floor</button><HelpTip label="About floor thickness transfer">Removes the bottom tracks and transfers their height to the drawer floor. Export both shell and drawer; older shells with tracks are incompatible.</HelpTip></HelpRow>{/if}
           <div class="dimensionSummary">

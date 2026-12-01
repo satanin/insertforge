@@ -6,7 +6,7 @@
   import { exportProjectToJson, importProjectFromJson, loadWorkspaceProject } from '$lib/utils/storage';
   import { sanitizeExportName } from '$lib/utils/exportNames';
   import type { ProjectType } from '$lib/types/project';
-  import { KALLAX_MODULAR_WORKSPACE_NAME, KALLAX_REFERENCE_DIMENSIONS } from '$lib/models/shelfReference';
+  import { KALLAX_MODULAR_TESTED_OPENING_HEIGHT, KALLAX_MODULAR_WORKSPACE_NAME, KALLAX_REFERENCE } from '$lib/models/shelfReference';
 
   let dialog: HTMLDialogElement;
   let fileInput: HTMLInputElement;
@@ -24,12 +24,19 @@
   let menuOpen = $state(false);
   let newProjectOpen = $state(false);
   let shownOnEntry = false;
+  const welcomeStorageKey = 'insertforge-project-welcome-seen';
 
   afterNavigate(async ({ to }) => {
     if (shownOnEntry || to?.route.id !== '/' || to.url.searchParams.get('hideUI') === '1') return;
     shownOnEntry = true;
     await tick();
-    open();
+    try {
+      if (localStorage.getItem(welcomeStorageKey)) return;
+      open();
+      if (dialog.open) localStorage.setItem(welcomeStorageKey, 'true');
+    } catch {
+      // The manual Projects button stays available if browser storage is blocked.
+    }
   });
 
   function open() {
@@ -131,7 +138,7 @@
           </span>
           <strong>{label}</strong>
           <span class="description" id={`workspace-description-${workspace.type}`}>{workspace.description}</span>
-          {#if workspace.type === 'shelf-storage'}<span class="description">Reference opening · {KALLAX_REFERENCE_DIMENSIONS}</span>{/if}
+          {#if workspace.type === 'shelf-storage'}<span class="description">Fitted opening · {KALLAX_REFERENCE.width} × {KALLAX_MODULAR_TESTED_OPENING_HEIGHT} × {KALLAX_REFERENCE.depth} mm</span>{/if}
           <span class="workspaceAction" id={`workspace-project-${workspace.type}`}>{savedName ? `Continue · ${savedName}` : 'Open workspace'}</span>
         </button>
       {/each}

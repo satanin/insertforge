@@ -61,8 +61,11 @@ export async function buildShelfTopTrimExport(parts: ShelfTopTrim[], settings: S
     name: `Top trim ${piece.index + 1} of ${parts.length} · left to right · ${piece.width.toFixed(2)} x ${piece.height.toFixed(2)} mm`,
     geometry: createShelfTopTrim(piece)
   })), settings);
-  const result = await buildShelfPlatesExport({ plates: [{ name: 'Top trims V2 · two halves · height +2 mm', pieces }], warnings: [] }, trimPlateSettings(settings), 'kallax-top-trims-v2-two-halves-plus2mm');
-  return { ...result, filename: 'kallax-top-trims-v2-two-halves-plus2mm-one-plate.3mf' };
+  const openBack = parts.every(piece => piece.openBack);
+  const name = openBack ? 'Top trims · open-back sockets · 2.4 mm' : 'Top trims V2 · two halves · height +2 mm';
+  const file = openBack ? 'kallax-top-trims-open-back-2.4mm' : 'kallax-top-trims-v2-two-halves-plus2mm';
+  const result = await buildShelfPlatesExport({ plates: [{ name, pieces }], warnings: [] }, trimPlateSettings(settings), file);
+  return { ...result, filename: `${file}-one-plate.3mf` };
 }
 
 export async function buildShelfBottomSupportExport(parts: ShelfBottomSupport[], settings: ShelfManufacturingSettings) {

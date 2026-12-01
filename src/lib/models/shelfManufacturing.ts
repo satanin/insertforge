@@ -102,12 +102,12 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
     const upper = Math.min(drawerLimit, r.drawerDepth - 35);
     if (lower > upper) errors.push('The divider joint needs two floor-down sections that fit the bed.');
     else drawerCuts = [Math.max(lower, Math.min(upper, r.drawerDepth / 2))];
-    if (r.drawerWidth - 2 * p.drawerWall < 30 || r.sideHeight - p.drawerFloor < 20)
+    if (r.drawerWidth - 2 * r.drawerWall < 30 || r.sideHeight - p.drawerFloor < 20)
       errors.push('The divider needs at least 30 mm of clear width and 20 mm of height.');
   }
   if (hybrid) {
     if (floorKeys && p.drawerFloor < 2) errors.push('Seated floor keys require at least 2 mm of full floor thickness.');
-    if (p.drawerWall < 2 || r.shellSkin < 2.4 || r.roofThickness < 2.4)
+    if (r.drawerWall < 2 || r.shellSkin < 2.4 || r.roofThickness < 2.4)
       errors.push('Seated keys require drawer walls at least 2 mm and shell/roof walls at least 2.4 mm.');
     if (drawerCuts.length && r.drawerDepth <= drawerLimit + settings.buildHeight - LAP_LENGTH) {
       const lower = Math.max(r.rampEnd + 20, r.drawerDepth - settings.buildHeight + LAP_LENGTH / 2);
@@ -124,7 +124,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
   if (shellCuts.length || drawerCuts.length) {
     if (shellCuts.length && (r.bodyWidth < 76 || r.bodyHeight < 96 || r.shellSkin < 2.4 || r.roofThickness < 2.4))
       errors.push('Flush shell keys require a body at least 76 × 96 mm and shell/roof walls at least 2.4 mm.');
-    if (!divider && drawerCuts.length && (p.drawerWall < 2 || r.sideHeight - p.drawerFloor < 38))
+    if (!divider && drawerCuts.length && (r.drawerWall < 2 || r.sideHeight - p.drawerFloor < 38))
       errors.push('Drawer keys require side walls at least 2 mm thick and 38 mm high above the floor.');
     if ([...shellCuts.map((v, i) => v - (shellCuts[i - 1] ?? 0)),
       p.depth - (shellCuts.at(-1) ?? 0)].some(v => v < 35)) errors.push('Shell sections are too short for the joining keys.');
@@ -132,7 +132,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
       errors.push('Drawer sections leave insufficient material beside the front or back. Choose a larger bed.');
   }
   return { valid: !errors.length, errors, settings, shellCuts, drawerCuts, hybrid, divider, floorKeys, lapWeb, dividerDepth: DIVIDER_DEPTH,
-    lapLength: LAP_LENGTH, lapGap: LAP_GAP, keySeatDepth: KEY_HEAD + KEY_SETBACK, drawerWall: p.drawerWall,
+    lapLength: LAP_LENGTH, lapGap: LAP_GAP, keySeatDepth: KEY_HEAD + KEY_SETBACK, drawerWall: r.drawerWall,
     drawerFloor: p.drawerFloor, sampleWidth: floorKeys ? 42 : 30,
     shellCount: shellCuts.length + 1, drawerCount: (drawerCuts.length + 1) * r.drawerUnits, resolved: r };
 }
@@ -306,8 +306,8 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
         }
       } else if (!dividerDrawer) {
         for (const z of [p.drawerFloor + 10, r.sideHeight - 10]) {
-          sites.push({ id: `d${seam}`, wall: 'side', x: 0, y, z, thickness: p.drawerWall },
-            { id: `d${seam}`, wall: 'side', x: r.drawerWidth - p.drawerWall, y, z, thickness: p.drawerWall, outerMax: true });
+          sites.push({ id: `d${seam}`, wall: 'side', x: 0, y, z, thickness: r.drawerWall },
+            { id: `d${seam}`, wall: 'side', x: r.drawerWidth - r.drawerWall, y, z, thickness: r.drawerWall, outerMax: true });
         }
         if (plan.floorKeys) for (const x of [r.drawerWidth * 0.25, r.drawerWidth * 0.75])
           sites.push({ id: `d${seam}`, wall: 'horizontal', x, y, z: 0, thickness: p.drawerFloor, outerMax: true });
@@ -323,7 +323,7 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
     for (let i = 0; i < boundaries.length - 1; i++) {
       const start = boundaries[i] + (i ? SEAM_GAP / 2 : 0), end = boundaries[i + 1] - (i < cuts.length ? SEAM_GAP / 2 : 0);
       let g = intersect(keyed, block(-1, start, -1, r.width + 2, end - start, r.height + 2));
-      if (plan.hybrid && part === 'drawer') g = lapDrawerSection(keyed, g, i, cuts[0], r.drawerWidth, p.drawerWall, p.drawerFloor, plan.lapWeb,
+      if (plan.hybrid && part === 'drawer') g = lapDrawerSection(keyed, g, i, cuts[0], r.drawerWidth, r.drawerWall, p.drawerFloor, plan.lapWeb,
         plan.floorKeys ? floorKeyBands(r.drawerWidth, s.jointClearance) : []);
       if (dividerDrawer) {
         const joint = dividerJoint(r.drawerWidth, cuts[0], p.drawerFloor, r.sideHeight, s.jointClearance, r.cardRows, plan.dividerDepth);
@@ -359,7 +359,7 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
   add('handle', 'Handle', 'handle', parts.handle, shelfPrintGeometry(parts, 'handle'));
   assembly.push({ part: 'handle', owner: 'handle', section: 0, geometry: parts.handle });
   if (plan.hybrid) {
-    const sampleKeys: [number, 'shell' | 'drawer'][] = [[r.shellSkin, 'shell'], [p.drawerWall, 'drawer']];
+    const sampleKeys: [number, 'shell' | 'drawer'][] = [[r.shellSkin, 'shell'], [r.drawerWall, 'drawer']];
     if (plan.floorKeys) sampleKeys.push([p.drawerFloor, 'drawer']);
     for (const [thickness, owner] of sampleKeys) {
       const id = `seated-key-${thickness.toFixed(3)}`;
@@ -392,17 +392,17 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
       const basic = intersect(floor, block(-1, i ? seam + SEAM_GAP / 2 : 0, -1,
         width + 2, seam - SEAM_GAP / 2, p.drawerFloor + 2));
       // Samples use the exact same lap helper and 3 mm edge bands as the real drawer.
-      const g = lapDrawerSection(floor, basic, i, seam, width, p.drawerWall, p.drawerFloor, plan.lapWeb, bands);
+      const g = lapDrawerSection(floor, basic, i, seam, width, r.drawerWall, p.drawerFloor, plan.lapWeb, bands);
       add(`sample-floor-${i ? 'B' : 'A'}`, `Floor lap sample ${i ? 'B · rear end down' : 'A · floor down'}`,
         'sample', g, i ? rotateX(-Math.PI / 2, g) : g);
     }
-    const side = block(0, 0, p.drawerFloor, p.drawerWall, length, 30 - p.drawerFloor);
-    const site: KeySite = { id: 'corner', wall: 'side', x: 0, y: seam, z: p.drawerFloor + 14, thickness: p.drawerWall };
-    const corner = subtract(union(floor, side), placeKey(seatedKey(p.drawerWall, s.jointClearance, true), site));
+    const side = block(0, 0, p.drawerFloor, r.drawerWall, length, 30 - p.drawerFloor);
+    const site: KeySite = { id: 'corner', wall: 'side', x: 0, y: seam, z: p.drawerFloor + 14, thickness: r.drawerWall };
+    const corner = subtract(union(floor, side), placeKey(seatedKey(r.drawerWall, s.jointClearance, true), site));
     for (let i = 0; i < 2; i++) {
       const basic = intersect(corner, block(-1, i ? seam + SEAM_GAP / 2 : 0, -1,
         width + 2, seam - SEAM_GAP / 2, 32));
-      const g = lapDrawerSection(corner, basic, i, seam, width, p.drawerWall, p.drawerFloor, plan.lapWeb, bands);
+      const g = lapDrawerSection(corner, basic, i, seam, width, r.drawerWall, p.drawerFloor, plan.lapWeb, bands);
       add(`sample-corner-${i ? 'B' : 'A'}`, `C+F corner sample ${i ? 'B · rear end down' : 'A · floor down'}`,
         'sample', g, i ? rotateX(-Math.PI / 2, g) : g);
     }

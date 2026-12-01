@@ -19,6 +19,52 @@ const bounds = jscad.measurements.measureBoundingBox;
 const generalize = jscad.modifiers.generalize as unknown as (options: { snap: boolean; triangulate: boolean; simplify?: boolean }, geometry: Geom3) => Geom3;
 
 describe('depth section manufacturing', () => {
+  it('opens the rear of each shared-shell floor and leaves the stops and print bounds', () => {
+    const config = { ...params, rows: 2 as const, stackedDrawers: true };
+    const closed = createShelfDrawerParts(config, cards);
+    const open = createShelfDrawerParts({ ...config, openShellBack: true }, cards);
+    const { bodyWidth, cellHeight, shellSkin } = open.resolved;
+    expect(bounds(open.shell)).toEqual(bounds(closed.shell));
+    expect(volume(open.shell)).toBeLessThan(volume(closed.shell));
+
+    function materialAt(x: number, z: number) {
+      const sample = jscad.primitives.cuboid({ size: [1, 1, 1], center: [x, config.depth - shellSkin / 2, z] });
+      return Math.abs(volume(jscad.booleans.intersect(open.shell, sample)));
+    }
+
+    for (const z of [cellHeight / 2, cellHeight * 1.5]) {
+      expect(materialAt(bodyWidth / 2, z)).toBeLessThan(1e-5);
+      expect(materialAt(open.resolved.panelThickness + 3, z)).toBeCloseTo(1);
+    }
+    expect(materialAt(bodyWidth / 2, cellHeight + 1)).toBeCloseTo(1);
+    const model = createShelfManufacturing({ ...config, openShellBack: true }, cards);
+    expect(shelfManufacturingSets(model).every(set => set.fits)).toBe(true);
+  });
+
+  it('uses the joint wall default and a custom override inside the same fitted shell', () => {
+    const basis = { ...params, drawerWall: 2.7, extraCavityWidth: 1.3 };
+    const dovetail = { ...basis, manufacturing: { ...params.manufacturing, jointStyle: 'divider-dovetail' as const } };
+    const lap = { ...basis, manufacturing: { ...params.manufacturing, jointStyle: 'lap-keys' as const } };
+    const custom = { ...lap, drawerWallOverride: 3.2 };
+    expect(resolveShelfManufacturing({ ...dovetail, drawerWallOverride: 1.6 }, cards).valid).toBe(true);
+    expect(resolveShelfManufacturing({ ...lap, drawerWallOverride: 1.9 }, cards).errors).toContain(
+      'Drawer wall thickness: choose a value between 2 and 6 mm.'
+    );
+    expect(resolveShelfManufacturing({ ...lap, drawerWallOverride: 2 }, cards).valid).toBe(true);
+    const models = [dovetail, lap, custom].map(p => createShelfDrawerParts(p, cards));
+    expect(models.map(model => model.resolved.drawerWall)).toEqual([2, 2.7, 3.2]);
+    for (const model of models) {
+      expect(model.resolved.cellWidth).toBeCloseTo(models[0].resolved.cellWidth);
+      expect(bounds(model.shell)).toEqual(bounds(models[0].shell));
+      expect(volume(model.shell)).toBeCloseTo(volume(models[0].shell));
+    }
+    expect(volume(models[1].drawer)).toBeGreaterThan(volume(models[0].drawer));
+    expect(volume(models[2].drawer)).toBeGreaterThan(volume(models[1].drawer));
+    const manufacturing = createShelfManufacturing(custom, cards);
+    expect(manufacturing.drawerWall).toBe(3.2);
+    expect(manufacturing.items.some(item => item.id === 'seated-key-3.200')).toBe(true);
+  });
+
   it('moves the focused drawer and handle clear of the stack only after extraction', () => {
     const p = { ...params, rows: 2 as const, stackedDrawers: true };
     const measure = (extraction: number, focusDrawer?: number) => {

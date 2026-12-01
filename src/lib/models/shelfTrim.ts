@@ -4,6 +4,7 @@ import { jointProfile, shelfSocketProfile } from './shelfStorage';
 export type TrimSide = 'left' | 'right';
 export const TRIM_RETURN = 35;
 export const MIN_TRIM_WIDTH = 4.2;
+export const OPEN_BACK_RIGHT_TRIM_WIDTH = 2.4;
 export const HOOK_THICKNESS = 4;
 // The 2 mm root fillet fits inside the slot when the shank sits 2 mm above
 // its bottom. Leave that clearance rather than letting the fillet hit the rear.
@@ -28,9 +29,10 @@ export function trimExtractionSlot(width: number, rowHeight: number) {
 
 /** Existing shell profiles and front stop; coupon centres on one connector. */
 export function assembleShelfTrim(width: number, length: number, side: TrimSide, rowHeight = length, extraction = false) {
-  if (!Number.isFinite(width) || width < MIN_TRIM_WIDTH || !Number.isFinite(length) || length < 40 || length > 350
+  const minimum = side === 'right' ? OPEN_BACK_RIGHT_TRIM_WIDTH : MIN_TRIM_WIDTH;
+  if (!Number.isFinite(width) || width < minimum - 1e-6 || !Number.isFinite(length) || length < 40 || length > 350
     || !Number.isFinite(rowHeight) || rowHeight < 40)
-    throw new Error('Dovetail trim requires at least 4.2 mm width and 40–350 mm length.');
+    throw new Error(`Dovetail trim requires at least ${minimum} mm width and 40–350 mm length.`);
   const block = (x: number, y: number, z: number, w: number, d: number, h: number) =>
     jscad.primitives.cuboid({ size: [w, d, h], center: [x + w / 2, y + d / 2, z + h / 2] });
   // Solid narrow carrier gives continuous support from the outer-side print
