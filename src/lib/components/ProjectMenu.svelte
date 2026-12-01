@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { createNewProject, getProject, importProject, saveProjectNow } from '$lib/stores/project.svelte';
-  import { exportProjectToJson, importProjectFromJson } from '$lib/utils/storage';
+  import { tick } from 'svelte';
+  import { afterNavigate } from '$app/navigation';
+  import { Canvas } from '@threlte/core';
+  import { createNewProject, getProject, importProject, saveProjectNow, switchWorkspace } from '$lib/stores/project.svelte';
+  import { exportProjectToJson, importProjectFromJson, loadWorkspaceProject } from '$lib/utils/storage';
   import { sanitizeExportName } from '$lib/utils/exportNames';
   import type { ProjectType } from '$lib/types/project';
-  import HelpRow from './HelpRow.svelte';
-  import HelpTip from './HelpTip.svelte';
-  import { KALLAX_REFERENCE_DIMENSIONS } from '$lib/models/shelfReference';
+  import { KALLAX_MODULAR_WORKSPACE_NAME, KALLAX_REFERENCE_DIMENSIONS } from '$lib/models/shelfReference';
 
   let dialog: HTMLDialogElement;
   let fileInput: HTMLInputElement;
@@ -13,12 +14,67 @@
   let name = $state('');
   let error = $state('');
   const project = $derived(getProject());
+  const activeType = $derived(project.projectType ?? 'insert');
+  const workspaceLabels = { insert: 'Box insert', 'shelf-storage': KALLAX_MODULAR_WORKSPACE_NAME };
+  const workspaces = [
+    { type: 'insert', description: 'Design layered inserts for cards, tokens, miniatures and boards.' },
+    { type: 'shelf-storage', description: 'Build up a KALLAX opening with modular drawers.' }
+  ] as const;
+  let projectNames = $state<Partial<Record<ProjectType, string>>>({});
+  let menuOpen = $state(false);
+  let newProjectOpen = $state(false);
+  let shownOnEntry = false;
+
+  afterNavigate(async ({ to }) => {
+    if (shownOnEntry || to?.route.id !== '/' || to.url.searchParams.get('hideUI') === '1') return;
+    shownOnEntry = true;
+    await tick();
+    open();
+  });
 
   function open() {
-    type = 'insert';
+    if (!dialog || dialog.open) return;
+    type = activeType;
     name = '';
     error = '';
+    newProjectOpen = false;
+    projectNames = { [activeType]: project.name };
+    for (const workspace of workspaces) {
+      if (workspace.type === activeType) continue;
+      try {
+        projectNames[workspace.type] = loadWorkspaceProject(workspace.type)?.name;
+      } catch (e) {
+        error = e instanceof Error ? e.message : 'Could not read the saved workspace.';
+      }
+    }
+    menuOpen = true;
     dialog.showModal();
+  }
+  function confirmReplacement(destination: ProjectType) {
+    const existing = destination === activeType ? project.name : loadWorkspaceProject(destination)?.name;
+    return existing === undefined || window.confirm(
+      `Replace "${existing}" in ${workspaceLabels[destination]}? You can export that project as JSON to keep a copy.`
+    );
+  }
+  function openWorkspace(workspaceType: ProjectType) {
+    error = '';
+    try {
+      switchWorkspace(workspaceType);
+      dialog.close();
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Could not open the workspace.';
+    }
+  }
+  function create(event: SubmitEvent) {
+    event.preventDefault();
+    error = '';
+    try {
+      if (!confirmReplacement(type)) return;
+      createNewProject(type, name, true);
+      dialog.close();
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Could not create the project.';
+    }
   }
   function download() {
     saveProjectNow();
@@ -36,12 +92,12 @@
     try {
       const data = importProjectFromJson(await file.text());
       if (!data) throw new Error('Invalid project JSON.');
-      if (!window.confirm(`Open "${data.name}"? This will replace the current local project. Export it first if you want to keep it.`)) return;
+      if (!confirmReplacement(data.projectType ?? 'insert')) return;
       importProject(data);
       saveProjectNow();
       dialog.close();
-    } catch {
-      error = 'Could not open this project. Check that it is a valid InsertForge JSON file.';
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Could not open this project.';
     } finally {
       input.value = '';
     }
@@ -50,43 +106,56 @@
 
 <button class="projectMenuButton" onclick={open} title="Project menu">
   <span class="projectName">{project.name}</span>
-  <span class="projectType">{project.projectType === 'shelf-storage' ? 'IKEA KALLAX storage' : 'Box insert'}</span>
+  <span class="projectType">{workspaceLabels[activeType]}</span>
   <span aria-hidden="true">▾</span>
 </button>
 
-<dialog bind:this={dialog} aria-labelledby="new-project-title">
-  <form onsubmit={(e) => { e.preventDefault(); createNewProject(type, name, true); dialog.close(); }}>
+<dialog bind:this={dialog} aria-labelledby="project-menu-title" onclose={() => { if (!dialog.open) menuOpen = false; }}>
     <header>
-      <h2 id="new-project-title">New project</h2>
+      <h2 id="project-menu-title">Projects</h2>
       <button type="button" aria-label="Close project menu" onclick={() => dialog.close()}>×</button>
     </header>
-    <label class="nameField">Project name <input bind:value={name} placeholder="Optional" /></label>
-    <fieldset>
-      <legend><HelpRow>Project type<HelpTip label="About project types">Box inserts use layers inside a game box. Shelf storage will use assembled modules with removable drawers. The type is saved with the project; this creates a new project rather than converting the current one.</HelpTip></HelpRow></legend>
-      <label class="typeOption" class:selected={type === 'insert'}>
-        <input type="radio" name="projectType" value="insert" bind:group={type} />
-        <span>Box insert <small>Default</small></span>
-      </label>
-      <label class="typeOption" class:selected={type === 'shelf-storage'}>
-        <input type="radio" name="projectType" value="shelf-storage" bind:group={type} />
-        <span>IKEA KALLAX storage</span>
-      </label>
-    </fieldset>
-    {#if type === 'shelf-storage'}
-      <HelpRow><span class="notice" role="status">IKEA KALLAX · reference opening {KALLAX_REFERENCE_DIMENSIONS} (W × H × D)</span><HelpTip label="About KALLAX compatibility">This modular drawer system is designed around the KALLAX reference opening. Measure your own opening before printing. Compatibility with other shelving systems has not been established. Fit and load capacity require physical validation.</HelpTip></HelpRow>
-    {/if}
-    <p class="notice">Creating a project replaces the current local project. Export its JSON first if you want to keep it.</p>
+    <div class="workspaceChoices">
+      {#each workspaces as workspace (workspace.type)}
+        {@const label = workspaceLabels[workspace.type]}
+        {@const savedName = projectNames[workspace.type]}
+        <button class="workspaceCard" type="button" aria-label={`${savedName ? 'Continue' : 'Open'} ${label}`} aria-describedby={`workspace-description-${workspace.type}${savedName ? ` workspace-project-${workspace.type}` : ''}`} onclick={() => openWorkspace(workspace.type)}>
+          <span class="preview" aria-hidden="true">
+            {#if menuOpen}
+              {#await import('./three/WorkspacePreviewScene.svelte') then { default: PreviewScene }}
+                <Canvas renderMode="on-demand"><PreviewScene type={workspace.type} /></Canvas>
+              {:catch}
+                <span>{label}</span>
+              {/await}
+            {/if}
+          </span>
+          <strong>{label}</strong>
+          <span class="description" id={`workspace-description-${workspace.type}`}>{workspace.description}</span>
+          {#if workspace.type === 'shelf-storage'}<span class="description">Reference opening · {KALLAX_REFERENCE_DIMENSIONS}</span>{/if}
+          <span class="workspaceAction" id={`workspace-project-${workspace.type}`}>{savedName ? `Continue · ${savedName}` : 'Open workspace'}</span>
+        </button>
+      {/each}
+    </div>
     {#if error}<p role="alert">{error}</p>{/if}
-    <div class="fileActions">
+    <footer>
+      <details bind:open={newProjectOpen}>
+        <summary>New project</summary>
+        <form onsubmit={create}>
+          <label>Workspace <select bind:value={type}>
+            {#each workspaces as workspace (workspace.type)}
+              <option value={workspace.type}>{workspaceLabels[workspace.type]}</option>
+            {/each}
+          </select></label>
+          <label>Project name <input bind:value={name} placeholder="Optional" /></label>
+          <button type="submit" class="primary">Create project</button>
+        </form>
+      </details>
+      <div class="fileActions">
       <button type="button" onclick={download}>Export current JSON</button>
       <button type="button" onclick={() => fileInput.click()}>Open project JSON…</button>
       <input bind:this={fileInput} type="file" accept=".json,application/json" onchange={load} hidden />
-    </div>
-    <footer>
-      <button type="button" onclick={() => dialog.close()}>Cancel</button>
-      <button type="submit" class="primary">Create project</button>
+      </div>
     </footer>
-  </form>
 </dialog>
 
 <style>
@@ -97,21 +166,23 @@
   .projectMenuButton { display: flex; align-items: center; gap: 0.5rem; min-width: 0; font-size: 0.75rem; }
   .projectName { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .projectType { color: var(--fgMuted); font-size: 0.7rem; }
-  dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.25rem; color: var(--fg); background: var(--bg); border: var(--borderThin); border-radius: 0.65rem; }
+  dialog { box-sizing: border-box; width: min(55rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1.25rem; color: var(--fg); background: var(--bg); border: var(--borderThin); border-radius: 0.65rem; }
   dialog::backdrop { background: rgb(0 0 0 / 60%); }
-  form { display: flex; flex-direction: column; gap: 1rem; }
+  form { display: flex; flex-direction: column; gap: 0.65rem; padding-top: 0.65rem; }
   header, footer, .fileActions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-  header { justify-content: space-between; }
+  header { justify-content: space-between; margin-bottom: 1rem; }
   h2 { margin: 0; font-size: 1.15rem; }
-  .nameField { display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.875rem; }
-  .nameField input { width: 100%; box-sizing: border-box; color: var(--fg); background: var(--inputBg); border: var(--borderThin); border-radius: 0.35rem; padding: 0.5rem; }
-  fieldset { display: flex; flex-direction: column; gap: 0.5rem; border: 0; padding: 0; margin: 0; }
-  legend { margin-bottom: 0.5rem; font-size: 0.875rem; }
-  .typeOption { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem; border: var(--borderThin); border-radius: 0.45rem; cursor: pointer; }
-  .typeOption.selected { border-color: var(--fgPrimary); background: var(--contrastLow); }
-  small { margin-left: 0.4rem; color: var(--fgMuted); }
-  .notice { margin: 0; font-size: 0.8rem; line-height: 1.5; color: var(--fgMuted); }
-  footer { justify-content: flex-end; border-top: var(--borderThin); padding-top: 1rem; }
+  form label { display: grid; gap: 0.35rem; font-size: 0.875rem; }
+  form input, form select { font: inherit; width: 100%; box-sizing: border-box; color: var(--fg); background: var(--inputBg); border: var(--borderThin); border-radius: 0.35rem; padding: 0.5rem; }
+  .workspaceChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem; }
+  .workspaceCard { display: flex; flex-direction: column; align-items: stretch; gap: 0.45rem; min-width: 0; padding: 0.65rem; text-align: start; font-weight: 400; }
+  .workspaceCard strong { font-size: 1rem; font-weight: 650; }
+  .workspaceCard:hover { border-color: var(--fgPrimary); }
+  .preview { display: block; height: clamp(7.5rem, 27vh, 12rem); background: var(--inputBg); border-radius: 0.3rem; pointer-events: none; overflow: hidden; }
+  .description { font-size: var(--ui-meta, 0.85rem); line-height: 1.4; color: var(--fgMuted); }
+  .workspaceAction { margin-top: auto; padding-top: 0.35rem; color: var(--fgPrimary); overflow-wrap: anywhere; }
+  footer { justify-content: space-between; align-items: flex-start; border-top: var(--borderThin); padding-top: 1rem; margin-top: 1rem; }
+  summary { padding: 0.45rem 0.25rem; cursor: pointer; }
   .primary { border-color: var(--fgPrimary); }
   @media (max-width: 1100px) { .projectMenuButton { flex-wrap: wrap; gap: 0.2rem; } .projectName { max-width: 7rem; } }
   @media (max-width: 768px) { .projectName { display: none; } .projectType { max-width: 7rem; } }

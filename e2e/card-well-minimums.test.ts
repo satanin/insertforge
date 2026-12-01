@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('Card Well minimum dimensions are editable and persist without shrinking the card layout', async ({ page }) => {
   test.setTimeout(60_000);

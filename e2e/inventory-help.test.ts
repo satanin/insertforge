@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('inventory help stays inside the dialog on desktop and mobile', async ({ page }) => {
   test.setTimeout(90_000);

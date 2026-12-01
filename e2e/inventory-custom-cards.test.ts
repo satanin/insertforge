@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('custom card dimensions and sleeve thickness are visible and persist', async ({ page }) => {
   await page.goto('/');

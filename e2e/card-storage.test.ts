@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('Card Storage sizing, dividers, exports and persistence', async ({ page }) => {
   test.setTimeout(120_000);

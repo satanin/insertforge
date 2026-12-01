@@ -1,5 +1,12 @@
 # Proyectos de almacenamiento para estantería
 
+## Dos modos KALLAX
+
+Nombres confirmados por el usuario. Modular Drawers identifica el espacio existente y Custom Layout identifica el futuro diseñador de hueco completo.
+
+- **KALLAX Modular Drawers**. Propuesta de nombre para la familia de cajones de huellas predefinidas, ampliable poco a poco. Mantener el paso actual como perfil para proyectos y piezas existentes. Probar un perfil ancho para configuraciones nuevas a partir del montaje con remates ya ensayado. Calcular el paso sobre el hueco medido, descontando holgura de montaje y el macho lateral si sigue sobresaliendo. Verificar el 3 × 1 con el margen de impresión de la X1C y probar si la anchura recuperada permite reforzar la pared del cajón alrededor del asiento de las llaves.
+- **KALLAX Custom Layout**. Propuesta de nombre para el diseñador de hueco completo con ancho y alto variables. Empezar por el editor frontal, con divisiones locales y cotas útiles de cada zona, y su vista 3D. Validar en una composición pequeña shells, cajones y tiradores a medida antes de estudiar paredes compartidas. Distinguir encaje en la estantería de encaje de cada pieza en la cama de impresión.
+
 ## Inspector plegable y datos de lectura — 2026-11-29
 
 ### Primera versión de módulo triple

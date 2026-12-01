@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('fully allocated groups are checked and disabled without selecting them for the current piece', async ({
   page

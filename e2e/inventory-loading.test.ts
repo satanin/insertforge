@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('token inventory content offers top and edge loading per group', async ({ page }) => {
   await page.addInitScript(() => {

@@ -42,7 +42,7 @@ export function scheduleSave(project: Project): void {
  * Save immediately, bypassing debounce.
  * Use for critical operations like before page unload.
  */
-export function saveNow(project: Project): void {
+export function saveNow(project: Project): boolean {
   // Clear any pending debounced save
   if (saveTimeout) {
     clearTimeout(saveTimeout);
@@ -50,7 +50,7 @@ export function saveNow(project: Project): void {
   }
   pendingProject = null;
 
-  saveProject(project);
+  return saveProject(project);
 }
 
 /**

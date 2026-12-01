@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { KALLAX_MODULAR_WORKSPACE_NAME } from '$lib/models/shelfReference';
   import { getProjectCardSizes } from '$lib/utils/projectCards';
   import { interfaceUi } from '$lib/stores/interface.svelte';
   import { getContentPreviewLabel } from '$lib/utils/contentPreviewLabel';
@@ -2534,7 +2535,7 @@
   function checkImportType(data: Project) {
     const type = data.projectType ?? 'insert';
     if (type !== (getProject().projectType ?? 'insert')) {
-      throw new Error(`Open ${type === 'shelf-storage' ? 'Shelf storage' : 'an Insert project'} to import this file.`);
+      throw new Error(`Open ${type === 'shelf-storage' ? KALLAX_MODULAR_WORKSPACE_NAME : 'an Insert project'} to import this file.`);
     }
   }
 

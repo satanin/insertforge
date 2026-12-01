@@ -12,7 +12,7 @@
   import { buildShelfProjectExport, planShelfProjectPlates, shelfProjectPreview } from '$lib/utils/exportShelfProject';
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
-  import { KALLAX_REFERENCE_DIMENSIONS } from '$lib/models/shelfReference';
+  import { KALLAX_MODULAR_WORKSPACE_NAME, KALLAX_REFERENCE_DIMENSIONS } from '$lib/models/shelfReference';
   import ShelfFitPreview from './ShelfFitPreview.svelte';
   import ShelfOpeningView from './ShelfOpeningView.svelte';
   import ShelfProjectOptions from './ShelfProjectOptions.svelte';
@@ -437,7 +437,7 @@
           <ShelfFitPreview module={resolved} capacity={resolved.capacity} color={selected.params.handleColor ?? '#df9756'} initialMargin={selected.params.bottomTracks === false && selected.params.drawerFloor >= 2 ? 1.5 : 2} onclose={() => shelfFit = false} />
         {/if}
       {:else}
-        <div class="emptyState"><h1>IKEA KALLAX storage</h1><button onclick={() => addShelfModule()}>Create first card drawer</button></div>
+        <div class="emptyState"><h1>{KALLAX_MODULAR_WORKSPACE_NAME}</h1><button onclick={() => addShelfModule()}>Create first card drawer</button></div>
       {/if}
       </div>
       </div>
@@ -447,7 +447,7 @@
   <Pane defaultSize={25} minSize={20}>
     <aside class="shelfEditor" aria-label="Shelf module editor">
       <header class="editorNavigation">
-        <h2>IKEA KALLAX Storage</h2>
+        <h2>{KALLAX_MODULAR_WORKSPACE_NAME}</h2>
         <div class="shelfReference">
           <HelpRow><small>Reference opening · {KALLAX_REFERENCE_DIMENSIONS}</small><HelpTip label="About the KALLAX reference">Designed around a KALLAX opening (width × height × depth). Measure your own furniture before printing. Compatibility with other shelving systems has not been established. Module dimensions and exports use each piece's saved settings.</HelpTip></HelpRow>
         </div>

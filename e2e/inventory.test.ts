@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 test.use({ actionTimeout: 15_000 });
 
 test('inventory entry, inheritance and assigning card content to a piece', async ({ page }) => {

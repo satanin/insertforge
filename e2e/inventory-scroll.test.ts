@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('inventory add controls and column headings stay visible while rows scroll', async ({ page }) => {
   test.setTimeout(90_000);

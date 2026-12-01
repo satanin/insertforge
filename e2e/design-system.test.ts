@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { readFileSync } from 'node:fs';
 const reference = JSON.parse(readFileSync(new URL('../static/projects/kallax-4x3-vertical-v1.json', import.meta.url), 'utf8'));
 test.use({ actionTimeout: 10_000 });
@@ -128,12 +128,12 @@ test('3MF process choices stay hidden even in projects with a saved Draft prefer
     localStorage.setItem('insertforge-interface', 'modern');
   }, reference);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'IKEA KALLAX Storage', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'KALLAX Modular Drawers', exact: true })).toBeVisible();
   const process = page.getByRole('combobox', { name: '3MF plate process', exact: true });
   await expect(process).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfExportProcess)).toBe('draft');
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'IKEA KALLAX Storage', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'KALLAX Modular Drawers', exact: true })).toBeVisible();
   await expect(process).toHaveCount(0);
 });
 
@@ -252,7 +252,7 @@ for (const theme of ['light', 'dark']) for (const density of ['balanced', 'compa
     }, { project: reference, theme, density });
     await page.goto('/');
     const editor = page.getByRole('complementary', { name: 'Shelf module editor' });
-    await expect(editor.getByRole('heading', { name: 'IKEA KALLAX Storage', exact: true })).toBeVisible();
+    await expect(editor.getByRole('heading', { name: 'KALLAX Modular Drawers', exact: true })).toBeVisible();
     await expect(page.locator('.appContainer')).toHaveClass(new RegExp(theme));
     await expect(page.locator('.appContainer')).toHaveAttribute('data-density', density);
     const projectLength = editor.getByLabel('Module length · without handle (mm)', { exact: true });

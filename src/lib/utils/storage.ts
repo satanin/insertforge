@@ -30,6 +30,7 @@ import type {
   LegacyProject,
   LidParams,
   Project,
+  ProjectType,
   Tray
 } from '$lib/types/project';
 import { isLegacyProject } from '$lib/types/project';
@@ -39,12 +40,26 @@ function generateId(): string {
   return Math.random().toString(36).substring(2, 9);
 }
 
-export function saveProject(project: Project): void {
+export function saveProject(project: Project): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
+    return true;
   } catch (e) {
     console.error('Failed to save project:', e);
+    return false;
   }
+}
+
+export function parkWorkspaceProject(project: Project): void {
+  localStorage.setItem(`${STORAGE_KEY}:${project.projectType ?? 'insert'}`, JSON.stringify(project));
+}
+
+export function loadWorkspaceProject(type: ProjectType): Project | null {
+  const data = localStorage.getItem(`${STORAGE_KEY}:${type}`);
+  if (!data) return null;
+  const project = migrateProjectData(JSON.parse(data) as Project);
+  if (project.projectType !== type) throw new Error('The saved project belongs to a different workspace.');
+  return project;
 }
 
 // Merge stored lidParams with defaults to handle missing fields from older saves

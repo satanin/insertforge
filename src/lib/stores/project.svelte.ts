@@ -86,7 +86,8 @@ import {
   isTileTray,
   isLooseTray
 } from '$lib/types/project';
-import { loadProject, migrateProjectData } from '$lib/utils/storage';
+import { loadProject, loadWorkspaceProject, migrateProjectData, parkWorkspaceProject } from '$lib/utils/storage';
+import { KALLAX_MODULAR_WORKSPACE_NAME } from '$lib/models/shelfReference';
 import { createDefaultDiceSizes } from '$lib/models/dice';
 import { defaultDiceTrayParams, validateDiceTray, getDiceTrayMinimumWallThickness, type DiceTrayParams } from '$lib/models/diceTray';
 import type { InventoryAssignment, InventoryGroup, InventoryKind } from '$lib/types/project';
@@ -3601,11 +3602,33 @@ export function resetProjectToBlank(): void {
   autosave();
 }
 
+function activateProject(next: Project): void {
+  if ((next.projectType ?? 'insert') !== (project.projectType ?? 'insert')) {
+    try {
+      parkWorkspaceProject(project);
+    } catch {
+      throw new Error('Could not save your current workspace. Free browser storage or export your project before switching.');
+    }
+    if (!saveNow(next)) {
+      autosave();
+      throw new Error('Could not open the workspace. Check the available browser storage.');
+    }
+  }
+  project = next;
+}
+
+export function switchWorkspace(type: import('$lib/types/project').ProjectType): void {
+  if (type === (project.projectType ?? 'insert')) return;
+  const saved = loadWorkspaceProject(type);
+  if (saved) activateProject(saved);
+  else createNewProject(type, '', true);
+}
+
 // A shelf project has no synthetic layers. Components will belong to modules.
 export function createNewProject(projectType: import('$lib/types/project').ProjectType = 'insert', name = '', withShelfPreset = false): void {
   const next = createBlankProject();
   next.projectType = projectType;
-  next.name = name.trim() || (projectType === 'insert' ? DEFAULT_PROJECT_NAME : 'Shelf storage');
+  next.name = name.trim() || (projectType === 'insert' ? DEFAULT_PROJECT_NAME : KALLAX_MODULAR_WORKSPACE_NAME);
   if (projectType === 'shelf-storage') {
     next.shelfOptions = { depth: defaultShelfDrawerParams.depth, labelWindow: true };
     next.shelfModules = [];
@@ -3614,7 +3637,7 @@ export function createNewProject(projectType: import('$lib/types/project').Proje
     next.selectedLayerId = null;
     next.globalSettings = undefined;
   }
-  project = next;
+  activateProject(next);
   if (projectType === 'shelf-storage' && withShelfPreset) populateKallaxOpening();
   saveNow(project);
 }
@@ -4344,7 +4367,7 @@ export function moveTrayToLoose(trayId: string, targetLayerId?: string): void {
 // Import project from JSON data
 export function importProject(data: Project): void {
   // Run migrations to ensure all fields have proper defaults (handles older exported files)
-  project = migrateProjectData(data);
+  activateProject(migrateProjectData(data));
   refreshShelfDrawerNames();
   // Ensure selection is valid
   if (project.layers.length > 0) {

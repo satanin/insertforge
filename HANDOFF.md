@@ -1,5 +1,9 @@
 # InsertForge Handoff
 
+- Projects se abre al entrar al editor y usa tarjetas con vistas 3D para Box insert y KALLAX Modular Drawers. El usuario aprueba las vistas revisadas. Añadir Game Mat Tube como espacio cuando se integre su rama.
+- El menú Projects permite continuar un Box insert y un KALLAX guardados en el mismo navegador. Conserva el proyecto activo anterior al cambiar de tipo y pide confirmación si se reemplaza un destino existente. Pendiente valoración del usuario.
+- Nombres confirmados: KALLAX Modular Drawers para el espacio actual y KALLAX Custom Layout para el futuro diseñador de hueco completo. Próximo paso: estudiar un perfil modular más ancho, manteniendo las medidas de los módulos ya impresos. Ver [plan](docs/plans/shelf-storage.md#dos-modos-kallax).
+
 - El selector KALLAX/módulo está en el visor. Editar el módulo abre su vista. Focus drawer permite separar lateralmente un cajón para inspeccionarlo, y las ediciones por cajón lo enfocan automáticamente. Pendiente valoración visual del usuario.
 
 - Los módulos de doble altura permiten elegir por separado si la fila superior y la inferior contienen un cajón estándar o dos bajos. Los dos repartos mixtos dan tres cajones y conservan la huella y el piso central de la shell. Pendiente prueba impresa.

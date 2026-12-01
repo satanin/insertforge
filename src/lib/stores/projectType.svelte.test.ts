@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addShelfModule, addShelfFrame, updateShelfFrame, syncShelfFrames, selectShelfModule, removeShelfModule, updateShelfModule, restoreShelfDrawerSystem, createNewProject, getProject, importProject, initProject, resetProject } from './project.svelte';
+import { addShelfModule, addShelfFrame, updateShelfFrame, syncShelfFrames, selectShelfModule, removeShelfModule, updateShelfModule, restoreShelfDrawerSystem, createNewProject, getProject, importProject, initProject, resetProject, switchWorkspace } from './project.svelte';
 import { exportProjectToJson, importProjectFromJson } from '$lib/utils/storage';
 import { getProjectCardSizes } from '$lib/utils/projectCards';
 import { createShelfManufacturing } from '$lib/models/shelfManufacturing';
@@ -12,6 +12,23 @@ import jscad from '@jscad/modeling';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 describe('project types', () => {
+  it('resumes each workspace after a switch and reload, including changes awaiting autosave', () => {
+    createNewProject('insert', 'Box draft');
+    createNewProject('shelf-storage', 'Shelf draft');
+    const drawer = addShelfModule(1, true)!;
+    expect(updateShelfModule(drawer.id, {}, 'Cards for Magic')).toBe('');
+
+    switchWorkspace('insert');
+    initProject();
+    expect(getProject().name).toBe('Box draft');
+    expect(getProject().projectType).toBe('insert');
+
+    switchWorkspace('shelf-storage');
+    initProject();
+    expect(getProject().name).toBe('Shelf draft');
+    expect(getProject().shelfModules?.[0]?.name).toBe('Cards for Magic');
+  });
+
   it.each([1, 2, 3] as const)('adds and reloads a %i×2 drawer beside standard modules without overlapping cells', columns => {
     createNewProject('shelf-storage', 'Tall drawers', false);
     const tall = addShelfModule(columns, true, 2)!;
