@@ -1,12 +1,13 @@
 <script lang="ts">
   import { Canvas } from '@threlte/core';
   import ShelfJointPreviewScene from './three/ShelfJointPreviewScene.svelte';
-  type JointStyle = 'keys' | 'lap-keys' | 'divider-dovetail';
+  type JointStyle = 'keys' | 'lap-keys' | 'seated-keys' | 'divider-dovetail';
   let { value, onchange }: { value: JointStyle; onchange: (value: JointStyle) => void } = $props();
   let open = $state(false);
   const choices = [
     { id: 'divider-dovetail', name: 'Dovetail', description: 'Slides vertically into a fixed divider. No separate drawer keys.' },
-    { id: 'lap-keys', name: 'Lap and keys', description: 'Overlapping floor with separate keys joining the side walls.' }
+    { id: 'lap-keys', name: 'Lap and keys', description: 'Overlapping floor with separate keys joining the side walls.' },
+    { id: 'seated-keys', name: 'Keys only', description: 'Seated wall and floor keys. Both sections print floor down.' }
   ] as const;
 </script>
 

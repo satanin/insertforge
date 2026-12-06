@@ -22,14 +22,30 @@ function reserve(free: Rect[], used: Rect): Rect[] {
 
 /** Rectangle packing with lateral pockets and Z-only quarter turns. No change
  * to bed contact faces, print Z or the manufactured solids. */
-export function packShelfPrintPieces<T extends { geometry: Geom3; size: [number, number, number] }>(pieces: T[], settings: ShelfManufacturingSettings) {
+export function packShelfPrintPieces<T extends { geometry: Geom3; size: [number, number, number]; parallelAxis?: number }>(pieces: T[], settings: ShelfManufacturingSettings) {
+  const baseline = packPieces(pieces, settings);
+  if (pieces.filter(piece => piece.parallelAxis !== undefined).length < 2) return baseline.pieces;
+  const plateCount = (result: typeof baseline) => Math.max(0, ...result.pieces.map(piece => piece.plateIndex)) + 1;
+  const candidates = [0, 1].map(axis => packPieces(pieces, settings, axis))
+    .filter(result => result.valid && plateCount(result) <= plateCount(baseline));
+  candidates.sort((a, b) => plateCount(a) - plateCount(b));
+  return candidates[0]?.pieces ?? baseline.pieces;
+}
+
+function packPieces<T extends { geometry: Geom3; size: [number, number, number]; parallelAxis?: number }>(
+  pieces: T[], settings: ShelfManufacturingSettings, parallelAxis?: number
+) {
   const width = settings.bedWidth - 2 * settings.margin, depth = settings.bedDepth - 2 * settings.margin;
   if (width <= 0 || depth <= 0) throw new Error('Bed margin leaves no usable print area.');
   const beds: Rect[][] = [];
-  return [...pieces].sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1]).map(piece => {
+  let valid = true;
+  const placed = [...pieces].sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1]).map(piece => {
     let best: { plate: number; rect: Rect; rotate: boolean; short: number; long: number } | undefined;
     function search(plate: number) {
       for (const free of beds[plate]) for (const rotate of [false, true]) {
+        if (piece.parallelAxis !== undefined && parallelAxis !== undefined) {
+          if (rotate !== (piece.parallelAxis !== parallelAxis)) continue;
+        }
         const w = piece.size[rotate ? 1 : 0] + GAP, h = piece.size[rotate ? 0 : 1] + GAP;
         if (w > free.w + EPS || h > free.h + EPS) continue;
         const short = Math.min(free.w - w, free.h - h), long = Math.max(free.w - w, free.h - h);
@@ -43,6 +59,7 @@ export function packShelfPrintPieces<T extends { geometry: Geom3; size: [number,
       search(beds.length - 1);
     }
     const placement = best ?? { plate: beds.length - 1, rect: { x: settings.margin, y: settings.margin, w: piece.size[0] + GAP, h: piece.size[1] + GAP }, rotate: false };
+    if (!best) valid = false;
     // Oversize parts retain a separate plate and the caller's existing fit warning.
     beds[placement.plate] = best ? reserve(beds[placement.plate], placement.rect) : [];
     const oriented = placement.rotate ? jscad.transforms.rotateZ(Math.PI / 2, piece.geometry) : piece.geometry;
@@ -51,4 +68,5 @@ export function packShelfPrintPieces<T extends { geometry: Geom3; size: [number,
     const size: [number, number, number] = placement.rotate ? [piece.size[1], piece.size[0], piece.size[2]] : piece.size;
     return { ...piece, size, geometry, plateIndex: placement.plate, bounds: jscad.measurements.measureBoundingBox(geometry) };
   });
+  return { pieces: placed, valid };
 }

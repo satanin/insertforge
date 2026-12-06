@@ -8,7 +8,7 @@
   import { DEFAULT_CARD_SIZES } from '$lib/stores/project.svelte';
   import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
   import SceneLighting from './SceneLighting.svelte';
-  let { jointStyle }: { jointStyle: 'divider-dovetail' | 'lap-keys' } = $props();
+  let { jointStyle }: { jointStyle: 'divider-dovetail' | 'lap-keys' | 'seated-keys' } = $props();
   let rotatingGroup = $state<Group>();
   useTask(delta => {
     if (rotatingGroup) rotatingGroup.rotation.y += delta * 0.4;

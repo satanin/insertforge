@@ -1,5 +1,11 @@
 # InsertForge Handoff
 
+- v1.2.52 (2026-12-06): usuario aprueba Keys only impreso y colocación paralela, y autoriza commit/push. Pruebas geométricas/export y check correctos. Carga/flexión pendientes de confirmación.
+
+- 2026-12-06: usuario aprueba la colocación en paralelo de las piezas grandes. Empaquetado de cajones suelo abajo prioriza ejes longitudinales paralelos si no añade placas. Conserva margen, separación de 6 mm y apoyo sobre cama; preview y export comparten colocación.
+
+- 2026-12-06: usuario confirma impresión satisfactoria de Keys only (`seated-keys`) y decide conservar la opción. Llaves laterales/de suelo de Lap and Keys, sin solapes y ambas secciones suelo abajo. Disponible por proyecto y módulo. Se retira Test del nombre. Carga/flexión no confirmadas.
+
 - v1.2.51: usuario autoriza commit y push del bloque de separadores, ranuras, orientación de impresión e inspector. Laminado e impresión del solape trasero suelo abajo y nuevas ranuras junto a uniones/trasera pendientes.
 
 - Lap and Keys con ranuras: sección trasera orientada suelo abajo en fabricación y export; revisar soportes locales bajo la pestaña elevada del solape en el laminador. Mantiene posición del encaje y sólidos ensamblados. Pendiente laminado e impresión.
@@ -323,7 +329,7 @@
 - Rama actual: `main`
 - App visible: `InsertForge`
 - Atribucion visible: `based on Counter Slayer by Dave Snider`
-- Version visible actual: `1.2.51`
+- Version visible actual: `1.2.52`
 
 ## Desarrollo local
 

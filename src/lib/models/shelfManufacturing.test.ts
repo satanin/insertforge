@@ -19,6 +19,43 @@ const bounds = jscad.measurements.measureBoundingBox;
 const generalize = jscad.modifiers.generalize as unknown as (options: { snap: boolean; triangulate: boolean; simplify?: boolean }, geometry: Geom3) => Geom3;
 
 describe('depth section manufacturing', () => {
+  it('joins floor-down drawer sections with the existing seated keys and full-thickness floor edges', () => {
+    const config = {
+      ...params, slottedDividerSlots: true,
+      manufacturing: { ...params.manufacturing, jointStyle: 'seated-keys' as const }
+    };
+    const model = createShelfManufacturing(config, cards);
+    const lap = createShelfManufacturing({
+      ...config, manufacturing: { ...config.manufacturing, jointStyle: 'lap-keys' }
+    }, cards);
+    expect(model.valid).toBe(true);
+    expect(model.floorKeys).toBe(true);
+    expect(model.hybrid).toBe(false);
+    expect(model.drawerCuts).toEqual(lap.drawerCuts);
+    expect(model.resolved).toEqual(lap.resolved);
+    expect(model.items.filter(item => item.part === 'shell')).toEqual(lap.items.filter(item => item.part === 'shell'));
+    expect(model.items.filter(item => item.part === 'key')).toEqual(lap.items.filter(item => item.part === 'key'));
+    expect(model.assembly.filter(item => item.owner === 'drawer' && item.part === 'key')).toHaveLength(6);
+    const drawers = model.items.filter(item => item.part === 'drawer');
+    const seam = model.drawerCuts[0];
+    expect(bounds(drawers[0].geometry)[1][1]).toBeCloseTo(seam - 0.075);
+    expect(bounds(drawers[1].geometry)[0][1]).toBeCloseTo(seam + 0.075);
+    for (const drawer of drawers) {
+      expect(drawer.fits).toBe(true);
+      expect(drawer.size[2]).toBeCloseTo(drawer.assembledSize[2]);
+      expect(bounds(drawer.printGeometry)[0][2]).toBeCloseTo(0);
+    }
+    const x = model.resolved.drawerWidth / 2;
+    for (const [section, y] of [[0, seam - 1], [1, seam + 1]] as const) {
+      const probe = jscad.primitives.cuboid({
+        size: [0.2, 0.2, config.drawerFloor - 0.2],
+        center: [x, y, config.drawerFloor / 2]
+      });
+      expect(volume(jscad.booleans.intersect(drawers[section].geometry, probe))).toBeCloseTo(volume(probe), 5);
+    }
+    expect(shelfManufacturingSets(model).find(set => set.part === 'drawer')?.fits).toBe(true);
+  }, 15000);
+
   it('prints slotted Lap and Keys rear sections floor down in previews and export sets', () => {
     const config = {
       ...params, slottedDividerSlots: true,

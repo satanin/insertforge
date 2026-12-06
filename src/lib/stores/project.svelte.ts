@@ -3688,7 +3688,7 @@ function newShelfDrawerParams(columns: 1 | 2 | 3, rows: 1 | 2): ShelfDrawerParam
   params.wideHandle = columns > 1;
   params.labelWindows = columns === 2 ? 2 : 1;
   if (columns > 1) params.labelWindow = true;
-  if (!reference && (columns > 1 || rows === 2 || project.shelfOptions?.jointStyle === 'lap-keys')) Object.assign(params, {
+  if (!reference && (columns > 1 || rows === 2 || project.shelfOptions?.jointStyle === 'lap-keys' || project.shelfOptions?.jointStyle === 'seated-keys')) Object.assign(params, {
     shellThickness: 3.6, roofThickness: 3.6, socketWebThickness: 1,
     drawerFloor: 2, bottomTracks: false, headroom: 1,
     handleClearance: 0.12, handleRetention: true

@@ -12,7 +12,7 @@ export interface ShelfManufacturingSettings {
   buildHeight: number;
   margin: number;
   jointClearance: number;
-  jointStyle?: 'keys' | 'lap-keys' | 'divider-dovetail';
+  jointStyle?: 'keys' | 'lap-keys' | 'seated-keys' | 'divider-dovetail';
   /** Legacy project setting. Lap and keys now always includes floor keys. */
   floorKeys?: boolean;
   /** Legacy compatibility only; exports always use Extra Draft. */
@@ -94,11 +94,12 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
   // Keep seams away from the front/handle load path and stagger relative to the shell where possible.
   let drawerCuts = settings.split && !errors.length ? balancedCuts(r.drawerDepth, drawerLimit, r.rampEnd + 20, 25) : [];
   const hybrid = settings.jointStyle === 'lap-keys';
-  const rearDrawerFloorDown = hybrid && hasShelfDividerSlots(p);
+  const keysOnly = settings.jointStyle === 'seated-keys';
+  const rearDrawerFloorDown = keysOnly || (hybrid && hasShelfDividerSlots(p));
   const divider = settings.jointStyle === 'divider-dovetail';
-  const floorKeys = hybrid;
+  const floorKeys = hybrid || keysOnly;
   const lapWeb = (p.drawerFloor - LAP_GAP) / 2;
-  if (settings.jointStyle !== undefined && !['keys', 'lap-keys', 'divider-dovetail'].includes(settings.jointStyle)) errors.push('Unknown joint style.');
+  if (settings.jointStyle !== undefined && !['keys', 'lap-keys', 'seated-keys', 'divider-dovetail'].includes(settings.jointStyle)) errors.push('Unknown joint style.');
   if (divider && drawerCuts.length) {
     const lower = Math.max(r.rampEnd + 20, r.drawerDepth - drawerLimit + DIVIDER_DEPTH);
     const upper = Math.min(drawerLimit, r.drawerDepth - 35);
@@ -107,21 +108,24 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
     if (r.drawerWidth - 2 * r.drawerWall < 30 || r.sideHeight - p.drawerFloor < 20)
       errors.push('The divider needs at least 30 mm of clear width and 20 mm of height.');
   }
-  if (hybrid) {
+  if (floorKeys) {
     if (floorKeys && p.drawerFloor < 2) errors.push('Seated floor keys require at least 2 mm of full floor thickness.');
     if (r.drawerWall < 2 || r.shellSkin < 2.4 || r.roofThickness < 2.4)
       errors.push('Seated keys require drawer walls at least 2 mm and shell/roof walls at least 2.4 mm.');
-    if (drawerCuts.length && r.drawerDepth <= drawerLimit + settings.buildHeight - LAP_LENGTH) {
-      const lower = Math.max(r.rampEnd + 20, r.drawerDepth - settings.buildHeight + LAP_LENGTH / 2);
-      const upper = drawerLimit - LAP_LENGTH / 2;
+    const overlap = hybrid ? LAP_LENGTH : 0;
+    const rearLimit = rearDrawerFloorDown ? drawerLimit : settings.buildHeight;
+    const placementRearLimit = keysOnly ? drawerLimit : settings.buildHeight;
+    if (drawerCuts.length && r.drawerDepth <= drawerLimit + placementRearLimit - overlap) {
+      const lower = Math.max(r.rampEnd + 20, r.drawerDepth - placementRearLimit + overlap / 2);
+      const upper = drawerLimit - overlap / 2;
       if (lower <= upper) drawerCuts = [Math.min(upper, Math.max(lower, r.drawerDepth / 2 - 25))];
     }
-    if (lapWeb < MIN_LAP_WEB - 1e-6) errors.push('C+F requires a drawer floor of at least 1.7 mm (two 0.8 mm lips and 0.1 mm gap).');
+    if (hybrid && lapWeb < MIN_LAP_WEB - 1e-6) errors.push('C+F requires a drawer floor of at least 1.7 mm (two 0.8 mm lips and 0.1 mm gap).');
     if (p.bottomTracks !== false) errors.push('Apply the flat shell floor / thicker drawer floor before enabling C+F.');
     if (drawerCuts.length > 1) errors.push('C+F currently supports two drawer sections. More sections need a separate print-orientation design.');
-    if (drawerCuts.length && (drawerCuts[0] + LAP_LENGTH / 2 > drawerLimit ||
-      r.drawerDepth - drawerCuts[0] + LAP_LENGTH / 2 > (rearDrawerFloorDown ? drawerLimit : settings.buildHeight)))
-      errors.push(rearDrawerFloorDown
+    if (drawerCuts.length && (drawerCuts[0] + overlap / 2 > drawerLimit ||
+      r.drawerDepth - drawerCuts[0] + overlap / 2 > rearLimit))
+      errors.push(keysOnly ? 'The floor-down drawer sections exceed the usable bed. Increase bed size or reduce module length.' : rearDrawerFloorDown
         ? 'The floor-down drawer sections, including the 12 mm overlap, exceed the usable bed. Increase bed size or reduce module length.'
         : 'The 12 mm floor overlap exceeds the usable print volume. Increase bed depth/build height.');
   }
@@ -150,11 +154,11 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
     const jointSlots = drawerCuts.flatMap(seam => divider ? [
       seam - DIVIDER_DEPTH - 3.6,
       seam + SEAM_GAP / 2 - 0.01 + 2.4 + 3.6
-    ] : hybrid ? [seam - keySlotReserve, seam + keySlotReserve] : [])
+    ] : floorKeys ? [seam - keySlotReserve, seam + keySlotReserve] : [])
       .filter(y => y >= front && y <= last);
     const endSlots = last >= front && drawerCuts.every(seam => divider
       ? last + 3.6 <= seam - DIVIDER_DEPTH || last - 3.6 >= seam + SEAM_GAP / 2 - 0.01 + 2.4
-      : Math.abs(seam - last) >= (hybrid ? keySlotReserve : 20))
+      : Math.abs(seam - last) >= (floorKeys ? keySlotReserve : 20))
       ? [last] : [];
     const extraSlots = [...jointSlots, ...endSlots.filter(y => jointSlots.every(slot => Math.abs(slot - y) >= 5.2))];
     for (let y = first; y <= last; y += 10) {
@@ -163,7 +167,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
       const clearOfJoint = drawerCuts.every(seam => divider
         ? y + 1.6 + 2 <= seam - DIVIDER_DEPTH ||
           y - 1.6 - 2 >= seam + SEAM_GAP / 2 - 0.01 + 2.4
-        : Math.abs(seam - y) >= (hybrid ? keySlotReserve : 20));
+        : Math.abs(seam - y) >= (floorKeys ? keySlotReserve : 20));
       // Prioritise the positions beside the crosswall. Two 3.2 mm notch
       // mouths need 5.2 mm between centres to retain 2 mm between them.
       if (clearOfJoint && extraSlots.every(slot => Math.abs(slot - y) >= 5.2)) dividerSlots.push(y);
@@ -172,7 +176,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
     dividerSlots.sort((a, b) => a - b);
     if (dividerSlots.length < Math.max(1, slottedDividerCount)) errors.push('There is not enough clear depth for the selected divider slots.');
   }
-  return { valid: !errors.length, errors, settings, shellCuts, drawerCuts, dividerSlots, slottedDividerCount, hybrid, divider, floorKeys, rearDrawerFloorDown, lapWeb, dividerDepth: DIVIDER_DEPTH,
+  return { valid: !errors.length, errors, settings, shellCuts, drawerCuts, dividerSlots, slottedDividerCount, hybrid, keysOnly, divider, floorKeys, rearDrawerFloorDown, lapWeb, dividerDepth: DIVIDER_DEPTH,
     lapLength: LAP_LENGTH, lapGap: LAP_GAP, keySeatDepth: KEY_HEAD + KEY_SETBACK, drawerWall: r.drawerWall,
     drawerFloor: p.drawerFloor, sampleWidth: floorKeys ? 42 : 30,
     shellCount: shellCuts.length + 1, drawerCount: (drawerCuts.length + 1) * r.drawerUnits, resolved: r };
@@ -354,7 +358,7 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
   };
   for (const part of ['shell', 'drawer'] as const) {
     const dividerDrawer = part === 'drawer' && plan.divider;
-    const seated = plan.hybrid || (part === 'shell' && plan.divider);
+    const seated = plan.floorKeys || (part === 'shell' && plan.divider);
     const cuts = part === 'shell' ? plan.shellCuts : plan.drawerCuts;
     if (!cuts.length) {
       add(part, part === 'shell' ? 'Shell · whole' : 'Drawer · whole', part, parts[part], shelfPrintGeometry(parts, part));
@@ -619,7 +623,10 @@ export function shelfManufacturingSets(model: ReturnType<typeof createShelfManuf
     (part !== 'handle' || !combineDrawerHandle) && (part !== 'divider' || model.items.some(item => item.part === 'divider'))).map(part => {
     const items = model.items.filter(item => item.part === part || (combineDrawerHandle && part === 'drawer' && item.part === 'handle'));
     const pieces = items.flatMap(item => Array.from({ length: item.quantity }, () => ({
-      name: item.name, geometry: item.printGeometry, size: item.size, key: false
+      name: item.name, geometry: item.printGeometry, size: item.size, key: false,
+      parallelAxis: item.part === 'drawer' && Math.abs(item.size[2] - item.assembledSize[2]) < 1e-6
+        ? Math.abs(item.size[0] - item.assembledSize[0]) < 1e-6 ? 1 : 0
+        : undefined
     })));
     if (part === 'shell' || part === 'drawer') {
       const keys = model.assembly.filter(item => item.part === 'key' && item.owner === part);
@@ -630,7 +637,7 @@ export function shelfManufacturingSets(model: ReturnType<typeof createShelfManuf
         }).length;
         const copies = part !== 'drawer' || model.resolved.mixedRows ? 1 : model.distinctUpper ? model.resolved.drawerUnits / 2 : model.resolved.drawerUnits;
         for (let i = 0; i < count * copies; i++) pieces.push({
-          name: item.name, geometry: item.printGeometry, size: item.size, key: true
+          name: item.name, geometry: item.printGeometry, size: item.size, key: true, parallelAxis: undefined
         });
       }
     }

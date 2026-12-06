@@ -305,7 +305,7 @@ export interface GlobalSettings {
 }
 
 export type ProjectType = 'insert' | 'shelf-storage';
-export interface ShelfProjectOptions { depth: number; labelWindow: boolean; openShellBack?: boolean; drawerColor?: string; handleColor?: string; shellColor?: string; trimColor?: string; jointStyle?: 'lap-keys' | 'divider-dovetail'; }
+export interface ShelfProjectOptions { depth: number; labelWindow: boolean; openShellBack?: boolean; drawerColor?: string; handleColor?: string; shellColor?: string; trimColor?: string; jointStyle?: 'lap-keys' | 'seated-keys' | 'divider-dovetail'; }
 
 export interface Project {
   shelfOptions?: ShelfProjectOptions;

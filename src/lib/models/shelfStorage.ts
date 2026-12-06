@@ -88,7 +88,7 @@ export const MIN_STACK_SOCKET_WEB = 1.2;
 // Keep custom sides thinner than the fixed frontal wall and guide lead-in.
 export const MAX_SHELF_DRAWER_WALL_OVERRIDE = 6;
 export function minimumShelfDrawerWallOverride(jointStyle: ShelfManufacturingSettings['jointStyle']) {
-  return jointStyle === 'lap-keys' ? 2 : 1.2;
+  return jointStyle === 'lap-keys' || jointStyle === 'seated-keys' ? 2 : 1.2;
 }
 const JOINT_HEIGHT = 2.4, JOINT_NECK = 27, JOINT_HEAD = 30, JOINT_GAP = 0.2, HANDLE_GAP = 0.25;
 const { cuboid, polygon } = jscad.primitives;
@@ -103,7 +103,7 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
       errors.push(`Choose a divider count from 0 to ${max}.`);
   }
   const drawerWall = p.drawerWallOverride ?? (p.extraCavityWidth === undefined ? p.drawerWall
-    : p.manufacturing?.jointStyle === 'lap-keys' ? KALLAX_MODULAR_DRAWER_WALL : defaultShelfDrawerParams.drawerWall);
+    : p.manufacturing?.jointStyle === 'lap-keys' || p.manufacturing?.jointStyle === 'seated-keys' ? KALLAX_MODULAR_DRAWER_WALL : defaultShelfDrawerParams.drawerWall);
   const minimumDrawerWall = minimumShelfDrawerWallOverride(p.manufacturing?.jointStyle);
   if (p.drawerWallOverride !== undefined && (!Number.isFinite(drawerWall) || drawerWall < minimumDrawerWall || drawerWall > MAX_SHELF_DRAWER_WALL_OVERRIDE))
     errors.push(`Drawer wall thickness: choose a value between ${minimumDrawerWall} and ${MAX_SHELF_DRAWER_WALL_OVERRIDE} mm.`);
