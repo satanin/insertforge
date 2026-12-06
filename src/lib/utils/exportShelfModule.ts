@@ -1,4 +1,5 @@
 import stl from '@jscad/stl-serializer';
+import jscad from '@jscad/modeling';
 import threemf from '@jscad/3mf-serializer';
 import type { ShelfModule } from '$lib/models/shelfStorage';
 import { createShelfDrawerParts, shelfPrintGeometry, type ShelfPartId } from '$lib/models/shelfStorage';
@@ -6,8 +7,21 @@ import type { CardSize } from '$lib/types/project';
 import { group3mf } from './group3mf';
 import { sanitizeExportName } from './exportNames';
 import { createShelfFrame } from '$lib/models/shelfFrame';
-import { createShelfManufacturing, shelfCornerSamplePlate, shelfDividerRearReplacement, shelfManufacturingSets, shelfClosedFrontSample } from '$lib/models/shelfManufacturing';
+import { createShelfManufacturing, defaultShelfManufacturing, shelfCornerSamplePlate, shelfDividerRearReplacement, shelfManufacturingSets, shelfClosedFrontSample } from '$lib/models/shelfManufacturing';
+import { buildShelfPlatesExport } from './exportShelfProject';
 import { prepareShelfMesh } from './prepareShelfMesh';
+import type { Geom3 } from '@jscad/modeling/src/geometries/types';
+import type { ShelfManufacturingSettings } from '$lib/models/shelfManufacturing';
+import { packShelfPrintPieces } from '$lib/models/shelfPlatePacking';
+
+async function singlePartPlate(geometry: Geom3, settings: ShelfManufacturingSettings, name: string, part: 'shell' | 'drawer') {
+  const [min, max] = jscad.measurements.measureBoundingBox(geometry);
+  const size = max.map((value, axis) => value - min[axis]) as [number, number, number];
+  const [piece] = packShelfPrintPieces([{ name, geometry, size }], settings);
+  return buildShelfPlatesExport({
+    plates: [{ name, part, pieces: [piece] }], warnings: []
+  }, settings, name);
+}
 
 export async function buildShelfModuleExport(module: ShelfModule, cards: CardSize[], part: ShelfPartId, format: 'stl' | '3mf') {
   if (module.type === 'card-drawer' && module.params.manufacturing?.split && part !== 'handle')
@@ -16,6 +30,11 @@ export async function buildShelfModuleExport(module: ShelfModule, cards: CardSiz
   const geometry = module.type === 'open-frame' ? createShelfFrame(module.params, true)
     : shelfPrintGeometry(createShelfDrawerParts(module.params, cards), part);
   const filename = `${sanitizeExportName(module.name)}-${module.type === 'open-frame' ? 'frame' : part}.${format}`;
+  if (format === '3mf' && module.type === 'card-drawer' && (part === 'shell' || part === 'drawer')) {
+    const settings = { ...defaultShelfManufacturing, ...module.params.manufacturing };
+    const result = await singlePartPlate(geometry, settings, module.name, part);
+    return { filename, blob: result.blob };
+  }
   const blob = format === 'stl'
     ? new Blob(stl.serialize({ binary: true }, geometry))
     : await group3mf(new Blob(threemf.serialize({ unit: 'millimeter', metadata: true, compress: true }, geometry)), []);
@@ -46,6 +65,18 @@ export async function buildShelfManufacturingExport(module: ShelfModule, cards: 
     if (!set || !set.fits) throw new Error('The selected set contains a part outside the print volume.');
     const geometry = set.pieces.map(piece => prepareShelfMesh(piece.geometry));
     const filename = `${sanitizeExportName(module.name)}-${set.part}-${module.params.depth}mm-${set.part === 'drawer' ? model.settings.jointStyle : 'set'}.${format}`;
+    if (format === '3mf' && (set.part === 'shell' || set.part === 'drawer')) {
+      const plates = Array.from({ length: set.plates }, (_, plateIndex) => ({
+        name: `${module.name} · ${set.name} · ${plateIndex + 1}/${set.plates}`,
+        part: set.part,
+        pieces: set.pieces.filter(piece => piece.plateIndex === plateIndex).map(piece => ({
+          name: piece.name,
+          geometry: jscad.transforms.translate([-plateIndex * (model.settings.bedWidth + 20), 0, 0], piece.geometry)
+        }))
+      }));
+      const result = await buildShelfPlatesExport({ plates, warnings: [] }, model.settings, module.name);
+      return { filename, blob: result.blob };
+    }
     const blob = format === 'stl' ? new Blob(stl.serialize({ binary: true }, ...geometry))
       : await group3mf(new Blob(threemf.serialize({ unit: 'millimeter', metadata: true, compress: true }, ...geometry)), []);
     return { filename, blob };
@@ -58,6 +89,10 @@ export async function buildShelfManufacturingExport(module: ShelfModule, cards: 
     ? `-divider-dovetail-${model.resolved.depth}mm-shell`
     : '';
   const filename = `${sanitizeExportName(module.name)}${variant}-${item.id}-x${item.quantity}.${format}`;
+  if (format === '3mf' && (item.part === 'shell' || item.part === 'drawer')) {
+    const result = await singlePartPlate(geometry, model.settings, item.name, item.part);
+    return { filename, blob: result.blob };
+  }
   const blob = format === 'stl' ? new Blob(stl.serialize({ binary: true }, geometry))
     : await group3mf(new Blob(threemf.serialize({ unit: 'millimeter', metadata: true, compress: true }, geometry)), []);
   return { filename, blob };

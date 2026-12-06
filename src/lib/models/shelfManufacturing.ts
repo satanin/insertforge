@@ -566,7 +566,7 @@ function floorKeyBands(width: number, clearance: number, centers = [width * 0.25
 
 function combined(geometries: Geom3[]) {
   return jscad.geometries.geom3.create(geometries.flatMap(g => jscad.geometries.geom3.toPolygons(g)
-    .map(poly => ({ ...poly, color: g.color }))));
+    .map(poly => ({ ...poly, color: g.color ?? poly.color }))));
 }
 export function shelfJointPreview(model: ReturnType<typeof createShelfManufacturing>, separation: number, cotes?: ShelfPreviewCote[]) {
   const travel = Math.max(0, Math.min(50, separation));
@@ -618,14 +618,24 @@ export function shelfBedPreview(item: ShelfManufacturingItem, s: ShelfManufactur
   return combined([bed, margin, part]);
 }
 
+export function shelfPrintBed(s: ShelfManufacturingSettings): Geom3 {
+  const bed = jscad.colors.colorize([0.18, 0.21, 0.25, 1], block(0, 0, -0.8, s.bedWidth, s.bedDepth, 0.6));
+  const grid: Geom3[] = [];
+  for (let x = 10; x < s.bedWidth; x += 10)
+    grid.push(block(x - 0.1, 0, -0.19, 0.2, s.bedDepth, 0.02));
+  for (let y = 10; y < s.bedDepth; y += 10)
+    grid.push(block(0, y - 0.1, -0.19, s.bedWidth, 0.2, 0.02));
+  return combined([bed, ...grid.map(line => jscad.colors.colorize([0.35, 0.39, 0.44, 1], line))]);
+}
+
 export function shelfManufacturingSets(model: ReturnType<typeof createShelfManufacturing>, combineDrawerHandle = false) {
   return (['shell', 'drawer', 'handle', 'divider'] as const).filter(part =>
     (part !== 'handle' || !combineDrawerHandle) && (part !== 'divider' || model.items.some(item => item.part === 'divider'))).map(part => {
     const items = model.items.filter(item => item.part === part || (combineDrawerHandle && part === 'drawer' && item.part === 'handle'));
     const pieces = items.flatMap(item => Array.from({ length: item.quantity }, () => ({
       name: item.name, geometry: item.printGeometry, size: item.size, key: false,
-      parallelAxis: item.part === 'drawer' && Math.abs(item.size[2] - item.assembledSize[2]) < 1e-6
-        ? Math.abs(item.size[0] - item.assembledSize[0]) < 1e-6 ? 1 : 0
+      parallelAxis: (item.part === 'shell' || (item.part === 'drawer' && Math.abs(item.size[2] - item.assembledSize[2]) < 1e-6))
+        ? Math.abs(item.size[0] - item.assembledSize[0]) <= Math.abs(item.size[1] - item.assembledSize[0]) ? 1 : 0
         : undefined
     })));
     if (part === 'shell' || part === 'drawer') {
@@ -647,12 +657,15 @@ export function shelfManufacturingSets(model: ReturnType<typeof createShelfManuf
       id: `set-${part}`, name: part === 'shell' ? 'Shell' : part === 'drawer' ? combineDrawerHandle ? 'Drawer + handle' : 'Drawer' : part === 'divider' ? 'Removable card dividers' : 'Handle',
       part, items, pieces: placed, plates: Math.max(0, ...placed.map(piece => piece.plateIndex)) + 1,
       fits: items.every(item => item.fits),
-      geometry: combined(placed.map((piece, index) => {
+      geometry: combined([
+        ...Array.from({ length: Math.max(0, ...placed.map(piece => piece.plateIndex)) + 1 }, (_, index) =>
+          translate([index * (model.settings.bedWidth + 20), 0, 0], shelfPrintBed(model.settings))),
+        ...placed.map((piece, index) => {
         const color: [number, number, number] | [number, number, number, number] = piece.key ? [0.95, 0.64, 0.25, 1]
           : piece.geometry.color ?? (part === 'handle' ? [0.87, 0.59, 0.34, 1]
           : index % 2 ? [0.52, 0.65, 0.76, 1] : [0.28, 0.39, 0.51, 1]);
         return jscad.colors.colorize(color, piece.geometry);
-      }))
+      })])
     };
   });
 }

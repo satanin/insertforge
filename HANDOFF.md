@@ -1,5 +1,21 @@
 # InsertForge Handoff
 
+- v1.2.53 (2026-12-07): usuario autoriza commit/push del bloque de guías progresivas, placas visibles/centradas y procesos Shell/Drawer0.1. Tercer archivo confirma proceso correcto y Bambu PLA Matte X1C; usuario informa6h28 y358,65g para su shell. Es la referencia vigente de laminado, no validación impresa. Guías/encaje/resistencia y perfil Drawer pendientes de prueba física. Ver [procesos](docs/design/3mf-print-processes.md).
+
+- 2026-12-06: inspeccionado `drawer-1-1-2-shell-380mm-set revision errores.3mf`: proceso Shell0.1 sí guarda0,28/2paredes/2+2capas/5%/200mm/s; filamento efectivo Generic PLA, caudal12mm³/s, densidad1,24 y enfriamiento8s. Muestra anterior: Bambu PLA Matte22mm³/s, densidad1,32 y4s; geometría también distinta (113,62×85,3 frente111,95×82,6). Relleno efectivo Cubic por sustitución. No comparar tiempos/peso sin igualar geometría y filamento. Próximo paso: nuevo export corregido, elegir Bambu PLA Matte para X1C0,4 y volver a laminar.
+
+- 2026-12-06: usuario lamina su shell en Bambu Studio: total8h22, impresión8h14, preparación7m22 y314,79g. Sustituye como referencia de su archivo la estimación local6h15/332g, que no es comparable ni validada para su export. Pendiente comparar el 3MF guardado por el usuario con configuración efectiva tras los avisos; no atribuir toda la diferencia al relleno sin comprobarlo.
+
+- 2026-12-06: revisión tras avisos de Bambu Studio: relleno rectilíneo usa `zig-zag` (no `rectilinear`), preset incrustado hereda Extra Draft X1C instalado y nombres de objetos/placas sin caracteres de archivo prohibidos. Pendiente reapertura del nuevo 3MF por el usuario; las estimaciones previas requieren volver a laminar con el patrón corregido.
+
+- 2026-12-06: carga de proceso en Bambu Studio: se añade preset de proyecto `Metadata/process_settings_1.config` y lista de ajustes de proceso modificados. Antes sólo se guardaban valores planos con lista vacía. Pendiente comprobar apertura del nuevo 3MF en la GUI del usuario.
+
+- 2026-12-06: placa cuadriculada visible en fabricación; conjuntos centrados por placa, shells paralelas y llaves delante en filas cuando caben sin añadir placas. Preview y 3MF comparten colocación; la placa visual no se exporta como pieza. Pendiente valoración visual del usuario.
+
+- 2026-12-06: usuario prioriza velocidad/ahorro para pruebas. Procesos separados `Insertforge Kallax Shell v0.1` y `Insertforge Kallax Drawer v0.1`, 2 paredes y5% rectilíneo; Shell2/2 capas, Drawer3/3. Proyecto mixto conserva ajustes por objeto. Pendiente impresión y resistencia. Ver [proceso](docs/design/3mf-print-processes.md).
+
+- 2026-12-06: guía interior de shell con entrada lateral progresiva a 45° para imprimir la sección delantera sobre el borde frontal, encajes hacia arriba. Recorta la guía rectangular anterior, sin adelantar su inicio ni bajar su cara inferior. Pendiente laminado e impresión con el cajón ya impreso.
+
 - v1.2.52 (2026-12-06): usuario aprueba Keys only impreso y colocación paralela, y autoriza commit/push. Pruebas geométricas/export y check correctos. Carga/flexión pendientes de confirmación.
 
 - 2026-12-06: usuario aprueba la colocación en paralelo de las piezas grandes. Empaquetado de cajones suelo abajo prioriza ejes longitudinales paralelos si no añade placas. Conserva margen, separación de 6 mm y apoyo sobre cama; preview y export comparten colocación.

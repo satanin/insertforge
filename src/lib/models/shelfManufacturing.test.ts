@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import jscad from '@jscad/modeling';
-import { createShelfManufacturing, createSlottedShelfDividers, defaultShelfManufacturing, resolveShelfManufacturing, shelfCornerSamplePlate, shelfDividerRearReplacement, shelfManufacturingSets, shelfClosedFrontSample } from './shelfManufacturing';
+import { createShelfManufacturing, createSlottedShelfDividers, defaultShelfManufacturing, resolveShelfManufacturing, shelfCornerSamplePlate, shelfDividerRearReplacement, shelfManufacturingSets, shelfClosedFrontSample, shelfPrintBed } from './shelfManufacturing';
 import { createShelfDrawerParts, createShelfPreview, defaultShelfDrawerParams, mixedShelfDrawerRowParams, type ShelfPreviewCote } from './shelfStorage';
 import { buildShelfManufacturingExport, buildShelfModuleExport, buildShelfCornerSampleExport } from '$lib/utils/exportShelfModule';
 import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
@@ -19,6 +19,33 @@ const bounds = jscad.measurements.measureBoundingBox;
 const generalize = jscad.modifiers.generalize as unknown as (options: { snap: boolean; triangulate: boolean; simplify?: boolean }, geometry: Geom3) => Geom3;
 
 describe('depth section manufacturing', () => {
+  it('places real shell sections in parallel behind two centred rows of keys', () => {
+    const model = createShelfManufacturing(params, cards);
+    const set = shelfManufacturingSets(model).find(set => set.part === 'shell')!;
+    const shells = set.pieces.filter(piece => !piece.key);
+    const keys = set.pieces.filter(piece => piece.key);
+    expect(shells).toHaveLength(2);
+    expect(keys).toHaveLength(8);
+    expect(shells[0].bounds[0][1]).toBeCloseTo(shells[1].bounds[0][1]);
+    expect(new Set(keys.map(piece => piece.bounds[0][1].toFixed(3))).size).toBe(2);
+    expect(Math.max(...keys.map(piece => piece.bounds[1][1])) + 6).toBeCloseTo(shells[0].bounds[0][1], 3);
+    const allMin = Math.min(...set.pieces.map(piece => piece.bounds[0][0]));
+    const allMax = Math.max(...set.pieces.map(piece => piece.bounds[1][0]));
+    expect((allMin + allMax) / 2).toBeCloseTo(model.settings.bedWidth / 2, 3);
+  });
+
+  it('renders a gridded bed below print Z without putting it into export pieces', () => {
+    const bed = shelfPrintBed(defaultShelfManufacturing);
+    expect(bounds(bed)[1][2]).toBeLessThan(0);
+    const colours = new Set(jscad.geometries.geom3.toPolygons(bed).map(polygon => polygon.color?.join(',')));
+    expect(colours.has('0.18,0.21,0.25,1')).toBe(true);
+    expect(colours.has('0.35,0.39,0.44,1')).toBe(true);
+    const model = createShelfManufacturing({ ...params, depth: 80 }, cards);
+    const set = shelfManufacturingSets(model).find(set => set.part === 'shell')!;
+    expect(bounds(set.geometry)[0][2]).toBeLessThan(0);
+    expect(set.pieces.every(piece => piece.bounds[0][2] >= 0)).toBe(true);
+    expect(jscad.geometries.geom3.toPolygons(set.geometry).some(polygon => polygon.color?.join(',') === '0.18,0.21,0.25,1')).toBe(true);
+  });
   it('joins floor-down drawer sections with the existing seated keys and full-thickness floor edges', () => {
     const config = {
       ...params, slottedDividerSlots: true,

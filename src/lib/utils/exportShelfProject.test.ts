@@ -153,6 +153,10 @@ it('exports every module on named Bambu plates with eight keys per split shell',
     expect(print.default_acceleration).toEqual(['10000']);
     expect(print.outer_wall_speed).toEqual(['200']);
     expect(print.inner_wall_speed).toEqual(['200']);
+    expect(print.print_settings_id).toContain('Extra Draft');
+    expect(config).toContain('<metadata key="top_surface_speed" value="200"/>');
+    expect(config).toContain('<metadata key="top_surface_speed" value="150"/>');
+    expect(config).toContain('<metadata key="sparse_infill_density" value="5%"/>');
     expect(print.layer_height).toBe('0.28');
     expect(print.printable_area).toEqual(['0x0', '250x0', '250x250', '0x250']);
   } finally { await reader.close(); }

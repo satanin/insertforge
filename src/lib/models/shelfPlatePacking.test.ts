@@ -12,6 +12,26 @@ function piece(name: string, width: number, depth: number, parallel = true) {
 }
 
 describe('parallel drawer packing', () => {
+  it('centres parallel shells and two rows of keys together on the plate', () => {
+    const settings = { ...defaultShelfManufacturing, bedWidth: 256, bedDepth: 256, margin: 3 };
+    const packed = packShelfPrintPieces([
+      { ...piece('front shell', 85, 114), parallelAxis: 1, key: false },
+      { ...piece('rear shell', 85, 114), parallelAxis: 1, key: false },
+      ...Array.from({ length: 8 }, (_, index) => ({ ...piece(`key ${index}`, 32, 14, false), key: true }))
+    ], settings);
+    const min = [0, 1].map(axis => Math.min(...packed.map(piece => piece.bounds[0][axis])));
+    const max = [0, 1].map(axis => Math.max(...packed.map(piece => piece.bounds[1][axis])));
+    expect((min[0] + max[0]) / 2).toBeCloseTo(128);
+    expect((min[1] + max[1]) / 2).toBeCloseTo(128);
+    expect(packed.every(piece => piece.plateIndex === 0)).toBe(true);
+    const keys = packed.filter(piece => piece.key);
+    const shells = packed.filter(piece => !piece.key);
+    expect(new Set(keys.map(piece => piece.bounds[0][1])).size).toBe(2);
+    expect(Math.max(...keys.map(piece => piece.bounds[1][1])) + 6).toBeCloseTo(shells[0].bounds[0][1]);
+    expect(shells[0].bounds[0][1]).toBeCloseTo(shells[1].bounds[0][1]);
+    expect(shells[0].size).toEqual(shells[1].size);
+  });
+
   it('aligns the long axes while preserving margins, gaps and bed contact', () => {
     const settings = { ...defaultShelfManufacturing, bedWidth: 250, bedDepth: 250 };
     const packed = packShelfPrintPieces([

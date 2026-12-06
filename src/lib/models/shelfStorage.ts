@@ -297,20 +297,27 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], 
   const tracks = r.bottomTracks ? [drawerX, drawerX + w - r.trackWidth].map(x => sideProfile(x, r.trackWidth, [
     [0, s], [p.depth - s, s], [p.depth - s, s + r.trackHeight], [4, s + r.trackHeight], [0, s + 0.2]
   ])) : [];
-  // Capture the existing side-wall tops, without adding ledges to the drawer.
-  // Start behind the tall front transition; extraction moves that transition
-  // away from the lips. Join the back wall for rear-face-down printing.
+  // Keep the guide entirely behind the printed drawer's tall front transition.
+  // Its reach grows at 45 degrees from the side wall for front-rim-down
+  // printing. The taper removes material from the former rectangular guide.
   const lipReach = r.sideGap + p.drawerWall;
   // Both bearing faces are flat. Keep the full root thickness through the tip
   // so the upper surface can support a future tier without weakening the root.
-  const lipPoints: [number, number][] = [
-    [s - 0.1, r.lipZ], [s + lipReach, r.lipZ],
-    [s + lipReach, r.lipZ + r.lipRootThickness],
-    [s - 0.1, r.lipZ + r.lipRootThickness]
-  ];
-  const leftLip = alongY(polygon({ points: lipPoints }), r.lipStart, p.depth - skin + 0.1);
-  const rightLip = alongY(polygon({ points: lipPoints.map(([x, z]): [number, number] => [r.bodyWidth - skin + s - x, z]).reverse() }),
-    r.lipStart, p.depth - skin + 0.1);
+  function createLip(start: number, right = false): Geom3 {
+    const end = p.depth - skin + 0.1;
+    if (start >= end) return jscad.geometries.geom3.create();
+    const leadLength = Math.min(lipReach, end - start);
+    const points: [number, number][] = [
+      [s - 0.1, start], [s, start], [s + leadLength, start + leadLength],
+      ...(start + leadLength < end ? [[s + leadLength, end] as [number, number]] : []),
+      [s - 0.1, end]
+    ];
+    const footprint = right ? points.map(([x, y]): [number, number] =>
+      [r.bodyWidth - skin + s - x, y]).reverse() : points;
+    return translate([0, 0, r.lipZ], extrudeLinear({ height: r.lipRootThickness }, polygon({ points: footprint })));
+  }
+  const leftLip = createLip(r.lipStart);
+  const rightLip = createLip(r.lipStart, true);
   const standardLips = union(leftLip, rightLip);
   const guideLips = r.fullHeightWalls && !r.compactPair ? jscad.geometries.geom3.create() : standardLips;
   const male: Geom3[] = [], female: Geom3[] = [];
@@ -364,11 +371,10 @@ export function createShelfDrawerParts(p: ShelfDrawerParams, cards: CardSize[], 
     return [{ z: row * r.cellHeight, start: config.lipStart }];
   });
   const shellGuides = mixedGuides?.map(({ z, start }) => translate([0, 0, z], union(
-    alongY(polygon({ points: lipPoints }), start, p.depth - skin + 0.1),
-    alongY(polygon({ points: lipPoints.map(([x, h]): [number, number] => [r.bodyWidth - skin + s - x, h]).reverse() }), start, p.depth - skin + 0.1)
+    createLip(start), createLip(start, true)
   ))) ?? guideTiers.map(z => translate([0, 0, z], standardLips));
   const cutawayGuides = mixedGuides?.map(({ z, start }) => translate([0, 0, z],
-    alongY(polygon({ points: lipPoints }), start, p.depth - skin + 0.1)))
+    createLip(start)))
     ?? guideTiers.map(z => translate([0, 0, z], leftLip));
   const shellBase = union(floor, leftWall, rightWall, back, roof, ...middleFloor, ...tracks, ...upperTracks,
     ...shellGuides, ...male);

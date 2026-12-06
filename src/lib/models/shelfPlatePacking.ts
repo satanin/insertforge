@@ -1,5 +1,6 @@
 import jscad from '@jscad/modeling';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
+import type { BoundingBox } from '@jscad/modeling/src/measurements/types';
 import type { ShelfManufacturingSettings } from './shelfManufacturing';
 
 interface Rect { x: number; y: number; w: number; h: number }
@@ -22,18 +23,61 @@ function reserve(free: Rect[], used: Rect): Rect[] {
 
 /** Rectangle packing with lateral pockets and Z-only quarter turns. No change
  * to bed contact faces, print Z or the manufactured solids. */
-export function packShelfPrintPieces<T extends { geometry: Geom3; size: [number, number, number]; parallelAxis?: number }>(pieces: T[], settings: ShelfManufacturingSettings) {
+export function packShelfPrintPieces<T extends { geometry: Geom3; size: [number, number, number]; parallelAxis?: number; key?: boolean }>(pieces: T[], settings: ShelfManufacturingSettings) {
   const baseline = packPieces(pieces, settings);
-  if (pieces.filter(piece => piece.parallelAxis !== undefined).length < 2) return baseline.pieces;
   const plateCount = (result: typeof baseline) => Math.max(0, ...result.pieces.map(piece => piece.plateIndex)) + 1;
-  const candidates = [0, 1].map(axis => packPieces(pieces, settings, axis))
+  const candidates = pieces.filter(piece => piece.parallelAxis !== undefined).length < 2 ? [] : [0, 1].map(axis => packPieces(pieces, settings, axis))
     .filter(result => result.valid && plateCount(result) <= plateCount(baseline));
   candidates.sort((a, b) => plateCount(a) - plateCount(b));
-  return candidates[0]?.pieces ?? baseline.pieces;
+  const keys = pieces.filter(piece => piece.key);
+  const bodies = pieces.filter(piece => !piece.key);
+  let selected = candidates[0]?.pieces ?? baseline.pieces;
+  if (keys.length && bodies.length > 1 && bodies.every(piece => piece.parallelAxis !== undefined)) {
+    const parallelLayouts = [1, 0].map(axis => packPieces(bodies, settings, axis));
+    parallelLayouts.sort((a, b) => Math.max(...a.pieces.map(piece => piece.bounds[1][0])) - Math.max(...b.pieces.map(piece => piece.bounds[1][0])));
+    for (const main of parallelLayouts) {
+      if (!main.valid || plateCount(main) !== 1) continue;
+      const mainWidth = Math.max(...main.pieces.map(piece => piece.bounds[1][0])) - settings.margin;
+      const mainDepth = Math.max(...main.pieces.map(piece => piece.bounds[1][1])) - settings.margin;
+      const small = packPieces(keys, { ...settings, bedWidth: mainWidth + 2 * settings.margin }, undefined, true);
+      if (!small.valid || plateCount(small) !== 1) continue;
+      const keyDepth = Math.max(...small.pieces.map(piece => piece.bounds[1][1])) - settings.margin;
+      const keyWidth = Math.max(...small.pieces.map(piece => piece.bounds[1][0])) - settings.margin;
+      if (mainDepth + GAP + keyDepth > settings.bedDepth - 2 * settings.margin + EPS) continue;
+      selected = [
+        ...main.pieces.map(piece => shiftPiece(piece, 0, keyDepth + GAP)),
+        ...small.pieces.map(piece => shiftPiece(piece, (mainWidth - keyWidth) / 2, 0))
+      ];
+      break;
+    }
+  }
+  const extents = new Map<number, { minX: number; minY: number; maxX: number; maxY: number }>();
+  for (const piece of selected) {
+    const previous = extents.get(piece.plateIndex);
+    extents.set(piece.plateIndex, {
+      minX: Math.min(previous?.minX ?? Infinity, piece.bounds[0][0]),
+      minY: Math.min(previous?.minY ?? Infinity, piece.bounds[0][1]),
+      maxX: Math.max(previous?.maxX ?? -Infinity, piece.bounds[1][0]),
+      maxY: Math.max(previous?.maxY ?? -Infinity, piece.bounds[1][1])
+    });
+  }
+  return selected.map(piece => {
+    const box = extents.get(piece.plateIndex)!;
+    if (box.maxX - box.minX > settings.bedWidth - 2 * settings.margin + EPS ||
+      box.maxY - box.minY > settings.bedDepth - 2 * settings.margin + EPS) return piece;
+    return shiftPiece(piece,
+      piece.plateIndex * (settings.bedWidth + 20) + settings.bedWidth / 2 - (box.minX + box.maxX) / 2,
+      settings.bedDepth / 2 - (box.minY + box.maxY) / 2);
+  });
+}
+
+function shiftPiece<T extends { geometry: Geom3; bounds: BoundingBox }>(piece: T, x: number, y: number) {
+  const geometry = jscad.transforms.translate([x, y, 0], piece.geometry);
+  return { ...piece, geometry, bounds: jscad.measurements.measureBoundingBox(geometry) };
 }
 
 function packPieces<T extends { geometry: Geom3; size: [number, number, number]; parallelAxis?: number }>(
-  pieces: T[], settings: ShelfManufacturingSettings, parallelAxis?: number
+  pieces: T[], settings: ShelfManufacturingSettings, parallelAxis?: number, keepRotation = false
 ) {
   const width = settings.bedWidth - 2 * settings.margin, depth = settings.bedDepth - 2 * settings.margin;
   if (width <= 0 || depth <= 0) throw new Error('Bed margin leaves no usable print area.');
@@ -43,6 +87,7 @@ function packPieces<T extends { geometry: Geom3; size: [number, number, number];
     let best: { plate: number; rect: Rect; rotate: boolean; short: number; long: number } | undefined;
     function search(plate: number) {
       for (const free of beds[plate]) for (const rotate of [false, true]) {
+        if (keepRotation && rotate) continue;
         if (piece.parallelAxis !== undefined && parallelAxis !== undefined) {
           if (rotate !== (piece.parallelAxis !== parallelAxis)) continue;
         }

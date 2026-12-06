@@ -5,17 +5,22 @@ import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { Project } from '$lib/types/project';
 import { createShelfFrame } from '$lib/models/shelfFrame';
 import { shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
-import { createShelfManufacturing, defaultShelfManufacturing, fitShelfPrint, shelfManufacturingSets,
+import { createShelfManufacturing, defaultShelfManufacturing, fitShelfPrint, shelfManufacturingSets, shelfPrintBed,
   type ShelfManufacturingSettings } from '$lib/models/shelfManufacturing';
 import { getProjectCardSizes } from './projectCards';
 import { prepareShelfMesh } from './prepareShelfMesh';
 import { group3mf } from './group3mf';
 import { sanitizeExportName } from './exportNames';
-import { bambuPlateConfiguration } from './bambu3mfConfig';
+import { bambuPlateConfiguration, bambuEmbeddedProcess } from './bambu3mfConfig';
+import kallaxProcesses from '$lib/data/bambuKallaxProcesses.json';
 import { resolveShelfDrawer, type ShelfModule } from '$lib/models/shelfStorage';
 
 const escapeXml = (text: string) => text.replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char]!);
+
+// Studio applies filename validation to object and plate display names too.
+const bambuDisplayName = (name: string) => name.replace(/&(?:lt|gt|amp|quot|apos);/g, '-')
+  .replace(/[<>:/\\|?*"]/g, '-').replace(/[\r\n\t]/g, ' ').trim() || 'InsertForge part';
 
 interface ProjectPlate {
   name: string;
@@ -32,9 +37,7 @@ function plateOffset(index: number, count: number, settings: ShelfManufacturingS
 export function shelfProjectPreview(plan: ReturnType<typeof planShelfProjectPlates>, settings: ShelfManufacturingSettings) {
   const geometries = plan.plates.flatMap((plate, index) => {
     const offset = plateOffset(index, plan.plates.length, settings);
-    const bed = jscad.primitives.cuboid({ size: [settings.bedWidth, settings.bedDepth, 0.5],
-      center: [settings.bedWidth / 2, settings.bedDepth / 2, -0.75] });
-    return [jscad.colors.colorize([0.18, 0.22, 0.28, 1], jscad.transforms.translate(offset, bed)),
+    return [jscad.transforms.translate(offset, shelfPrintBed(settings)),
       ...plate.pieces.map(piece => {
         const color = piece.name.toLowerCase().includes('key') && piece.name.toLowerCase().includes('mm section')
           ? [0.95, 0.64, 0.25, 1] : piece.geometry.color ?? (index % 2 ? [0.52, 0.65, 0.76, 1] : [0.28, 0.39, 0.51, 1]);
@@ -42,7 +45,7 @@ export function shelfProjectPreview(plan: ReturnType<typeof planShelfProjectPlat
       })];
   });
   return jscad.geometries.geom3.create(geometries.flatMap(geometry => jscad.geometries.geom3.toPolygons(geometry)
-    .map(polygon => ({ ...polygon, color: geometry.color }))));
+    .map(polygon => ({ ...polygon, color: geometry.color ?? polygon.color }))));
 }
 
 export function planShelfProjectPlates(project: Project, settings: ShelfManufacturingSettings) {
@@ -123,15 +126,24 @@ export async function buildShelfProjectExport(project: Project, settings: ShelfM
 
 /** Shared plate metadata writer, also used by standalone accessory sets. */
 export async function buildShelfPlatesExport(plan: { plates: ProjectPlate[]; warnings: string[] }, settings: ShelfManufacturingSettings, name: string, project?: Project) {
+  const firstPart = plan.plates[0]?.part;
+  const sharedPart = (firstPart === 'shell' || firstPart === 'drawer') && plan.plates.every(plate => plate.part === firstPart)
+    ? firstPart : undefined;
   const objects = plan.plates.flatMap((plate, index) => plate.pieces.map(piece => ({
-    ...piece, plate: index,
+    ...piece, name: bambuDisplayName(piece.name), plate: index, part: plate.part,
     geometry: prepareShelfMesh(jscad.transforms.translate(plateOffset(index, plan.plates.length, settings), piece.geometry))
   })));
   const archive = await group3mf(new Blob(threemf.serialize({ unit: 'millimeter', metadata: true, compress: true },
     ...objects.map(object => object.geometry))), []);
-  const modelSettings = `<?xml version="1.0" encoding="UTF-8"?><config>${objects.map((object, index) =>
-    `<object id="${index + 1}"><metadata key="name" value="${escapeXml(object.name)}"/><metadata key="extruder" value="1"/></object>`).join('')}${plan.plates.map((plate, index) =>
-    `<plate><metadata key="plater_id" value="${index + 1}"/><metadata key="plater_name" value="${escapeXml(plate.name)}"/><metadata key="locked" value="false"/>${objects.flatMap((object, objectIndex) => object.plate === index ? [
+  const modelSettings = `<?xml version="1.0" encoding="UTF-8"?><config>${objects.map((object, index) => {
+    const part = object.part;
+    const profile = part === 'shell' || part === 'drawer' ? kallaxProcesses[part] : undefined;
+    const overrides = !sharedPart && profile ? Object.entries(profile.settings)
+      .filter(([key]) => !key.startsWith('brim_'))
+      .map(([key, value]) => `<metadata key="${key}" value="${escapeXml(Array.isArray(value) ? value[0] : value)}"/>`).join('') : '';
+    return `<object id="${index + 1}"><metadata key="name" value="${escapeXml(object.name)}"/><metadata key="extruder" value="1"/>${overrides}</object>`;
+  }).join('')}${plan.plates.map((plate, index) =>
+    `<plate><metadata key="plater_id" value="${index + 1}"/><metadata key="plater_name" value="${escapeXml(bambuDisplayName(plate.name))}"/><metadata key="locked" value="false"/>${objects.flatMap((object, objectIndex) => object.plate === index ? [
       `<model_instance><metadata key="object_id" value="${objectIndex + 1}"/><metadata key="instance_id" value="0"/><metadata key="identify_id" value="${objectIndex + 1}"/></model_instance>`] : []).join('')}</plate>`).join('')}</config>`;
   const reader = new ZipReader(new BlobReader(archive));
   const writer = new ZipWriter(new BlobWriter('model/3mf'));
@@ -150,7 +162,8 @@ export async function buildShelfPlatesExport(plan: { plates: ProjectPlate[]; war
       } else await writer.add(entry.filename, new BlobReader(await entry.getData!(new BlobWriter())));
     }
     await writer.add('Metadata/model_settings.config', new TextReader(modelSettings));
-    await writer.add('Metadata/project_settings.config', new TextReader(JSON.stringify(bambuPlateConfiguration(settings))));
+    await writer.add('Metadata/project_settings.config', new TextReader(JSON.stringify(bambuPlateConfiguration(settings, sharedPart))));
+    await writer.add('Metadata/process_settings_1.config', new TextReader(JSON.stringify(bambuEmbeddedProcess(settings, sharedPart))));
     if (project) await writer.add('Metadata/insertforge-project.json', new TextReader(JSON.stringify(project, null, 2)));
     return { blob: await writer.close(), filename: `${sanitizeExportName(name)}-all-parts.3mf`,
       plateCount: plan.plates.length, printRuns: plan.plates.reduce((total, plate) => total + (plate.quantity ?? 1), 0), warnings: plan.warnings };

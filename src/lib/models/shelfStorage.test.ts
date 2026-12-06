@@ -13,6 +13,40 @@ const overlap = (a: Geom3, b: Geom3) => volume(jscad.booleans.intersect(a, b));
 const move = (g: Geom3, x: number, y: number, z: number) => jscad.transforms.translate([x, y, z], g);
 
 describe('modular shelf card drawer', () => {
+  it('grows the guide from the wall at 45 degrees inside its previous footprint', () => {
+    const { guideLips, resolved: r } = createShelfDrawerParts(defaults, cards);
+    const reach = r.sideGap + defaults.drawerWall;
+    const end = defaults.depth - r.shellSkin + 0.1;
+    const oldGuides = jscad.booleans.union(...[
+      r.panelThickness - 0.1, r.bodyWidth - r.shellSkin - reach
+    ].map(x => jscad.primitives.cuboid({
+      size: [reach + 0.1, end - r.lipStart, r.lipRootThickness],
+      center: [x + (reach + 0.1) / 2, (r.lipStart + end) / 2, r.lipZ + r.lipRootThickness / 2]
+    })));
+    expect(volume(jscad.booleans.subtract(guideLips, oldGuides))).toBeLessThan(1e-5);
+    expect(volume(guideLips)).toBeLessThan(volume(oldGuides));
+    for (const mirrored of [false, true]) {
+      const sample = (distance: number, travel: number) => {
+        const x = mirrored ? r.bodyWidth - r.shellSkin - distance : r.panelThickness + distance;
+        return jscad.primitives.cuboid({
+          size: [0.1, 0.1, 0.1],
+          center: [x, r.lipStart + travel, r.lipZ + r.lipRootThickness / 2]
+        });
+      };
+      expect(overlap(guideLips, sample(reach * 0.75, reach * 0.25))).toBeLessThan(1e-5);
+      expect(overlap(guideLips, sample(reach * 0.25, reach * 0.75))).toBeCloseTo(0.001);
+      expect(overlap(guideLips, sample(reach - 0.2, reach + 0.2))).toBeCloseTo(0.001);
+    }
+  });
+
+  it('clears the existing tall drawer front through the complete sliding travel with tapered guides', () => {
+    const { shell, drawer, drawerOffset, resolved: r } = createShelfDrawerParts(defaults, cards);
+    const [x, y, z] = drawerOffset;
+    for (let distance = 0; distance <= r.drawerDepth; distance += 5) {
+      expect(overlap(shell, move(drawer, x, y - distance, z)), `at ${distance} mm travel`).toBeLessThan(1e-5);
+    }
+  }, 15000);
+
   it('colours the drawer and handle independently without changing dimensions or solids', () => {
     const base = createShelfDrawerParts(defaults, cards);
     const coloured = createShelfDrawerParts({ ...defaults, drawerColor: '#22cc66', handleColor: '#ff4455', shellColor: '#102030' }, cards);
