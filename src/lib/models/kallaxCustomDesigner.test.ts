@@ -3,15 +3,135 @@ import { describe, expect, it } from 'vitest';
 import {
   childLevel,
   createCustomDesigner,
+  effectiveDrawerOptions,
+  effectiveShellOptions,
   enterInterior,
+  inheritIndividualOptions,
   parseCustomDesigner,
+  reflowInteriors,
   removeInterior,
   replaceLevelLayout,
-  resizeCustomDesigner
+  resizeCustomDesigner,
+  setIndividualOption
 } from './kallaxCustomDesigner';
 import { KALLAX_REFERENCE } from './shelfReference';
 
 describe('Custom Designer shell document', () => {
+  it('does not rescale coordinates when only the inheritance mode changes', () => {
+    let data = enterInterior(
+      resizeCustomDesigner(createCustomDesigner(), 335.123, 333.987),
+      null,
+      'shell-1',
+      'drawers'
+    );
+    const level = data.interiors!.levels[0];
+    const split = splitRegion(level.layout, {
+      regionId: level.layout.regions[0].id,
+      axis: 'x',
+      ratio: 1 / 3,
+      gap: 0,
+      firstId: 'a',
+      secondId: 'b',
+      separatorId: 's'
+    });
+    if (!split.ok) throw new Error('Split failed');
+    data = replaceLevelLayout(data, 'drawers', split.layout);
+    const before = data.interiors!.levels[0].layout.regions.map((r) => r.rect);
+    for (let i = 0; i < 30; i++) data = setIndividualOption(data, 'drawers', 'a', 'drawerWall', i % 2 ? undefined : 2);
+    expect(data.interiors!.levels[0].layout.regions.map((r) => r.rect)).toEqual(before);
+  });
+  it('keeps shell exceptions through global changes and restores inheritance per parameter', () => {
+    let data = createCustomDesigner();
+    const split = splitRegion(data.layout, {
+      regionId: 'shell-1',
+      axis: 'x',
+      gap: 0,
+      firstId: 'a',
+      secondId: 'b',
+      separatorId: 's'
+    });
+    if (!split.ok) throw new Error('Split failed');
+    data = replaceLevelLayout(data, null, split.layout);
+    data = setIndividualOption(data, null, 'a', 'wallThickness', 4);
+    expect(data.version).toBe(3);
+    data = reflowInteriors({ ...data, wallThickness: 5 });
+    expect(data.layout.regions.map((r) => r.insets.left)).toEqual([4, 5]);
+    data = setIndividualOption(data, null, 'a', 'shelfThickness', 6);
+    data = setIndividualOption(data, null, 'a', 'wallThickness', undefined);
+    expect(effectiveShellOptions(data, 'a')).toEqual({ wallThickness: 5, shelfThickness: 6 });
+    expect(data.overrides!.shells).toEqual([{ regionId: 'a', shelfThickness: 6 }]);
+    expect(parseCustomDesigner(JSON.parse(JSON.stringify(data)))).toEqual(data);
+  });
+  it('keeps drawer exceptions independent, updates inherited parameters and uses effective depth reserves', () => {
+    let data = enterInterior(createCustomDesigner(), null, 'shell-1', 'drawers');
+    const first = data.interiors!.levels[0].layout.regions[0];
+    const split = splitRegion(data.interiors!.levels[0].layout, {
+      regionId: first.id,
+      axis: 'x',
+      gap: 0,
+      firstId: 'a',
+      secondId: 'b',
+      separatorId: 's'
+    });
+    if (!split.ok) throw new Error('Split failed');
+    data = replaceLevelLayout(data, 'drawers', split.layout);
+    data = setIndividualOption(data, 'drawers', 'a', 'drawerWall', 3);
+    data = setIndividualOption(data, 'drawers', 'a', 'clearance', 0.8);
+    data = enterInterior(data, 'drawers', 'a', 'compartments');
+    data = reflowInteriors({
+      ...data,
+      interiors: { ...data.interiors!, options: { ...data.interiors!.options, drawerWall: 4, drawerFloor: 3 } }
+    });
+    expect(effectiveDrawerOptions(data, 'drawers', 'a')).toMatchObject({
+      drawerWall: 3,
+      clearance: 0.8,
+      drawerFloor: 3
+    });
+    expect(effectiveDrawerOptions(data, 'drawers', 'b')).toMatchObject({
+      drawerWall: 4,
+      clearance: 0.5,
+      drawerFloor: 3
+    });
+    expect(data.interiors!.levels[1].layout.height).toBeCloseTo(378.8);
+    expect(data.version).toBe(3);
+    expect(removeInterior(data, 'drawers').overrides!.drawers).toEqual([]);
+  });
+  it('rejects restoring a global value when that would change a locked useful dimension', () => {
+    let data = setIndividualOption(createCustomDesigner(), null, 'shell-1', 'wallThickness', 4);
+    const locked = configureRegion(data.layout, 'shell-1', { constraints: { lockedUsefulWidth: 327 } });
+    if (!locked.ok) throw new Error('Lock failed');
+    data = replaceLevelLayout(data, null, locked.layout);
+    data = reflowInteriors({ ...data, wallThickness: 5 });
+    const before = JSON.stringify(data);
+    expect(() => setIndividualOption(data, null, 'shell-1', 'wallThickness', undefined)).toThrow('locked');
+    expect(JSON.stringify(data)).toBe(before);
+  });
+  it('copies explicit exceptions on split and rejects merging different inheritance modes', () => {
+    let data = setIndividualOption(createCustomDesigner(), null, 'shell-1', 'wallThickness', 4);
+    const split = splitRegion(data.layout, {
+      regionId: 'shell-1',
+      axis: 'x',
+      gap: 0,
+      firstId: 'a',
+      secondId: 'b',
+      separatorId: 's'
+    });
+    if (!split.ok) throw new Error('Split failed');
+    data = replaceLevelLayout(inheritIndividualOptions(data, null, ['shell-1'], ['a', 'b']), null, split.layout);
+    expect(data.overrides!.shells).toEqual([
+      { regionId: 'a', wallThickness: 4 },
+      { regionId: 'b', wallThickness: 4 }
+    ]);
+    data = setIndividualOption(data, null, 'b', 'wallThickness', undefined);
+    expect(() => inheritIndividualOptions(data, null, ['a', 'b'], ['merged'])).toThrow('global');
+    expect(() => setIndividualOption(data, null, 'a', 'wallThickness', NaN)).toThrow();
+    const bad = structuredClone(data);
+    (bad.overrides!.shells[0] as unknown as Record<string, unknown>).depth = 300;
+    expect(() => parseCustomDesigner(bad)).toThrow('Depth');
+    const orphan = structuredClone(data);
+    orphan.overrides!.shells[0].regionId = 'missing';
+    expect(() => parseCustomDesigner(orphan)).toThrow();
+  });
   it('creates both nested views without changing version 1 until entering an interior', () => {
     const original = createCustomDesigner();
     expect(original.version).toBe(1);
