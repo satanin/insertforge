@@ -1,9 +1,108 @@
 import { configureRegion, splitRegion, usefulRect } from '$lib/layout/partition';
 import { describe, expect, it } from 'vitest';
-import { createCustomDesigner, parseCustomDesigner, resizeCustomDesigner } from './kallaxCustomDesigner';
+import {
+  childLevel,
+  createCustomDesigner,
+  enterInterior,
+  parseCustomDesigner,
+  removeInterior,
+  replaceLevelLayout,
+  resizeCustomDesigner
+} from './kallaxCustomDesigner';
 import { KALLAX_REFERENCE } from './shelfReference';
 
 describe('Custom Designer shell document', () => {
+  it('creates both nested views without changing version 1 until entering an interior', () => {
+    const original = createCustomDesigner();
+    expect(original.version).toBe(1);
+    let data = enterInterior(original, null, 'shell-1', 'drawers');
+    expect(data.version).toBe(2);
+    const drawers = data.interiors!.levels[0];
+    expect(drawers.layout.width).toBeCloseTo(327.8);
+    data = enterInterior(data, drawers.id, drawers.layout.regions[0].id, 'compartments');
+    const compartments = data.interiors!.levels[1];
+    expect(compartments.layout.width).toBeCloseTo(322.8);
+    expect(compartments.layout.height).toBeCloseTo(381.4);
+    expect(parseCustomDesigner(JSON.parse(JSON.stringify(data)))).toEqual(data);
+    expect(enterInterior(data, null, 'shell-1', 'unused')).toBe(data);
+    expect(original.interiors).toBeUndefined();
+  });
+  it('reserves shared shelves and dividers only once, with separate drawer floors', () => {
+    let data = enterInterior(createCustomDesigner(), null, 'shell-1', 'drawers');
+    const drawers = data.interiors!.levels[0];
+    const split = splitRegion(drawers.layout, {
+      regionId: drawers.layout.regions[0].id,
+      axis: 'y',
+      gap: 0,
+      firstId: 'upper',
+      secondId: 'lower',
+      separatorId: 's'
+    });
+    if (!split.ok) throw new Error('Split failed');
+    data = replaceLevelLayout(data, 'drawers', split.layout);
+    for (const region of data.interiors!.levels[0].layout.regions)
+      expect(usefulRect(region).height).toBeCloseTo(159.1, 10);
+    data = enterInterior(data, 'drawers', 'upper', 'compartments');
+    const comp = data.interiors!.levels[1];
+    const divided = splitRegion(comp.layout, {
+      regionId: comp.layout.regions[0].id,
+      axis: 'x',
+      gap: 0,
+      firstId: 'left',
+      secondId: 'right',
+      separatorId: 's'
+    });
+    if (!divided.ok) throw new Error('Split failed');
+    data = replaceLevelLayout(data, comp.id, divided.layout);
+    expect(data.interiors!.levels[1].layout.regions.reduce((sum, r) => sum + usefulRect(r).width, 0)).toBeCloseTo(
+      comp.layout.width - 2
+    );
+  });
+  it('rejects parent edits that violate descendant locks and requires explicit removal before replacing a parent', () => {
+    let data = enterInterior(createCustomDesigner(), null, 'shell-1', 'drawers');
+    const drawer = data.interiors!.levels[0].layout.regions[0];
+    data = enterInterior(data, 'drawers', drawer.id, 'compartments');
+    const comp = data.interiors!.levels[1];
+    const locked = configureRegion(comp.layout, comp.layout.regions[0].id, {
+      constraints: { lockedUsefulWidth: comp.layout.width }
+    });
+    if (!locked.ok) throw new Error('Lock failed');
+    data = replaceLevelLayout(data, 'compartments', locked.layout);
+    expect(() => resizeCustomDesigner(data, 400, 335)).toThrow('locked');
+    const split = splitRegion(data.layout, {
+      regionId: 'shell-1',
+      axis: 'x',
+      gap: 0,
+      firstId: 'a',
+      secondId: 'b',
+      separatorId: 's'
+    });
+    if (!split.ok) throw new Error('Split failed');
+    expect(() => replaceLevelLayout(data, null, split.layout)).toThrow('interior');
+    const removed = removeInterior(data, 'drawers');
+    expect(removed.interiors!.levels).toEqual([]);
+    expect(replaceLevelLayout(removed, null, split.layout).layout.regions).toHaveLength(2);
+    expect(childLevel(data, null, 'shell-1')?.id).toBe('drawers');
+  });
+  it('rejects orphan/cyclic/duplicate levels and forged nested dimensions or reserves', () => {
+    const data = enterInterior(createCustomDesigner(), null, 'shell-1', 'drawers');
+    for (const change of [
+      { parentRegionId: 'missing' },
+      { parentLevelId: 'drawers' },
+      { kind: 'compartments' },
+      { openIds: ['missing'] }
+    ]) {
+      const bad = structuredClone(data);
+      Object.assign(bad.interiors!.levels[0], change);
+      expect(() => parseCustomDesigner(bad)).toThrow();
+    }
+    const duplicate = structuredClone(data);
+    duplicate.interiors!.levels.push(duplicate.interiors!.levels[0]);
+    expect(() => parseCustomDesigner(duplicate)).toThrow();
+    const invalid = structuredClone(data);
+    invalid.interiors!.levels[0].layout.regions[0].insets.left = 0;
+    expect(() => parseCustomDesigner(invalid)).toThrow('reserves');
+  });
   it('uses the existing opening reference with independent walls and no printer assumptions', () => {
     const data = createCustomDesigner();
     expect([data.layout.width, data.layout.height, data.depth]).toEqual([
