@@ -1,6 +1,6 @@
 # Kallax Custom Designer — seguimiento y propuesta
 
-Fecha: 2026-12-07. Estado actual: usuario confirma el arrastre corregido; añadida jerarquía carcasa → cajones/huecos → compartimentos, pendiente de valoración funcional. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). La fase 2D completa sigue en desarrollo.
+Fecha: 2026-12-07. Estado actual: usuario prueba y considera funcional el editor actual con su jerarquía carcasa → cajones/huecos → compartimentos. Mejora de claridad visual aplazada; no valida parámetros físicos ni cierra toda la fase 2D. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md).
 
 ## Entorno y alcance
 
@@ -150,7 +150,9 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 - [x] Implementar arrastre, cotas útiles exactas, restricciones entre vecinos e historial transaccional para las carcasas independientes; pendiente prueba del usuario.
 - [x] Conectar primera interfaz de carcasas, persistencia e integración aislada.
 - [x] Implementar jerarquía cajones/huecos/compartimentos reutilizando el canvas.
-- [ ] Validar jerarquía y parámetros 2D con el usuario; completar overrides por contexto.
+- [x] Usuario prueba y considera funcional la jerarquía actual (2026-12-07).
+- [ ] Mejorar las vistas para distinguir niveles, piezas/huecos, paredes y significado de cotas; trabajo posterior según el usuario.
+- [ ] Revisar parámetros físicos y completar overrides por contexto.
 
 Validación de la preparación documental inicial: sólo documentación, sin dependencias instaladas entonces. No se ejecutaron `pnpm run check` ni tests de aplicación en esa preparación. Resultados de la iteración técnica al final; no declarar funcionalidad validada por el usuario.
 
@@ -315,4 +317,6 @@ Interior options permite editar balda3,6, pared/suelo de cajón2, holgura0,5 y d
 - Trece pruebas Playwright correctas en el recorrido completo: se añaden navegación, interiores independientes, arrastre y cotas exactas dentro de un compartimento, import/export v2, recarga, protección de hijos, locks descendientes y eliminación reversible de interiores. La prueba de huecos se amplía con split/merge y sus undo.
 - `pnpm run check`: 0 errores y 0 advertencias al final de la iteración. Pendiente valoración del usuario; no declarar completa la fase 2D ni iniciar 3D.
 
-Próximo paso: revisión de esta navegación con el usuario y configuración individual/overrides sin cambiar las medidas guardadas de otros módulos.
+Validación posterior (2026-12-07): el usuario indica «ya lo he probado parece que funciona» y «como está ahora es funcional». Se acepta funcionalmente el estado actual. Pide mejorar más adelante las vistas para que se entienda bien cada elemento. Quedan pendientes claridad visual, configuración individual/overrides y revisión de reservas físicas; no inferir aceptación de resistencia, imprimibilidad ni fase completa.
+
+Esta actualización sólo registra feedback; sin cambios de código ni nuevas pruebas/check, al tratarse exclusivamente de documentación.
