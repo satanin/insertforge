@@ -153,8 +153,18 @@
         firstId,
         secondId,
         separatorId: crypto.randomUUID(),
-        first: { constraints: { minUsefulWidth: 1, minUsefulHeight: 1 } },
-        second: { constraints: { minUsefulWidth: 1, minUsefulHeight: 1 } }
+        first: {
+          constraints: {
+            minUsefulWidth: selected.constraints.minUsefulWidth ?? 1,
+            minUsefulHeight: selected.constraints.minUsefulHeight ?? 1
+          }
+        },
+        second: {
+          constraints: {
+            minUsefulWidth: selected.constraints.minUsefulWidth ?? 1,
+            minUsefulHeight: selected.constraints.minUsefulHeight ?? 1
+          }
+        }
       }),
       [firstId],
       activeLevel?.openIds.includes(selected.id)
@@ -174,7 +184,14 @@
       mergeRegions(currentLayout, selectedIds, {
         id,
         insets: wallInsets(0),
-        constraints: { minUsefulWidth: 1, minUsefulHeight: 1 }
+        constraints: {
+          minUsefulWidth: Math.max(
+            ...regions.filter((r) => selectedIds.includes(r.id)).map((r) => r.constraints.minUsefulWidth ?? 1)
+          ),
+          minUsefulHeight: Math.max(
+            ...regions.filter((r) => selectedIds.includes(r.id)).map((r) => r.constraints.minUsefulHeight ?? 1)
+          )
+        }
       }),
       [id],
       openCount ? withOpenIds([...activeLevel!.openIds.filter((id) => !selectedIds.includes(id)), id]) : designer,
@@ -189,6 +206,14 @@
           axis === 'width'
             ? { lockedUsefulWidth: enabled ? useful.width : undefined }
             : { lockedUsefulHeight: enabled ? useful.height : undefined }
+      })
+    );
+  }
+  function minimum(axis: 'width' | 'height', value: number) {
+    if (!selected) return;
+    apply(
+      configureRegion(currentLayout, selected.id, {
+        constraints: axis === 'width' ? { minUsefulWidth: value } : { minUsefulHeight: value }
       })
     );
   }
@@ -653,7 +678,7 @@
                   <input
                     type="number"
                     step="0.01"
-                    min="1"
+                    min={selected.constraints.minUsefulWidth ?? 1}
                     value={Number(useful.width.toFixed(4))}
                     disabled={!hasBoundary('x') || selected.constraints.lockedUsefulWidth !== undefined}
                     onchange={(event) => {
@@ -667,12 +692,49 @@
                   <input
                     type="number"
                     step="0.01"
-                    min="1"
+                    min={selected.constraints.minUsefulHeight ?? 1}
                     value={Number(useful.height.toFixed(4))}
                     disabled={!hasBoundary('y') || selected.constraints.lockedUsefulHeight !== undefined}
                     onchange={(event) => {
                       resizeUseful('y', event.currentTarget.valueAsNumber);
                       event.currentTarget.value = String(Number((useful?.height ?? 0).toFixed(4)));
+                    }}
+                  />
+                </label>
+              </div>
+              <HelpRow>
+                <span>Minimum useful dimensions · mm</span>
+                <HelpTip label="About minimum useful dimensions">
+                  Minimum sizes limit resizing without fixing the current size. A larger minimum is rejected if the
+                  region cannot fit it. Splitting copies both minima to each new region; merging keeps the largest
+                  minimum on each axis. Parent dimensions and wall changes must also respect these limits. Locks
+                  additionally fix the current useful size.
+                </HelpTip>
+              </HelpRow>
+              <div class="fields">
+                <label>
+                  Minimum useful width
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.01"
+                    value={selected.constraints.minUsefulWidth ?? 1}
+                    onchange={(event) => {
+                      minimum('width', event.currentTarget.valueAsNumber);
+                      event.currentTarget.value = String(selected?.constraints.minUsefulWidth ?? 1);
+                    }}
+                  />
+                </label>
+                <label>
+                  Minimum useful {depthView ? 'depth' : 'height'}
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.01"
+                    value={selected.constraints.minUsefulHeight ?? 1}
+                    onchange={(event) => {
+                      minimum('height', event.currentTarget.valueAsNumber);
+                      event.currentTarget.value = String(selected?.constraints.minUsefulHeight ?? 1);
                     }}
                   />
                 </label>

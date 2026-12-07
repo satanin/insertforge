@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-07: mínimos útiles editables en Selected del Custom Designer (ancho/alto o ancho/fondo). Respetados por redimensionado y padres; split copia y merge conserva el máximo por eje. Usa restricciones ya existentes, sin migración. Pendiente prueba del usuario. La mejora anterior de vistas recibe «ok, genial». Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
+
 - 2026-12-07: claridad del Custom Designer 2D: etiquetas Shell/Drawer/Open space/Compartment en el dibujo, frente/planta y ejes explícitos, miniatura de ubicación y leyenda de reservas/espacio útil. Sólo presentación; no cambia medidas ni JSON. Pendiente valoración visual del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
 - 2026-12-07: usuario confirma que ya ve las opciones del cajón tras reforzar el desplegable con flecha, marco y estado Global/Custom. Confirmada su localización visual; la validación funcional completa de las excepciones sigue pendiente. Dos Playwright dirigidos/check correctos en la iteración anterior.

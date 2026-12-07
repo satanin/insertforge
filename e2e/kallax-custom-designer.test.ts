@@ -2,6 +2,67 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('preserves editable useful minima across resizing, split, undo and reload', async ({ page }) => {
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  const minimum = page.getByRole('spinbutton', { name: 'Minimum useful width', exact: true });
+  const width = page.getByRole('spinbutton', { name: 'Useful width', exact: true });
+  await minimum.fill('120');
+  await minimum.press('Tab');
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  await expect(minimum).toHaveValue('120');
+  await page.getByRole('slider', { name: 'Vertical separator 1', exact: true }).press('Home');
+  await expect(width).toHaveValue('120');
+  await width.fill('100');
+  await width.press('Tab');
+  await expect(width).toHaveValue('120');
+  await minimum.fill('200');
+  await minimum.press('Tab');
+  await expect(minimum).toHaveValue('120');
+  await expect(page.getByRole('complementary', { name: 'Layout properties' }).getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Shell 3', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(width).not.toHaveValue('120');
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(width).toHaveValue('120');
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const saved = JSON.parse(localStorage.getItem('counter-tray-project')!);
+        return saved.customDesigner.layout.regions.filter(
+          (r: { constraints: { minUsefulWidth?: number } }) => r.constraints.minUsefulWidth === 120
+        ).length;
+      })
+    )
+    .toBe(2);
+  await page.reload();
+  await page.getByRole('button', { name: 'Shell 2', exact: true }).click();
+  await expect(minimum).toHaveValue('120');
+  await minimum.fill('140');
+  await minimum.press('Tab');
+  await page.getByRole('checkbox', { name: 'Select multiple', exact: true }).check();
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Merge selected', exact: true }).click();
+  await expect(minimum).toHaveValue('140');
+  await page.getByRole('checkbox', { name: 'Select multiple', exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Edit drawers', exact: true }).click();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit compartments', exact: true }).click();
+  await page.getByRole('button', { name: 'Compartment 1', exact: true }).click();
+  const depthMinimum = page.getByRole('spinbutton', { name: 'Minimum useful depth', exact: true });
+  await depthMinimum.fill('300');
+  await depthMinimum.press('Tab');
+  const depth = page.getByRole('spinbutton', { name: 'Common depth · mm', exact: true });
+  await depth.fill('300');
+  await depth.press('Tab');
+  await expect(depth).toHaveValue('390');
+  await expect(depthMinimum).toHaveValue('300');
+  await expect(page.getByRole('complementary', { name: 'Layout properties' }).getByRole('alert')).toContainText(
+    'minimum'
+  );
+});
+
 test('preserves individual shell values through globals, split, undo and JSON reload', async ({ page }) => {
   await openDesigner(page);
   await page.getByRole('button', { name: 'Shell 1', exact: true }).click();

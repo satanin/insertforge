@@ -365,3 +365,13 @@ El dibujo muestra Shell, Drawer, Open space o Compartment con la misma numeraci�
 Sin cambios del motor, reservas, medidas guardadas, esquema ni historial. La miniatura no crea niveles ni modifica el proyecto. Pendiente valoración visual del usuario; no cierra la fase 2D ni valida fabricación.
 
 Verificación: `pnpm run check` con 0 errores/advertencias y las 15 pruebas Playwright correctas, incluyendo nombre/contexto del interior, JSON, locks, arrastres y pantalla estrecha. Actualizados los selectores accesibles para los nombres explícitos del dibujo.
+
+Feedback posterior: el usuario responde «ok, genial vamos a continuar». Se toma como aceptación de esta mejora de contexto visual, sin inferir validación física ni cierre de toda la fase.
+
+## Iteración 7 — mínimos útiles editables
+
+Selected permite configurar Minimum useful width y height (depth en compartimentos). A diferencia del candado, el mínimo permite variar el tamaño por encima del límite. Se utiliza Constraints del motor existente y su codec; no se cambia el esquema ni se migran diseños. No amplía automáticamente una región para acomodar un mínimo mayor que su tamaño actual. Los valores inválidos se rechazan y el campo recupera su valor guardado.
+
+Dividir copia ambos mínimos en las dos regiones; una división que no los cumpla se rechaza. Unir conserva el mayor mínimo de cada eje. Se mantienen los candados y excepciones como antes. Los cambios del padre o de grosores deben seguir respetando las restricciones descendientes. Undo/Redo y persistencia incluyen los mínimos como parte del documento completo. Pendiente prueba del usuario.
+
+Verificación: check sin errores/advertencias; las 15 regresiones Playwright anteriores pasan y el nuevo flujo de mínimos pasa tras esperar explícitamente el autosave antes de recargar. La primera ejecución del nuevo test recargaba antes del debounce de 300 ms del guardado existente y recuperaba el documento anterior; la prueba ahora comprueba el estado persistido, sin temporización fija. Cubre límite de separador, tamaño exacto inválido, mínimo inválido, split incompatible, herencia, merge, Undo/Redo, recarga y rechazo de profundidad por mínimo descendiente.
