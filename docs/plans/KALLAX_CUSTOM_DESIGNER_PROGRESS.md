@@ -349,3 +349,9 @@ No se cambia el catálogo/inventario, Modular Drawers, impresión ni exportadore
 - 62 pruebas dirigidas correctas: esquema/resolver, excepciones, herencia por parámetro, reposición Global rechazada por lock, copia al dividir, rechazo al unir perfiles distintos, JSON/metadata inválida y ausencia de deriva en 30 alternancias; incluye suite de tipos Shelf/Insert y fronteras.
 - Dos nuevos flujos Playwright ya comprobados: carcasa personalizada frente a global, copia al dividir, reset/undo y roundtrip v3; cajones independientes, herencia de otros parámetros y reset impedido por lock de compartimento.
 - `pnpm run check`: 0 errores y 0 advertencias. Las quince pruebas completas de navegador pasan, incluidas las trece anteriores de jerarquía, captura en cruces, historial y JSON. Se ejecutan después de check para evitar recargas de Vite durante la prueba. Funcionalidad individual pendiente de valoración del usuario.
+
+### Claridad del desplegable individual
+
+El usuario señala que no se reconoce como desplegable y cuesta encontrarlo. Se añade flecha explícita abierta/cerrada en las cabeceras plegables del inspector Custom Designer (sin depender del marcador nativo que anula el reset CSS). El bloque individual, anidado en Selected regions, usa marco y cabecera de ancho completo dentro de su celda, con estado All global o recuento de parámetros Custom incluso plegado. Foco visible y apertura nativa por teclado conservados.
+
+Verificado visualmente en la app local; dos flujos Playwright existentes de opciones individuales pasan y check da 0 errores/advertencias. Sin nuevos tests para este ajuste visual reversible, ni cambios de datos/geometría. Pendiente valoración visual del usuario.

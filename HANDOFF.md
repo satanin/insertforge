@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-07: Custom Designer, feedback de opciones individuales difíciles de localizar: flechas explícitas en desplegables y bloque individual enmarcado con estado All global/recuento Custom en cabecera. Revisado visualmente; dos Playwright dirigidos y check correctos. Pendiente valoración visual del usuario.
+
 - 2026-12-07: jerarquía Custom Designer aceptada funcionalmente. Añadidas excepciones por parámetro en Individual shell/drawer options: Global/Custom, Use global, locks descendientes y copia al dividir; merge de perfiles distintos exige igualarlos/restaurarlos. Formato v3 sólo al personalizar, profundidad siempre común. 62 tests dirigidos/15 Playwright/check correctos; excepciones pendientes de prueba del usuario. Mejora visual aplazada y parámetros físicos aún en revisión. Sin 3D ni fase completa cerrada. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
 - 2026-12-07: Custom Designer en worktree `kallax-custom-designer/insertforge`, rama `feature/kallax-custom-designer`, localhost:5176 desde Projects. Carcasas con split/merge, candados útiles, Undo/Redo y JSON; añadidos arrastre de fronteras y cotas útiles exactas con mínimos/locks. Borrador por gesto, Escape cancela y un solo undo al soltar. Diez tests nuevos del motor, siete Playwright y check correctos; valoración del usuario pendiente. Próximo: jerarquía cajones/compartimentos. Sin 3D ni fase completa validada. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md) y [especificación](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md).

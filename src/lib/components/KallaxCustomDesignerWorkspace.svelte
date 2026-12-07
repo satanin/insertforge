@@ -84,6 +84,7 @@
         : designer.overrides?.shells.find((r) => r.regionId === selected.id)
       : undefined
   );
+  const individualCount = $derived(individualFields.filter(([key]) => customValue(key) !== undefined).length);
 
   function select(id: string, add: boolean) {
     error = '';
@@ -532,8 +533,11 @@
             </div>
             {#if selected && useful}
               {#if individualFields.length && !activeLevel?.openIds.includes(selected.id)}
-                <details>
-                  <summary>Individual {activeLevel ? 'drawer' : 'shell'} options</summary>
+                <details class="individualDisclosure">
+                  <summary>
+                    <span class="disclosureTitle">Individual {activeLevel ? 'drawer' : 'shell'} options</span>
+                    <span class="disclosureStatus">{individualCount ? `${individualCount} custom` : 'All global'}</span>
+                  </summary>
                   <div class="sectionBody">
                     <HelpRow>
                       <span>Global or custom per parameter</span>
@@ -740,10 +744,58 @@
     background: var(--contrastEmpty);
   }
   summary {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-gap, var(--size-2));
+    list-style: none;
     padding: var(--ui-space, var(--size-4));
     border-bottom: var(--borderThin);
     cursor: pointer;
     font-weight: 600;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::marker {
+    content: '';
+  }
+  summary::before {
+    content: '▸';
+    flex: 0 0 1em;
+    color: var(--fgPrimary);
+    text-align: center;
+  }
+  details[open] > summary::before {
+    content: '▾';
+  }
+  summary:focus-visible {
+    outline: 3px solid var(--ui-accent, var(--fgPrimary));
+    outline-offset: -3px;
+  }
+  .individualDisclosure {
+    border: var(--borderThin);
+    border-radius: var(--ui-radius, var(--radius-2));
+    overflow: clip;
+  }
+  .customDesigner .individualDisclosure > summary {
+    display: grid;
+    grid-template-columns: 1em minmax(0, 1fr);
+    row-gap: 0.25rem;
+    background: var(--contrastLow);
+  }
+  .individualDisclosure > summary::before {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .disclosureTitle,
+  .disclosureStatus {
+    grid-column: 2;
+    min-width: 0;
+  }
+  .disclosureStatus {
+    font-size: var(--ui-meta, 1rem);
+    color: var(--fgMuted);
+    font-weight: 400;
   }
   .sectionBody {
     display: grid;
