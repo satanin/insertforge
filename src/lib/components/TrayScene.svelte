@@ -1991,6 +1991,7 @@
             posY={counterY}
             {posZ}
             width={stack.width}
+            cornerRadius={stack.cornerRadius}
             length={stack.length}
             thickness={stack.thickness}
             color={counterColor}
@@ -2011,6 +2012,7 @@
             posY={counterY}
             {posZ}
             width={stack.width}
+            cornerRadius={stack.cornerRadius}
             length={stack.length}
             thickness={stack.thickness}
             color={counterColor}
@@ -2045,6 +2047,7 @@
           {posY}
           {posZ}
           width={stack.width}
+            cornerRadius={stack.cornerRadius}
           length={stack.length}
           thickness={stack.thickness}
           color={counterColor}
@@ -2116,6 +2119,7 @@
                 posY={counterY}
                 {posZ}
                 width={stack.width}
+            cornerRadius={stack.cornerRadius}
                 length={stack.length}
                 thickness={stack.thickness}
                 color={counterColor}
@@ -2136,6 +2140,7 @@
                 posY={counterY}
                 {posZ}
                 width={stack.width}
+            cornerRadius={stack.cornerRadius}
                 length={stack.length}
                 thickness={stack.thickness}
                 color={counterColor}
@@ -2170,6 +2175,7 @@
               {posY}
               {posZ}
               width={stack.width}
+            cornerRadius={stack.cornerRadius}
               length={stack.length}
               thickness={stack.thickness}
               color={counterColor}

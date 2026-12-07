@@ -1,5 +1,9 @@
 # InsertForge Handoff
 
+- Estudiar imanes para bandejas de tokens: sólo Card Draw los admite actualmente. Referencia modular e inventario Rise of Myths revisados; pendientes espacio útil, tokens irregulares, dados y elección/prueba de imanes. Ver [estudio de bandejas modulares](docs/plans/modular-token-trays.md).
+
+- v1.2.54 (2026-12-07): usuario autoriza commit/push para probar `Rounded rectangle / capsule`: ancho/largo independientes y radio editable (por defecto, pastilla). Alojamiento superior con holgura alrededor del contorno, preview y snapshot de radio en inventario. Pendiente valoración visual del usuario y prueba impresa. Referencia recibida: Rise of Myths Cthulhu, módulos extraíbles por familias, acceso lateral a pilas y diales; estudiar reparto desde el inventario del JSON del usuario antes de ampliar geometría.
+
 - v1.2.53 (2026-12-07): usuario autoriza commit/push del bloque de guías progresivas, placas visibles/centradas y procesos Shell/Drawer0.1. Tercer archivo confirma proceso correcto y Bambu PLA Matte X1C; usuario informa6h28 y358,65g para su shell. Es la referencia vigente de laminado, no validación impresa. Guías/encaje/resistencia y perfil Drawer pendientes de prueba física. Ver [procesos](docs/design/3mf-print-processes.md).
 
 - 2026-12-06: inspeccionado `drawer-1-1-2-shell-380mm-set revision errores.3mf`: proceso Shell0.1 sí guarda0,28/2paredes/2+2capas/5%/200mm/s; filamento efectivo Generic PLA, caudal12mm³/s, densidad1,24 y enfriamiento8s. Muestra anterior: Bambu PLA Matte22mm³/s, densidad1,32 y4s; geometría también distinta (113,62×85,3 frente111,95×82,6). Relleno efectivo Cubic por sustitución. No comparar tiempos/peso sin igualar geometría y filamento. Próximo paso: nuevo export corregido, elegir Bambu PLA Matte para X1C0,4 y volver a laminar.

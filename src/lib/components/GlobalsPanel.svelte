@@ -109,7 +109,7 @@
   // Get display size string for a shape
   function getSizeDisplay(shape: CounterShape): string {
     const baseShape = shape.baseShape ?? 'rectangle';
-    if (baseShape === 'rectangle') {
+    if (baseShape === 'rectangle' || baseShape === 'roundedRectangle') {
       return `${shape.width} × ${shape.length}`;
     }
     return `${shape.width}`;
@@ -117,6 +117,7 @@
 
   const baseShapeOptions: { value: CounterBaseShape; label: string }[] = [
     { value: 'rectangle', label: 'Rectangle' },
+    { value: 'roundedRectangle', label: 'Rounded rectangle / capsule' },
     { value: 'square', label: 'Square' },
     { value: 'circle', label: 'Circle' },
     { value: 'hex', label: 'Hex' },
@@ -178,7 +179,7 @@
     // Handle baseShape changes - sync length to width for non-rectangle shapes
     if (field === 'baseShape') {
       const baseShape = value as CounterBaseShape;
-      if (baseShape !== 'rectangle') {
+      if (baseShape !== 'rectangle' && baseShape !== 'roundedRectangle') {
         updateCounterShape(shapeId, { baseShape, length: shape.width });
       } else {
         updateCounterShape(shapeId, { baseShape });
@@ -189,7 +190,7 @@
     // Handle width changes for non-rectangle shapes - sync length
     if (field === 'width') {
       const baseShape = shape.baseShape ?? 'rectangle';
-      if (baseShape !== 'rectangle') {
+      if (baseShape !== 'rectangle' && baseShape !== 'roundedRectangle') {
         updateCounterShape(shapeId, { width: value as number, length: value as number });
       } else {
         updateCounterShape(shapeId, { width: value as number });
@@ -558,7 +559,7 @@
                   {/snippet}
                   {#snippet end()}mm{/snippet}
                 </FormControl>
-                {#if baseShape === 'rectangle'}
+                {#if baseShape === 'rectangle' || baseShape === 'roundedRectangle'}
                   <FormControl label="Width" name="width-{index}">
                     {#snippet input({ inputProps })}
                       <Input
@@ -585,6 +586,25 @@
                     {/snippet}
                     {#snippet end()}mm{/snippet}
                   </FormControl>
+                  {#if baseShape === 'roundedRectangle'}
+                    <FormControl label="Corner radius" name="roundedRadius-{index}">
+                      {#snippet input({ inputProps })}
+                        <Input
+                          {...inputProps}
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max={Math.min(shape.width, shape.length) / 2}
+                          value={Math.min(shape.cornerRadius ?? Math.min(shape.width, shape.length) / 2, Math.min(shape.width, shape.length) / 2)}
+                          onchange={(e) => {
+                            const radius = e.currentTarget.valueAsNumber;
+                            if (Number.isFinite(radius)) handleUpdateShape(shape.id, 'cornerRadius', Math.max(0, Math.min(radius, Math.min(shape.width, shape.length) / 2)));
+                          }}
+                        />
+                      {/snippet}
+                      {#snippet end()}mm{/snippet}
+                    </FormControl>
+                  {/if}
                 {:else if baseShape === 'square'}
                   <FormControl label="Size" name="size-{index}">
                     {#snippet input({ inputProps })}
@@ -737,7 +757,7 @@
                     <Select
                       selected={[baseShape]}
                       onSelectedChange={(selected) => handleUpdateShape(shape.id, 'baseShape', selected[0])}
-                      options={baseShapeOptions}
+                      options={baseShapeOptions.filter((option) => option.value !== 'roundedRectangle')}
                       {...inputProps}
                     />
                   {/snippet}
@@ -755,7 +775,7 @@
                   {/snippet}
                   {#snippet end()}mm{/snippet}
                 </FormControl>
-                {#if baseShape === 'rectangle'}
+                {#if baseShape === 'rectangle' || baseShape === 'roundedRectangle'}
                   <FormControl label="Width" name="tileWidth-{index}">
                     {#snippet input({ inputProps })}
                       <Input
@@ -933,7 +953,7 @@
                     <Select
                       selected={[baseShape]}
                       onSelectedChange={(selected) => handleUpdateShape(shape.id, 'baseShape', selected[0])}
-                      options={baseShapeOptions}
+                      options={baseShapeOptions.filter((option) => option.value !== 'roundedRectangle')}
                       {...inputProps}
                     />
                   {/snippet}
@@ -951,7 +971,7 @@
                   {/snippet}
                   {#snippet end()}mm{/snippet}
                 </FormControl>
-                {#if baseShape === 'rectangle'}
+                {#if baseShape === 'rectangle' || baseShape === 'roundedRectangle'}
                   <FormControl label="Width" name="playerBoardWidth-{index}">
                     {#snippet input({ inputProps })}
                       <Input

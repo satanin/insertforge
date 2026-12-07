@@ -17,6 +17,19 @@ import {
 
 describe('project inventory', () => {
   beforeEach(resetProjectToBlank);
+  it('persists rounded token profiles and keeps the applied radius as a snapshot', () => {
+    const group = addInventoryGroup('tokens');
+    updateInventoryGroup(group.id, { name: 'Flames', quantity: 10, baseShape: 'roundedRectangle', width: 21.4, depth: 31.7, thickness: 2, cornerRadius: 8 });
+    const tray = addLooseTray(undefined, 'counter')!;
+    expect(setInventoryContent(tray.id, [{ groupId: group.id, quantity: 10, revision: 0 }])).toBeNull();
+    updateInventoryGroup(group.id, { cornerRadius: 4 });
+    importProject(importProjectFromJson(exportProjectToJson(getProject())));
+    const restored = getProject().layers[0].looseTrays.find(t => t.id === tray.id)!;
+    if (restored.type !== 'counter') throw new Error('Wrong tray');
+    const shape = getProject().counterShapes.find(s => s.id === restored.params.topLoadedStacks[0][0]);
+    expect(shape).toMatchObject({ baseShape: 'roundedRectangle', width: 21.4, length: 31.7, cornerRadius: 8 });
+    expect(getProject().inventory!.find(g => g.id === group.id)?.cornerRadius).toBe(4);
+  });
   it('keeps tiles distinct from tokens and applies their measurement snapshots', () => {
     const group = addInventoryGroup('tiles');
     updateInventoryGroup(group.id, { name: 'Map tiles', quantity: 12, width: 40, depth: 50, thickness: 3 });

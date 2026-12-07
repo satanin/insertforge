@@ -43,7 +43,8 @@ export function applyInventoryGeometry(
         width: g.width!,
         length: g.depth!,
         thickness: g.thickness!,
-        pointyTop: g.pointyTop
+        pointyTop: g.pointyTop,
+        cornerRadius: g.cornerRadius
       });
     return id;
   };

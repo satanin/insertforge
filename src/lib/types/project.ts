@@ -8,7 +8,7 @@ import type { MiniatureRackParams } from '$lib/models/miniatureRack';
 import type { TileTrayParams } from '$lib/models/tileTray';
 
 // Base shape types for counter shapes
-export type CounterBaseShape = 'rectangle' | 'square' | 'circle' | 'hex' | 'triangle';
+export type CounterBaseShape = 'rectangle' | 'roundedRectangle' | 'square' | 'circle' | 'hex' | 'triangle';
 export type CounterShapeCategory = 'counter' | 'playerBoard' | 'tile';
 
 // Counter shape definition (global, referenced by ID)
@@ -20,7 +20,7 @@ export interface CounterShape {
   width: number;
   length: number;
   thickness: number; // Counter thickness in mm
-  cornerRadius?: number; // For triangle shapes
+  cornerRadius?: number; // Triangle or rounded rectangle; rounded rectangles default to a capsule
   pointyTop?: boolean; // For hex shapes
 }
 
@@ -355,6 +355,7 @@ export interface InventoryGroup {
   sleeve?: CardSleeve;
   shapeId?: string;
   baseShape?: CounterBaseShape;
+  cornerRadius?: number;
   pointyTop?: boolean;
   diceKind?: DiceKind;
   projectDiceSizeId?: string;

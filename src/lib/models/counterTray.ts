@@ -1,16 +1,16 @@
-import { createOuterBody } from './outerCorners';
 import type { CounterBaseShape, CounterShape } from '$lib/types/project';
-import { FLOOR_TEXT_CURVE_SEGMENTS, getSafeEmbossDepth } from './emboss';
 import jscad from '@jscad/modeling';
+import { FLOOR_TEXT_CURVE_SEGMENTS, getSafeEmbossDepth } from './emboss';
+import { createOuterBody } from './outerCorners';
+import { vectorTextWithAccents } from './vectorTextWithAccents';
 
-const { cuboid, cylinder, sphere, circle, rectangle } = jscad.primitives;
+const { cuboid, cylinder, sphere, circle, rectangle, roundedRectangle } = jscad.primitives;
 const { subtract, union } = jscad.booleans;
 const { translate, rotateX, rotateY, rotateZ, scale, mirrorY } = jscad.transforms;
 const { hull } = jscad.hulls;
 const { path2 } = jscad.geometries;
 const { expand } = jscad.expansions;
 const { extrudeLinear } = jscad.extrusions;
-import { vectorTextWithAccents } from './vectorTextWithAccents';
 
 // Edge-loaded stack orientation
 export type EdgeOrientation = 'lengthwise' | 'crosswise';
@@ -115,6 +115,7 @@ export interface CounterStack {
   shapeId?: string; // The ID of the counter shape from project.counterShapes
   customShapeName?: string; // Only set when shape === 'custom'
   customBaseShape?: CounterBaseShape; // The base shape type when shape === 'custom'
+  cornerRadius?: number;
   x: number; // Center X position in tray (or slot start X for edge-loaded)
   y: number; // Center Y position in tray (or slot start Y for edge-loaded)
   z: number; // Bottom Z position of stack
@@ -329,6 +330,7 @@ export function getCounterPositions(
     shapeType: 'square' | 'hex' | 'circle' | 'triangle' | 'custom';
     customName?: string;
     customBaseShape?: CounterBaseShape;
+    cornerRadius?: number;
   } => {
     const shape = getShape(shapeId);
     if (!shape) {
@@ -339,6 +341,7 @@ export function getCounterPositions(
     return {
       shapeType: 'custom',
       customName: shape.name,
+      cornerRadius: shape.cornerRadius,
       customBaseShape: shape.baseShape ?? 'rectangle'
     };
   };
@@ -603,7 +606,7 @@ export function getCounterPositions(
   // Add lengthwise edge-loaded stacks (using pre-calculated positions)
   for (let i = 0; i < lengthwiseSlots.length; i++) {
     const slot = lengthwiseSlots[i];
-    const { shapeType, customName, customBaseShape } = parseShapeId(slot.shape);
+    const { shapeType, customName, customBaseShape, cornerRadius } = parseShapeId(slot.shape);
     const pocketFloorZ = trayHeight - rimHeight - slot.standingHeight;
     const rowAssignment = (slot as EdgeLoadedSlot & { rowAssignment: string }).rowAssignment;
     const slotXStart = (slot as EdgeLoadedSlot & { xPosition: number }).xPosition;
@@ -618,6 +621,7 @@ export function getCounterPositions(
       shapeId: slot.shape,
       customShapeName: customName,
       customBaseShape,
+      cornerRadius,
       x: slotXStart,
       y: slotYStart,
       z: pocketFloorZ + spacerOffset,
@@ -643,7 +647,7 @@ export function getCounterPositions(
   // Add crosswise edge-loaded stacks (using pre-calculated positions and row assignments)
   for (let i = 0; i < crosswiseSlots.length; i++) {
     const slot = crosswiseSlots[i];
-    const { shapeType, customName, customBaseShape } = parseShapeId(slot.shape);
+    const { shapeType, customName, customBaseShape, cornerRadius } = parseShapeId(slot.shape);
     const pocketFloorZ = trayHeight - rimHeight - slot.standingHeight;
     const slotXStart = (slot as EdgeLoadedSlot & { xPosition: number }).xPosition;
     const rowAssignment = (slot as EdgeLoadedSlot & { rowAssignment: string }).rowAssignment;
@@ -676,6 +680,7 @@ export function getCounterPositions(
       shapeId: slot.shape,
       customShapeName: customName,
       customBaseShape,
+      cornerRadius,
       x: slotXStart,
       y: slotYStart,
       z: pocketFloorZ + spacerOffset,
@@ -695,7 +700,7 @@ export function getCounterPositions(
 
   // Add top-loaded stacks (using greedy bin-packing placements)
   for (const placement of topLoadedPlacements) {
-    const { shapeType, customName, customBaseShape } = parseShapeId(placement.shapeRef);
+    const { shapeType, customName, customBaseShape, cornerRadius } = parseShapeId(placement.shapeRef);
     const counterShape = getShape(placement.shapeRef);
     const pocketDepth = placement.count * counterShape.thickness;
     const pocketFloorZ = trayHeight - rimHeight - pocketDepth;
@@ -718,6 +723,7 @@ export function getCounterPositions(
       shapeId: placement.shapeRef,
       customShapeName: customName,
       customBaseShape,
+      cornerRadius,
       x: xCenter,
       y: yCenter,
       z: pocketFloorZ + spacerOffset,
@@ -1255,6 +1261,24 @@ export function createCounterTray(
           radius: diameter / 2,
           segments: 64,
           center: [0, 0, height / 2]
+        })
+      );
+    } else if (baseShape === 'roundedRectangle') {
+      const radius = Math.max(
+        0,
+        Math.min(
+          counterShape.cornerRadius ?? Math.min(counterShape.width, counterShape.length) / 2,
+          Math.min(counterShape.width, counterShape.length) / 2
+        )
+      );
+      if (radius + clearance <= 0) return cuboid({ size: [pw, pl, height], center: [pw / 2, pl / 2, height / 2] });
+      return extrudeLinear(
+        { height },
+        roundedRectangle({
+          size: [pw, pl],
+          center: [pw / 2, pl / 2],
+          roundRadius: Math.min(radius + clearance, Math.min(pw, pl) / 2 - 0.00001),
+          segments: 64
         })
       );
     } else {

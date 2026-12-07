@@ -5,7 +5,8 @@
 
   interface Props {
     // Shape type
-    shape: 'square' | 'rectangle' | 'circle' | 'hex' | 'triangle';
+    shape: 'square' | 'rectangle' | 'roundedRectangle' | 'circle' | 'hex' | 'triangle';
+    cornerRadius?: number;
     // Position
     posX: number;
     posY: number;
@@ -37,6 +38,7 @@
 
   let {
     shape,
+    cornerRadius,
     posX,
     posY,
     posZ,
@@ -62,9 +64,43 @@
   // Calculate effective standing height for edge-loaded counters
   const effectiveHeight = $derived(standingHeight ?? width);
   const previewEdgeTilt = $derived(-edgeTiltAngle);
+  const roundedGeometry = $derived.by(() => {
+    if (shape !== 'roundedRectangle') return null;
+    const w = isEdgeLoaded ? length : width;
+    const h = isEdgeLoaded ? effectiveHeight : length;
+    const r = Math.max(0, Math.min(cornerRadius ?? Math.min(w, h) / 2, Math.min(w, h) / 2));
+    const outline = new THREE.Shape();
+    outline.moveTo(-w / 2 + r, -h / 2);
+    outline.lineTo(w / 2 - r, -h / 2);
+    if (r > 0) outline.absarc(w / 2 - r, -h / 2 + r, r, -Math.PI / 2, 0, false);
+    outline.lineTo(w / 2, h / 2 - r);
+    if (r > 0) outline.absarc(w / 2 - r, h / 2 - r, r, 0, Math.PI / 2, false);
+    outline.lineTo(-w / 2 + r, h / 2);
+    if (r > 0) outline.absarc(-w / 2 + r, h / 2 - r, r, Math.PI / 2, Math.PI, false);
+    outline.lineTo(-w / 2, -h / 2 + r);
+    if (r > 0) outline.absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false);
+    const geometry = new THREE.ExtrudeGeometry(outline, { depth: thickness, bevelEnabled: false, curveSegments: 16 });
+    geometry.translate(0, 0, -thickness / 2);
+    return geometry;
+  });
+  $effect(() => {
+    const geometry = roundedGeometry;
+    return () => geometry?.dispose();
+  });
 </script>
 
-{#if isEdgeLoaded}
+{#if roundedGeometry}
+  <T.Mesh
+    geometry={roundedGeometry}
+    position.x={posX}
+    position.y={posY}
+    position.z={posZ}
+    rotation.x={isEdgeLoaded ? previewEdgeTilt : -Math.PI / 2 + slopeAngle}
+    rotation.y={isEdgeLoaded && edgeOrientation === 'lengthwise' ? Math.PI / 2 : 0}
+  >
+    <T.MeshStandardMaterial {color} roughness={COUNTER_MATERIAL.roughness} metalness={COUNTER_MATERIAL.metalness} />
+  </T.Mesh>
+{:else if isEdgeLoaded}
   <!-- Edge-loaded counter (standing up) -->
   {#if edgeOrientation === 'lengthwise'}
     {#if shape === 'square' || shape === 'rectangle'}
@@ -124,7 +160,13 @@
         <T.MeshStandardMaterial {color} roughness={COUNTER_MATERIAL.roughness} metalness={COUNTER_MATERIAL.metalness} />
       </T.Mesh>
     {:else if shape === 'triangle' && triangleGeometry}
-      <T.Mesh geometry={triangleGeometry} position.x={posX} position.y={posY} position.z={posZ} rotation.x={Math.PI + previewEdgeTilt}>
+      <T.Mesh
+        geometry={triangleGeometry}
+        position.x={posX}
+        position.y={posY}
+        position.z={posZ}
+        rotation.x={Math.PI + previewEdgeTilt}
+      >
         <T.MeshStandardMaterial {color} roughness={COUNTER_MATERIAL.roughness} metalness={COUNTER_MATERIAL.metalness} />
       </T.Mesh>
     {/if}

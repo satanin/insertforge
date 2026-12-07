@@ -94,6 +94,7 @@
       shapeId: id,
       baseShape: shape?.baseShape ?? 'rectangle',
       pointyTop: shape?.pointyTop,
+      cornerRadius: shape?.cornerRadius,
       width: shape?.width,
       depth: shape?.length,
       thickness: shape?.thickness
