@@ -1,6 +1,8 @@
 # InsertForge Handoff
 
-- 2026-12-07: Kallax Custom Designer preparado en worktree independiente `kallax-custom-designer/insertforge`, rama `feature/kallax-custom-designer`, base `7ba3b49`. Sólo documentación/análisis; implementación pendiente de revisión de arquitectura y de recibir la especificación general adicional. Ver [seguimiento y propuesta](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md) y [petición original](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md).
+- 2026-12-07: recibida especificación general v0.1.0 de Custom Designer; archivada petición inicial por separado. Usuario prefiere carcasas independientes; unificación/candados pendientes de aclaración. Implementación todavía sin iniciar. Ver [especificación](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md) y [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
+
+- 2026-12-07: Kallax Custom Designer preparado en worktree independiente `kallax-custom-designer/insertforge`, rama `feature/kallax-custom-designer`, base `7ba3b49`. Sólo documentación/análisis; implementación pendiente de revisión de arquitectura. Ver [seguimiento y propuesta](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md) y [petición original](docs/plans/KALLAX_CUSTOM_DESIGNER_REQUEST.md).
 
 - v1.2.53 (2026-12-07): usuario autoriza commit/push del bloque de guías progresivas, placas visibles/centradas y procesos Shell/Drawer0.1. Tercer archivo confirma proceso correcto y Bambu PLA Matte X1C; usuario informa6h28 y358,65g para su shell. Es la referencia vigente de laminado, no validación impresa. Guías/encaje/resistencia y perfil Drawer pendientes de prueba física. Ver [procesos](docs/design/3mf-print-processes.md).
 

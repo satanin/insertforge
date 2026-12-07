@@ -1,6 +1,6 @@
 # Kallax Custom Designer — seguimiento y propuesta
 
-Fecha: 2026-12-07. Estado: preparación y análisis realizados; arquitectura pendiente de revisión del usuario. Editor sin implementar. Fuente: [petición original](KALLAX_CUSTOM_DESIGNER_SPEC.md). La especificación general adicional mencionada en ella sigue pendiente de recepción.
+Fecha: 2026-12-07. Estado: preparación y análisis realizados; arquitectura pendiente de revisión del usuario. Editor sin implementar. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). Especificación general recibida.
 
 ## Entorno y alcance
 
@@ -127,12 +127,12 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 
 ## Riesgos y decisiones pendientes
 
-1. **Falta la especificación general adicional.** Recibirla antes de fijar contratos que puedan contradecirla.
+1. **Especificación general recibida:** v0.1.0 guardada íntegra; contraste registrado al final de este documento.
 2. **Nombre:** docs previos hablan de KALLAX Custom Layout; la petición actual solicita Kallax Custom Designer. Usamos el nombre actual en esta rama; confirmar etiqueta visible definitiva, sin renombrar Modular Drawers.
 3. **Unificación:** ¿hermanos/colapso de subárbol cubren la primera fase o se exige cualquier unión rectangular de vecinos? La segunda opción puede requerir reestructurar el árbol o un modelo de particiones más general.
-4. **Física representada en 2D:** confirmar carcasas independientes frente a paredes compartidas, reservas entre carcasas y paredes/holguras por nivel. No reutilizar automáticamente espesores de Modular Drawers ni descontar dos veces una pared.
+4. **Física representada en 2D:** usuario prefiere carcasas independientes por imprimibilidad. Cada una conserva sus paredes exteriores; puede contener varios cajones con baldas completas y paredes interiores compartidas. Reservas/holguras efectivas por nivel pendientes. No descontar dos veces una pared.
 5. **Bloqueos:** propuesta fija dimensión asignada del nodo en mm; confirmar si el usuario espera bloquear cota útil. Confirmar política al dividir/unificar una región con contenido/niveles descendientes.
-6. **Jerarquía:** confirmar compartimentos en planta ancho × fondo y cajones en frontal ancho × altura. Una captura frontal no define este punto.
+6. **Jerarquía confirmada por §7:** compartimentos en planta X/Y; carcasas y cajones en frontal X/Z. El motor usa coordenadas locales 2D y el adaptador mapea ejes físicos. Se contemplan también huecos abiertos sin cajón.
 7. **Tamaño y mínimos iniciales:** usar hueco medido editable, no retícula Modular; decidir valores de ejemplo y precisión numérica visible. No congelar mínimos estructurales sin requisitos físicos.
 8. **Persistencia compartida del navegador:** un worktree aísla archivos Git, no localStorage si se usa el mismo origen. Las pruebas nuevas deben usar puerto/origen o contexto Playwright separado; no borrar proyectos del usuario. Vite fija actualmente puerto 5175.
 9. **Compatibilidad:** migración actual convierte tipos desconocidos; desplegar el nuevo formato antes de actualizarla provocaría pérdida de significado. No convertir proyectos impresos ni alterar pasos/interfaces históricas.
@@ -142,8 +142,19 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 - [x] Leer HANDOFF y reglas, inspeccionar estado/ramas/worktrees.
 - [x] Crear y verificar worktree desde main; analizar fuentes existentes.
 - [x] Guardar texto recibido y propuesta con mapa de reutilización, modelo, plan y tests.
-- [ ] Recibir especificación general y revisar decisiones con el usuario.
+- [x] Recibir especificación general v0.1.0 y archivar petición inicial.
+- [ ] Aclarar unificación y candados con ejemplos; revisar decisiones con el usuario.
 - [ ] Aprobar contrato del motor; comenzar paso 1 sólo después de esa revisión.
 - [ ] Implementación y validación funcional del editor (no iniciadas).
 
 Validación de esta iteración: sólo documentación, sin dependencias instaladas en el worktree nuevo. No se ejecutan `pnpm run check` ni tests de aplicación porque no cambia código ejecutable; se verifica diff y estado Git. No declarar funcionalidad validada.
+
+### Contraste con la especificación v0.1.0
+
+- Impresora opcional y sin cama asumida: no heredar automáticamente una cama predeterminada de Modular Drawers. Sin configuración, piezas futuras completas. Fabricación fuera de la fase 2D.
+- Keys entre carcasas sobre contactos reales es requisito futuro. No asumir que llaves de partición longitudinal o milanos de retícula son directamente esa interfaz; estudiar la diferencia en fase 3D sin modificar el módulo existente.
+- Profundidad común sin override; propiedades específicas y globales/overrides pertenecen al adaptador, no al árbol genérico.
+- Bloqueos por eje son requisito explícito de §6.4. Pendiente aclarar exterior frente a útil; no se ha acordado eliminar la función.
+- Unificar «cuando sea posible» no implica aprobar la limitación a hermanos. Explicar con ejemplo de cuatro regiones y mantener pendiente la decisión.
+- Nombre especificado: Kallax Custom Designer. Carcasas independientes y planos quedan aclarados; todavía no está aprobada toda la arquitectura.
+- Esta revisión sólo cambia documentación; implementación sin iniciar.
