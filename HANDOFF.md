@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-07: Kallax Custom Designer preparado en worktree independiente `kallax-custom-designer/insertforge`, rama `feature/kallax-custom-designer`, base `7ba3b49`. Sólo documentación/análisis; implementación pendiente de revisión de arquitectura y de recibir la especificación general adicional. Ver [seguimiento y propuesta](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md) y [petición original](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md).
+
 - v1.2.53 (2026-12-07): usuario autoriza commit/push del bloque de guías progresivas, placas visibles/centradas y procesos Shell/Drawer0.1. Tercer archivo confirma proceso correcto y Bambu PLA Matte X1C; usuario informa6h28 y358,65g para su shell. Es la referencia vigente de laminado, no validación impresa. Guías/encaje/resistencia y perfil Drawer pendientes de prueba física. Ver [procesos](docs/design/3mf-print-processes.md).
 
 - 2026-12-06: inspeccionado `drawer-1-1-2-shell-380mm-set revision errores.3mf`: proceso Shell0.1 sí guarda0,28/2paredes/2+2capas/5%/200mm/s; filamento efectivo Generic PLA, caudal12mm³/s, densidad1,24 y enfriamiento8s. Muestra anterior: Bambu PLA Matte22mm³/s, densidad1,32 y4s; geometría también distinta (113,62×85,3 frente111,95×82,6). Relleno efectivo Cubic por sustitución. No comparar tiempos/peso sin igualar geometría y filamento. Próximo paso: nuevo export corregido, elegir Bambu PLA Matte para X1C0,4 y volver a laminar.
