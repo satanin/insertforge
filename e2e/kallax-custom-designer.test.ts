@@ -2,6 +2,87 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('preserves individual shell values through globals, split, undo and JSON reload', async ({ page }) => {
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  await page.getByText('Individual shell options', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Customize Shell wall', exact: true }).check();
+  const wall = page.getByRole('spinbutton', { name: 'Selected Shell wall', exact: true });
+  await wall.fill('4');
+  await wall.press('Tab');
+  const global = page.getByRole('spinbutton', { name: 'Wall thickness · mm', exact: true });
+  await global.fill('5');
+  await global.press('Tab');
+  await expect(wall).toHaveValue('4');
+  await page.getByRole('button', { name: 'Shell 2', exact: true }).click();
+  await expect(wall).toHaveValue('5');
+  await expect(wall).toBeDisabled();
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split horizontally', exact: true }).click();
+  await expect(wall).toHaveValue('4');
+  await page.getByRole('button', { name: 'Shell 3', exact: true }).click();
+  await expect(wall).toHaveValue('4');
+  await page.getByRole('button', { name: 'Use global · Shell wall', exact: true }).click();
+  await expect(wall).toHaveValue('5');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(wall).toHaveValue('4');
+  await page.getByTitle('Project menu', { exact: true }).click();
+  const waiting = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export current JSON', exact: true }).click();
+  const json = JSON.parse(await readFile((await (await waiting).path())!, 'utf8'));
+  expect(json.customDesigner.version).toBe(3);
+  expect(json.customDesigner.overrides.shells).toHaveLength(2);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page
+    .getByRole('dialog', { name: 'Projects', exact: true })
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'overrides.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
+  await page.reload();
+  await page.getByRole('button', { name: 'Shell 3', exact: true }).click();
+  await page.getByText('Individual shell options', { exact: true }).click();
+  await expect(wall).toHaveValue('4');
+  await expect(global).toHaveValue('5');
+});
+
+test('keeps drawer parameters independent and refuses a reset that breaks nested locks', async ({ page }) => {
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit drawers', exact: true }).click();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  await page.getByText('Individual drawer options', { exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Customize Drawer wall', exact: true }).check();
+  const wall = page.getByRole('spinbutton', { name: 'Selected Drawer wall', exact: true });
+  await wall.fill('3');
+  await wall.press('Tab');
+  await page.getByText('Global interior options', { exact: true }).click();
+  const global = page.getByRole('spinbutton', { name: 'Drawer wall', exact: true });
+  await global.fill('4');
+  await global.press('Tab');
+  await expect(wall).toHaveValue('3');
+  await expect(page.getByRole('spinbutton', { name: 'Selected Drawer clearance', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Drawer 2', exact: true }).click();
+  await expect(wall).toHaveValue('4');
+  await expect(wall).toBeDisabled();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit compartments', exact: true }).click();
+  await page.getByRole('button', { name: 'Compartment 1', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Lock width', exact: true }).check();
+  await page
+    .getByRole('navigation', { name: 'Layout levels' })
+    .getByRole('button', { name: 'Shell 1', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await page.getByText('Individual drawer options', { exact: true }).click();
+  await page.getByRole('button', { name: 'Use global · Drawer wall', exact: true }).click();
+  await expect(wall).toHaveValue('3');
+  await expect(page.getByRole('checkbox', { name: 'Customize Drawer wall', exact: true })).toBeChecked();
+  await expect(page.getByRole('complementary', { name: 'Layout properties' }).getByRole('alert')).toContainText(
+    'locked'
+  );
+});
+
 test('keeps independent drawer interiors through breadcrumbs, reload and JSON', async ({ page }) => {
   await openDesigner(page);
   await page.getByRole('button', { name: 'Shell 1', exact: true }).click();

@@ -18,6 +18,11 @@
     replaceLevelLayout,
     reflowInteriors,
     removeInterior,
+    setIndividualOption,
+    inheritIndividualOptions,
+    defaultInteriorOptions,
+    type ShellOptions,
+    type DrawerOptions,
     resizeCustomDesigner,
     wallInsets,
     type KallaxCustomDesigner
@@ -26,6 +31,7 @@
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
   import RegionLayoutCanvas from './layout/RegionLayoutCanvas.svelte';
+  import OptionOverrideField from './layout/OptionOverrideField.svelte';
 
   const project = $derived(getProject());
   const designer = $derived(project.customDesigner!);
@@ -56,6 +62,28 @@
   const regions = $derived([...currentLayout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x));
   const selected = $derived(selectedIds.length === 1 ? regions.find((r) => r.id === selectedIds[0]) : undefined);
   const useful = $derived(selected ? usefulRect(selected) : undefined);
+  const individualFields = $derived(
+    activeLevel?.kind === 'compartments'
+      ? []
+      : activeLevel
+        ? [
+            ['drawerWall', 'Drawer wall'],
+            ['drawerFloor', 'Drawer floor'],
+            ['clearance', 'Drawer clearance'],
+            ['dividerThickness', 'Compartment divider']
+          ]
+        : [
+            ['wallThickness', 'Shell wall'],
+            ['shelfThickness', 'Shelf / partition']
+          ]
+  );
+  const individual = $derived(
+    selected
+      ? activeLevel
+        ? designer.overrides?.drawers.find((r) => r.levelId === activeId && r.regionId === selected.id)
+        : designer.overrides?.shells.find((r) => r.regionId === selected.id)
+      : undefined
+  );
 
   function select(id: string, add: boolean) {
     error = '';
@@ -79,13 +107,21 @@
     selectedIds = nextSelection.filter((id) => levelLayout(next, activeId)?.regions.some((r) => r.id === id));
     error = '';
   }
-  function apply(result: LayoutResult, ids = selectedIds, source = designer) {
+  function apply(
+    result: LayoutResult,
+    ids = selectedIds,
+    source = designer,
+    replaced?: { oldIds: string[]; newIds: string[] }
+  ) {
     if (!result.ok) {
       error = result.issues[0].message;
       return;
     }
     try {
-      save(replaceLevelLayout(source, activeId, result.layout), ids);
+      const inherited = replaced
+        ? inheritIndividualOptions(source, activeId, replaced.oldIds, replaced.newIds)
+        : source;
+      save(replaceLevelLayout(inherited, activeId, result.layout), ids);
     } catch (e) {
       error = e instanceof Error ? e.message : 'Invalid interior layout.';
     }
@@ -108,7 +144,8 @@
       [firstId],
       activeLevel?.openIds.includes(selected.id)
         ? withOpenIds([...activeLevel.openIds.filter((id) => id !== selected.id), firstId, secondId])
-        : designer
+        : designer,
+      { oldIds: [selected.id], newIds: [firstId, secondId] }
     );
   }
   function merge() {
@@ -121,11 +158,12 @@
     apply(
       mergeRegions(currentLayout, selectedIds, {
         id,
-        insets: wallInsets(activeLevel ? 0 : designer.wallThickness),
+        insets: wallInsets(0),
         constraints: { minUsefulWidth: 1, minUsefulHeight: 1 }
       }),
       [id],
-      openCount ? withOpenIds([...activeLevel!.openIds.filter((id) => !selectedIds.includes(id)), id]) : designer
+      openCount ? withOpenIds([...activeLevel!.openIds.filter((id) => !selectedIds.includes(id)), id]) : designer,
+      { oldIds: selectedIds, newIds: [id] }
     );
   }
   function lock(axis: 'width' | 'height', enabled: boolean) {
@@ -288,6 +326,24 @@
       }
     };
   }
+  function individualOption(key: string, value: number | undefined) {
+    if (!selected) return;
+    try {
+      save(
+        setIndividualOption(designer, activeId, selected.id, key as keyof ShellOptions | keyof DrawerOptions, value)
+      );
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Invalid individual setting.';
+    }
+  }
+  function globalValue(key: string): number {
+    return key === 'wallThickness'
+      ? designer.wallThickness
+      : (designer.interiors?.options ?? defaultInteriorOptions)[key as keyof typeof defaultInteriorOptions];
+  }
+  function customValue(key: string): number | undefined {
+    return individual ? (individual as unknown as Record<string, number | undefined>)[key] : undefined;
+  }
 </script>
 
 <section class="customDesigner" aria-label="Kallax Custom Designer workspace">
@@ -334,7 +390,7 @@
       <fieldset disabled={!!dragBaseline}>
         {#if designer.interiors}
           <details>
-            <summary>Interior options</summary>
+            <summary>Global interior options</summary>
             <div class="sectionBody">
               <HelpRow>
                 <span>2D construction reserves · mm</span>
@@ -426,7 +482,7 @@
           </div>
         </details>
         <details open>
-          <summary>Shell options</summary>
+          <summary>Global shell options</summary>
           <div class="sectionBody">
             <HelpRow>
               <span>Independent shell walls</span>
@@ -475,6 +531,31 @@
               {/each}
             </div>
             {#if selected && useful}
+              {#if individualFields.length && !activeLevel?.openIds.includes(selected.id)}
+                <details>
+                  <summary>Individual {activeLevel ? 'drawer' : 'shell'} options</summary>
+                  <div class="sectionBody">
+                    <HelpRow>
+                      <span>Global or custom per parameter</span>
+                      <HelpTip label="About individual options">
+                        Enable a custom value only for the selected item. Other parameters keep following their global
+                        values. Use global removes that exception. Changes are rejected if useful locks or interior
+                        dimensions cannot fit. Depth always remains common. Splitting copies explicit exceptions;
+                        merging different exceptions requires matching them or restoring global values first.
+                      </HelpTip>
+                    </HelpRow>
+                    {#each individualFields as [key, label]}
+                      <OptionOverrideField
+                        {label}
+                        globalValue={globalValue(key)}
+                        customValue={customValue(key)}
+                        min={key === 'clearance' ? 0 : 0.1}
+                        onChange={(value) => individualOption(key, value)}
+                      />
+                    {/each}
+                  </div>
+                </details>
+              {/if}
               {#if activeLevel?.kind === 'drawers'}<label class="check">
                   <input
                     type="checkbox"
@@ -512,8 +593,8 @@
                   Drag an internal separator or enter the useful inner size. Wall thickness is included in the
                   calculation. Exact sizes adjust the right or bottom edge first, otherwise the left or top edge when it
                   can fit. Connected neighbours share the adjustment. The opening never grows. Dimensions spanning the
-                  whole current space are changed in its parent layout (Opening dimensions at Kallax level). An impossible exact size is rejected; dragging stops
-                  at its valid limit.
+                  whole current space are changed in its parent layout (Opening dimensions at Kallax level). An
+                  impossible exact size is rejected; dragging stops at its valid limit.
                 </HelpTip>
               </HelpRow>
               <div class="fields">

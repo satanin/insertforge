@@ -98,7 +98,9 @@
 
 ## Branch notes
 
-- Custom Designer: documento v1 de carcasas se conserva hasta crear un interior explícitamente; v2 guarda niveles de cajones/huecos y compartimentos por IDs, fuera de Layer. Reutilizar el motor/canvas, distinguir frontal X/Z de planta X/Y y validar candados descendientes en cambios explícitos de padres. No borrar interiores al dividir/unir su región padre: retirada explícita y reversible. Las reservas actuales son parámetros 2D de ensayo, no una interfaz impresa validada.
+- Custom Designer v3 guarda excepciones por parámetro y por IDs de carcasa/cajón; v1/v2 no se migran hasta personalizar. Cambios globales conservan excepciones y profundidad común. Split copia sólo ajustes explícitos; merge de modos/valores distintos exige igualarlos/restaurarlos antes. Resolver reservas con valores efectivos y rechazar cambios que violen locks útiles descendientes, sin crecer la envolvente.
+
+- Custom Designer: v1 de carcasas se conserva hasta crear interiores (v2) o excepciones (v3); niveles por IDs fuera de Layer, sin degradar v3 al crear un interior. Reutilizar motor/canvas, distinguir frontal X/Z de planta X/Y y validar candados descendientes en cambios explícitos de padres. No borrar interiores al dividir/unir su región padre: retirada explícita y reversible. Las reservas actuales son parámetros 2D de ensayo, no una interfaz impresa validada.
 
 - Kallax Custom Designer se desarrolla en `feature/kallax-custom-designer`, worktree `kallax-custom-designer/insertforge`, separado de Modular Drawers. Motor 2D puro en `src/lib/layout/`: admitir uniones de vecinos cuyo contorno forme un rectángulo, sin limitar por parentesco de divisiones. Los candados fijan cotas interiores útiles; no agrandar automáticamente la envolvente del cajón para cumplirlos. Carcasas independientes, con baldas/paredes interiores compartidas cuando contienen varios cajones. Ver `docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md` y seguimiento; fase 2D sin fabricación/3D.
 

@@ -1,6 +1,6 @@
 # Kallax Custom Designer — seguimiento y propuesta
 
-Fecha: 2026-12-07. Estado actual: usuario prueba y considera funcional el editor actual con su jerarquía carcasa → cajones/huecos → compartimentos. Mejora de claridad visual aplazada; no valida parámetros físicos ni cierra toda la fase 2D. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md).
+Fecha: 2026-12-07. Estado actual: jerarquía aceptada funcionalmente por el usuario; añadidos valores globales y excepciones por carcasa/cajón, pendientes de valoración. Mejora de claridad visual aplazada; no valida parámetros físicos ni cierra toda la fase 2D. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md).
 
 ## Entorno y alcance
 
@@ -152,7 +152,8 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 - [x] Implementar jerarquía cajones/huecos/compartimentos reutilizando el canvas.
 - [x] Usuario prueba y considera funcional la jerarquía actual (2026-12-07).
 - [ ] Mejorar las vistas para distinguir niveles, piezas/huecos, paredes y significado de cotas; trabajo posterior según el usuario.
-- [ ] Revisar parámetros físicos y completar overrides por contexto.
+- [x] Implementar excepciones por carcasa/cajón y restauración del global por parámetro.
+- [ ] Validar excepciones con el usuario y revisar parámetros físicos.
 
 Validación de la preparación documental inicial: sólo documentación, sin dependencias instaladas entonces. No se ejecutaron `pnpm run check` ni tests de aplicación en esa preparación. Resultados de la iteración técnica al final; no declarar funcionalidad validada por el usuario.
 
@@ -320,3 +321,31 @@ Interior options permite editar balda3,6, pared/suelo de cajón2, holgura0,5 y d
 Validación posterior (2026-12-07): el usuario indica «ya lo he probado parece que funciona» y «como está ahora es funcional». Se acepta funcionalmente el estado actual. Pide mejorar más adelante las vistas para que se entienda bien cada elemento. Quedan pendientes claridad visual, configuración individual/overrides y revisión de reservas físicas; no inferir aceptación de resistencia, imprimibilidad ni fase completa.
 
 Esta actualización sólo registra feedback; sin cambios de código ni nuevas pruebas/check, al tratarse exclusivamente de documentación.
+
+## Iteración 5 — globales y excepciones individuales
+
+Acceso: seleccionar una carcasa/cajón → Individual shell/drawer options. Cada campo muestra Global o Custom y el global actual. Activar Customize crea una excepción explícita aun cuando su valor coincida con el global; Use global elimina sólo esa excepción. Los globales están identificados como Global shell options y Global interior options.
+
+### Alcance y reglas
+
+- Carcasa: grosor de sus paredes y grosor de las baldas/particiones compartidas de sus cajones. Cajón: pared, suelo, holgura por lado y grosor común de los divisores de sus compartimentos. No se añade selector de profundidad individual.
+- Un cambio global actualiza los parámetros heredados y conserva todas las excepciones, incluso las de valor numérico igual al global anterior. Cambiar una opción no convierte las demás en personalizadas.
+- El resolver usa valores efectivos tanto para las cotas frontales como para el fondo útil de compartimentos y las medias reservas de paredes compartidas. Las envolventes asignadas no crecen al personalizar espesores.
+- Restaurar el global o cambiar una excepción se valida de forma atómica contra las medidas útiles bloqueadas, incluidos los niveles descendientes. Un fallo conserva documento, selección y perfil previo, sin entrada de historial.
+- Dividir copia sólo las excepciones explícitas en ambas regiones nuevas. Unir requiere que valores y modos de herencia coincidan; un mismo tamaño efectivo con distinto modo Global/Custom no equivale a la misma configuración futura. Se informa del conflicto y se requiere igualar o restaurar antes de unir.
+- Los huecos abiertos conservan la configuración de cajón de forma latente para recuperarla al volver a ser cajón; esas paredes no se descuentan mientras sean huecos. Eliminar explícitamente un interior limpia las excepciones de los niveles eliminados; Undo las recupera dentro del documento completo.
+- Si un cambio no modifica las dimensiones de un nivel, no se vuelven a escalar sus coordenadas, evitando deriva numérica por alternar herencia sin cambiar medidas.
+
+### Persistencia y compatibilidad
+
+Crear la primera excepción produce v3 con arrays de perfiles por IDs (carcasa: regionId; cajón: levelId+regionId). Al quitar la última excepción se conserva v3 con arrays vacíos. Los archivos v1/v2 no se actualizan por abrirlos o por editar sus parámetros globales. Crear niveles interiores dentro de v3 mantiene v3 y todos sus perfiles.
+
+El decoder limita cantidades, rechaza duplicados/referencias huérfanas, valores no finitos o inválidos y claves fuera del ámbito permitido, incluida profundidad individual. Compara las reservas guardadas con los valores efectivos; no admite que el JSON declare una excepción y conserve cotas útiles incompatibles.
+
+No se cambia el catálogo/inventario, Modular Drawers, impresión ni exportadores STL/3MF. Las reservas siguen siendo valores 2D de ensayo; falta revisión de fabricación y claridad visual acordada con el usuario.
+
+### Verificación
+
+- 62 pruebas dirigidas correctas: esquema/resolver, excepciones, herencia por parámetro, reposición Global rechazada por lock, copia al dividir, rechazo al unir perfiles distintos, JSON/metadata inválida y ausencia de deriva en 30 alternancias; incluye suite de tipos Shelf/Insert y fronteras.
+- Dos nuevos flujos Playwright ya comprobados: carcasa personalizada frente a global, copia al dividir, reset/undo y roundtrip v3; cajones independientes, herencia de otros parámetros y reset impedido por lock de compartimento.
+- `pnpm run check`: 0 errores y 0 advertencias. Las quince pruebas completas de navegador pasan, incluidas las trece anteriores de jerarquía, captura en cruces, historial y JSON. Se ejecutan después de check para evitar recargas de Vite durante la prueba. Funcionalidad individual pendiente de valoración del usuario.
