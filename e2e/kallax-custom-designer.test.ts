@@ -93,13 +93,11 @@ test('roundtrips project JSON and rejects a malformed layout without replacing t
   const json = await readFile((await downloaded.path())!, 'utf8');
   const invalid = JSON.parse(json);
   invalid.customDesigner.layout.regions[0].rect.width = -10;
-  await menu
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: 'invalid.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(invalid))
-    });
+  await menu.locator('input[type="file"]').setInputFiles({
+    name: 'invalid.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(invalid))
+  });
   await expect(menu.getByRole('alert')).toBeVisible();
   await expect(menu).toBeVisible();
   page.once('dialog', (dialog) => dialog.accept());
@@ -121,4 +119,83 @@ test('keeps the document and canvas through theme, density and Classic changes',
   await expect(page.getByRole('checkbox', { name: 'Lock width', exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Interface', exact: true }).selectOption('modern');
   await expect(page.getByRole('group', { name: '2D region layout', exact: true }).getByRole('button')).toHaveCount(2);
+});
+
+async function dragSeparator(page: import('@playwright/test').Page, deltaMm: number, release = true) {
+  const slider = page.getByRole('slider', { name: 'Vertical separator 1', exact: true });
+  const box = (await slider.boundingBox())!;
+  const scale = await page
+    .getByRole('group', { name: '2D region layout', exact: true })
+    .evaluate((element) => (element as SVGSVGElement).getScreenCTM()!.a);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + deltaMm * scale, box.y + box.height / 2, { steps: 15 });
+  if (release) await page.mouse.up();
+}
+
+test('edits exact useful sizes and records a whole multi-move drag as one action', async ({ page }) => {
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  const width = page.getByRole('spinbutton', { name: 'Useful width', exact: true });
+  await width.fill('120.25');
+  await width.press('Tab');
+  await expect(width).toHaveValue('120.25');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner.layout.regions[0].rect.width
+      )
+    )
+    .toBeCloseTo(127.45, 6);
+  const before = await page.evaluate(() => localStorage.getItem('counter-tray-project'));
+  await dragSeparator(page, 20, false);
+  await expect(width).toBeDisabled();
+  expect(Math.abs(Number(await width.inputValue()) - 140.25)).toBeLessThan(0.6);
+  expect(await page.evaluate(() => localStorage.getItem('counter-tray-project'))).toBe(before);
+  await page.mouse.up();
+  const final = await width.inputValue();
+  await expect(width).toBeEnabled();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(width).toHaveValue('120.25');
+  await page.getByRole('button', { name: 'Redo', exact: true }).click();
+  await expect(width).toHaveValue(final);
+  await expect(page.getByRole('spinbutton', { name: 'Opening width', exact: true })).toHaveValue('335');
+  await page.getByTitle('Project menu', { exact: true }).click();
+  await page.getByRole('button', { name: 'Export current JSON', exact: true }).click();
+  await page.getByRole('button', { name: 'Close project menu', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await expect(width).toHaveValue(final);
+});
+
+test('cancels a draft with Escape and keeps keyboard resizing and useful locks coherent', async ({ page }) => {
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  const width = page.getByRole('spinbutton', { name: 'Useful width', exact: true });
+  const baseline = await width.inputValue();
+  await dragSeparator(page, 40, false);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(width).toHaveValue(baseline);
+  const slider = page.getByRole('slider', { name: 'Vertical separator 1', exact: true });
+  await slider.press('ArrowRight');
+  await expect(width).toHaveValue('161.3');
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(width).toHaveValue(baseline);
+  await page.getByRole('button', { name: 'Shell 2', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Lock width', exact: true }).check();
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await width.fill('120');
+  await width.press('Tab');
+  await expect(page.getByRole('complementary', { name: 'Layout properties' }).getByRole('alert')).toContainText(
+    'locked'
+  );
+  await expect(width).toHaveValue(baseline);
+  await dragSeparator(page, 20);
+  await expect(width).toHaveValue(baseline);
+  // The rejected/no-op edits must not consume the last undo entry (the lock).
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(slider).toHaveAttribute('aria-disabled', 'false');
 });

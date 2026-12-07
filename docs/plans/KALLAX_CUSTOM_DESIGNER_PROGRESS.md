@@ -1,6 +1,6 @@
 # Kallax Custom Designer — seguimiento y propuesta
 
-Fecha: 2026-12-07. Estado actual: primer editor de carcasas accesible desde Projects en el worktree independiente; validación visual del usuario pendiente. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). La fase 2D completa sigue en desarrollo.
+Fecha: 2026-12-07. Estado actual: editor de carcasas con arrastre de fronteras y cotas útiles exactas, accesible desde Projects en el worktree independiente; validación funcional del usuario pendiente. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). La fase 2D completa sigue en desarrollo.
 
 ## Entorno y alcance
 
@@ -147,7 +147,7 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 - [x] Aclarar unificación y candados: unión rectangular de vecinos y cotas interiores útiles.
 - [x] Ajustar modelo a uniones no hermanas: partición rectangular sin árbol obligatorio.
 - [x] Comenzar el núcleo puro tras el «ok» del usuario.
-- [ ] Completar arrastre, edición exacta, restricciones entre vecinos e historial.
+- [x] Implementar arrastre, cotas útiles exactas, restricciones entre vecinos e historial transaccional para las carcasas independientes; pendiente prueba del usuario.
 - [x] Conectar primera interfaz de carcasas, persistencia e integración aislada.
 - [ ] Completar jerarquía cajones/compartimentos y validar experiencia con el usuario.
 
@@ -234,7 +234,40 @@ Dividir/unir regiones bloqueadas exige desbloquearlas primero, como en el núcle
 
 ### Próximos pasos
 
-1. Movimiento de fronteras segmentadas y dimensiones exactas de región, respetando locks y sin desplazar regiones ajenas innecesariamente; un arrastre será una sola acción de historial.
+1. Movimiento de fronteras segmentadas y dimensiones exactas implementados en la iteración 3, pendiente valoración del usuario.
 2. Documento jerárquico versionado: carcasas → cajones/huecos → compartimentos. Reutilizar el canvas; frontal X/Z y planta X/Y según nivel.
 3. Parámetros globales/overrides por contexto y mínimos útiles físicos; resolver espacios y tolerancias una sola vez.
 4. Continuar revisión visual del usuario y pruebas de regresión. Ninguna generación 3D ni export físico en esta fase.
+
+## Iteración 3 — arrastre y cotas útiles exactas
+
+Implementación en `layout/boundaries.ts`, conectada al mismo canvas genérico y al workspace de carcasas. No cambia el esquema persistente v1, la geometría 3D ni el módulo Modular Drawers.
+
+### Reglas del motor
+
+- Las fronteras se derivan de los lados compartidos de regiones, sin reconstruir el árbol de creación ni guardar coordenadas de interfaz.
+- Una frontera une segmentos que comparten el lado completo de una región: en una T se ajustan todos los vecinos necesarios. En un cruce de cuatro regiones, las divisiones alineadas de ramas independientes siguen siendo independientes. No se agrupan sólo por tocar un extremo.
+- Para cada frontera se calcula el intervalo de desplazamiento permitido por las cotas útiles mínimas y los candados del eje de todas las regiones implicadas. Un lock del eje perpendicular no bloquea el movimiento.
+- El arrastre se limita al intervalo válido. Una cota numérica imposible se rechaza; nunca se agranda el hueco, se modifica un candado ni se recorta una pared para hacerla caber.
+- Editar una cota útil descuenta las reservas de borde. Se intenta mover el lado derecho/inferior; si no cabe, se prueba izquierdo/superior. Se conserva fijo el lado opuesto de la región y se ajustan los vecinos conectados; esta prioridad se explica en HelpTip.
+- Un eje que ocupa todo el hueco y carece de frontera interior se edita mediante Opening dimensions, no mediante el campo de región. Los campos bloqueados son no editables hasta retirar el candado.
+- El motor de fronteras de esta iteración admite particiones sin bandas de separador (paredes dentro de las regiones), como las carcasas independientes actuales. Las baldas/divisores compartidos de los niveles futuros necesitarán su adaptador explícito; no se interpreta una banda física como una frontera sin grosor.
+
+### Interacción y persistencia
+
+- Puntero capturado, conversión con la matriz real del SVG a mm y área de captura ampliada para táctil. Las medidas del inspector se actualizan durante el gesto.
+- Todos los movimientos del gesto se resuelven desde una copia del documento inicial, sin acumular errores por deltas ni usar las lecturas redondeadas como fuente de cálculo.
+- La previsualización vive en un borrador local: no se guarda ni añade historial por cada movimiento. Soltar confirma una única acción; Escape, pointercancel o pérdida de captura descartan el borrador.
+- Los controles de panel y Undo/Redo se deshabilitan durante el arrastre para evitar ediciones simultáneas. Un gesto sin cambio efectivo o un intento rechazado no consume historial.
+- Los separadores admiten teclado: flechas 1 mm, Shift+flecha 10 mm y Home/End hasta los límites permitidos. Escape cancela un arrastre activo.
+- Los inputs muestran hasta cuatro decimales; el documento conserva precisión de cálculo completa. Redondear la lectura no modifica datos hasta que el usuario introduce una nueva medida.
+
+### Evidencia técnica
+
+- Diez tests nuevos del motor: ambos ejes, cotas exactas con reservas, uniones en T, ramas independientes en cruces, mínimos, clamps frente a rechazo exacto, locks de ambos lados y eje perpendicular, elección de frontera alternativa, rechazo atómico y valores no finitos, cien ediciones decimales y ochenta movimientos en un molinillo no representable mediante árbol de cortes.
+- Las suites dirigidas del núcleo, historial y adaptador también pasan. La primera ejecución conjunta contó 27 pruebas; el décimo caso de fronteras se añadió después y la suite final de fronteras pasó 10/10 sin DOM.
+- Siete tests Playwright correctos: los cinco flujos anteriores y dos nuevos que prueban tamaño exacto, quince eventos de movimiento por gesto, ausencia de autosave durante el borrador, un único undo/redo, persistencia al recargar, cancelación Escape, teclado y rechazo por lock de un vecino sin consumir historial.
+- `pnpm run check`: 0 errores y 0 advertencias; formato Prettier aplicado a archivos editados y diff comprobado. No se vuelve a ejecutar la suite global con los fallos previos ajenos ya documentados.
+- Comprobados en el navegador local el separador accesible y los campos útiles. Pendiente valoración del usuario; la jerarquía cajones/compartimentos y la fase 2D completa continúan abiertas.
+
+Próximo bloque: documento jerárquico y navegación carcasa → cajones/huecos → compartimentos, reutilizando el canvas y definiendo explícitamente reservas físicas por nivel antes de generar 3D.
