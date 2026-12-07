@@ -304,10 +304,11 @@ export interface GlobalSettings {
   gameContainerHeight: number | null;
 }
 
-export type ProjectType = 'insert' | 'shelf-storage';
+export type ProjectType = 'insert' | 'shelf-storage' | 'kallax-custom';
 export interface ShelfProjectOptions { depth: number; labelWindow: boolean; openShellBack?: boolean; drawerColor?: string; handleColor?: string; shellColor?: string; trimColor?: string; jointStyle?: 'lap-keys' | 'seated-keys' | 'divider-dovetail'; }
 
 export interface Project {
+  customDesigner?: import('$lib/models/kallaxCustomDesigner').KallaxCustomDesigner;
   shelfOptions?: ShelfProjectOptions;
   shelfExportProcess?: 'standard' | 'draft';
   shelfModules?: import('$lib/models/shelfStorage').ShelfModule[];

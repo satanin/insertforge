@@ -6,6 +6,7 @@
   import { exportProjectToJson, importProjectFromJson, loadWorkspaceProject } from '$lib/utils/storage';
   import { sanitizeExportName } from '$lib/utils/exportNames';
   import type { ProjectType } from '$lib/types/project';
+  import { KALLAX_CUSTOM_WORKSPACE_NAME } from '$lib/models/kallaxCustomDesigner';
   import { KALLAX_MODULAR_TESTED_OPENING_HEIGHT, KALLAX_MODULAR_WORKSPACE_NAME, KALLAX_REFERENCE } from '$lib/models/shelfReference';
 
   let dialog: HTMLDialogElement;
@@ -15,10 +16,11 @@
   let error = $state('');
   const project = $derived(getProject());
   const activeType = $derived(project.projectType ?? 'insert');
-  const workspaceLabels = { insert: 'Box insert', 'shelf-storage': KALLAX_MODULAR_WORKSPACE_NAME };
+  const workspaceLabels = { insert: 'Box insert', 'shelf-storage': KALLAX_MODULAR_WORKSPACE_NAME, 'kallax-custom': KALLAX_CUSTOM_WORKSPACE_NAME };
   const workspaces = [
     { type: 'insert', description: 'Design layered inserts for cards, tokens, miniatures and boards.' },
-    { type: 'shelf-storage', description: 'Build up a KALLAX opening with modular drawers.' }
+    { type: 'shelf-storage', description: 'Build up a KALLAX opening with modular drawers.' },
+    { type: 'kallax-custom', description: 'Arrange independent shells in a free 2D layout.' }
   ] as const;
   let projectNames = $state<Partial<Record<ProjectType, string>>>({});
   let menuOpen = $state(false);
@@ -128,7 +130,15 @@
         {@const savedName = projectNames[workspace.type]}
         <button class="workspaceCard" type="button" aria-label={`${savedName ? 'Continue' : 'Open'} ${label}`} aria-describedby={`workspace-description-${workspace.type}${savedName ? ` workspace-project-${workspace.type}` : ''}`} onclick={() => openWorkspace(workspace.type)}>
           <span class="preview" aria-hidden="true">
-            {#if menuOpen}
+            {#if workspace.type === 'kallax-custom'}
+              <svg viewBox="0 0 160 110" width="100%" height="100%" aria-hidden="true">
+                <rect x="30" y="8" width="100" height="94" rx="2" fill="var(--contrastLow)" stroke="var(--fgMuted)" />
+                <g fill="var(--contrastEmpty)" stroke="var(--fgPrimary)" stroke-width="2">
+                  <rect x="35" y="13" width="56" height="29" /><rect x="35" y="45" width="56" height="29" />
+                  <rect x="94" y="13" width="31" height="61" /><rect x="35" y="77" width="90" height="20" />
+                </g>
+              </svg>
+            {:else if menuOpen}
               {#await import('./three/WorkspacePreviewScene.svelte') then { default: PreviewScene }}
                 <Canvas renderMode="on-demand"><PreviewScene type={workspace.type} /></Canvas>
               {:catch}

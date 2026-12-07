@@ -1,6 +1,6 @@
 # Kallax Custom Designer — seguimiento y propuesta
 
-Fecha: 2026-12-07. Estado: tras el «ok» del usuario comienza la primera iteración del núcleo puro; interfaz todavía sin implementar. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). Unificación rectangular y candados sobre cota útil acordados.
+Fecha: 2026-12-07. Estado actual: primer editor de carcasas accesible desde Projects en el worktree independiente; validación visual del usuario pendiente. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). La fase 2D completa sigue en desarrollo.
 
 ## Entorno y alcance
 
@@ -148,7 +148,8 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 - [x] Ajustar modelo a uniones no hermanas: partición rectangular sin árbol obligatorio.
 - [x] Comenzar el núcleo puro tras el «ok» del usuario.
 - [ ] Completar arrastre, edición exacta, restricciones entre vecinos e historial.
-- [ ] Implementar y validar interfaz, jerarquía, persistencia e integración.
+- [x] Conectar primera interfaz de carcasas, persistencia e integración aislada.
+- [ ] Completar jerarquía cajones/compartimentos y validar experiencia con el usuario.
 
 Validación de la preparación documental inicial: sólo documentación, sin dependencias instaladas entonces. No se ejecutaron `pnpm run check` ni tests de aplicación en esa preparación. Resultados de la iteración técnica al final; no declarar funcionalidad validada por el usuario.
 
@@ -199,3 +200,41 @@ Resultados técnicos:
 - Reejecución de cuatro suites afectadas con un worker y timeout 30 s: Dice Tray y group3mf pasan; persisten cuatro fallos (versión APP_VERSION 1.2.52 frente a package 1.2.53 y tres diferencias de volumen de grabado en defaultProjectGeometry).
 - Los cuatro fallos persistentes se reprodujeron idénticos en una copia temporal limpia de `7ba3b49`, sin el núcleo nuevo. Son problemas de la base; no se modifican aquí. Los dos timeouts iniciales no persistieron al ejecutar sin concurrencia de suites.
 - Formato de los dos archivos nuevos aplicado con Prettier; diff sin errores de whitespace. No se inicia servidor ni se cambian datos locales del navegador.
+
+## Iteración 2 — primer editor de carcasas en la aplicación
+
+Acceso: Projects → Kallax Custom Designer en `http://localhost:5176/`. Se conserva el servidor separado del worktree original en 5175. Estado: implementado y comprobado técnicamente, pendiente de valoración funcional/visual del usuario. No se declara terminada la fase 1.
+
+### Alcance disponible
+
+- Nuevo `ProjectType: 'kallax-custom'`, documento `customDesigner.version: 1` fuera de Layer y proyecto aparcado con los mecanismos existentes. No convierte proyectos Insert o Modular Drawers.
+- Canvas SVG genérico `components/layout/RegionLayoutCanvas.svelte`, sin dependencias de KALLAX, Three o JSCAD. Selección por click/teclado, multiselección con casilla o modificadores y contorno visible.
+- Workspace independiente con divisiones horizontales/verticales al 50 %, recursión y unión de selecciones rectangulares, incluidas las creadas en ramas diferentes.
+- Cotas asignadas y útiles por región, candados interiores independientes, configuración explícita del hueco y grosor común de las paredes de carcasa. Cada carcasa conserva sus paredes; la frontera entre dos carcasas tiene ambas paredes y no una balda compartida.
+- Historial genérico puro en `layout/history.ts`, hasta 50 acciones. Undo/Redo sólo de ediciones válidas. Es historial de sesión: seleccionar, navegar, recargar o importar un proyecto no conserva historial anterior.
+- Autosave, recuperación al recargar, aparcado al cambiar de workspace, export e import JSON desde Projects. Decoder estructural acotado: versión conocida, 1–500 regiones, IDs, números finitos, dimensiones y reservas coherentes; después validación geométrica. Un import inválido no sustituye el proyecto abierto.
+- Los workers de geometría de Insert no se activan al editar este espacio. No se han modificado los modelos geométricos Shelf ni exportadores STL/3MF.
+
+### Decisiones de esta versión del adaptador
+
+El núcleo genérico admite bandas de separador; este primer documento KALLAX sólo admite carcasas independientes con fronteras de espesor cero entre envolventes. Sus paredes se reservan dentro de cada región. El codec rechaza bandas de pared compartida en este nivel. Un futuro esquema jerárquico distinguirá explícitamente baldas/paredes de una carcasa y divisores de un cajón.
+
+La referencia inicial es la nominal compartida 335 × 335 × 390 mm, editable; pared 3,6 mm tomada del ensayo modular vigente. No se incorpora retícula ni cama de impresión. Profundidad es un dato común de configuración 2D, todavía sin conversión a piezas físicas ni tolerancias de fondo. Cambiar ancho/alto del hueco redistribuye proporciones de manera explícita manteniendo paredes; cualquier lock útil incompatible rechaza el cambio.
+
+Los hijos nuevos usan un mínimo útil provisional de 1 mm sólo para evitar huecos degenerados durante el diseño 2D. No es un mínimo mecánico validado. La siguiente revisión debe conectar mínimos físicos según contexto; no presentar este guard como garantía de fabricación.
+
+Dividir/unir regiones bloqueadas exige desbloquearlas primero, como en el núcleo inicial. Aún no se editan cantidades o asignaciones de contenido, ni existen niveles hijos que puedan perderse al unir.
+
+### Pruebas y estado
+
+- 55 tests dirigidos correctos: núcleo, historial, decoder/adaptador, persistencia Custom y suite existente `projectType.svelte.test.ts` (incluye Shelf/Insert).
+- Cinco pruebas Playwright sobre el servidor local: selección con teclado, split recursivo, unión no hermana, undo/redo, export y recuperación entre espacios/recarga; locks y rechazo de cambio de pared; pantalla táctil estrecha; roundtrip JSON y rechazo de import inválido; temas/densidad/Classic.
+- Revisión visual en el navegador de la app: ancho completo, reparto inicial 75/25, cabecera compacta, controles y cotas útiles visibles. Se corrigió interferencia del estilo compartido de filas de acciones en la cabecera y el reset de checkboxes nativos. No sustituye la aprobación visual del usuario.
+- `pnpm run check`: sin errores ni advertencias en la revisión técnica; los cuatro fallos de la suite global documentados en la iteración 1 siguen fuera de este bloque.
+
+### Próximos pasos
+
+1. Movimiento de fronteras segmentadas y dimensiones exactas de región, respetando locks y sin desplazar regiones ajenas innecesariamente; un arrastre será una sola acción de historial.
+2. Documento jerárquico versionado: carcasas → cajones/huecos → compartimentos. Reutilizar el canvas; frontal X/Z y planta X/Y según nivel.
+3. Parámetros globales/overrides por contexto y mínimos útiles físicos; resolver espacios y tolerancias una sola vez.
+4. Continuar revisión visual del usuario y pruebas de regresión. Ninguna generación 3D ni export físico en esta fase.

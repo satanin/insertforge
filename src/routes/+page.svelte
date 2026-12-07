@@ -22,6 +22,8 @@
   import NavigationMenu from '$lib/components/NavigationMenu.svelte';
   import EditorPanel from '$lib/components/EditorPanel.svelte';
   import ShelfWorkspace from '$lib/components/ShelfWorkspace.svelte';
+  import KallaxCustomDesignerWorkspace from '$lib/components/KallaxCustomDesignerWorkspace.svelte';
+  import { KALLAX_CUSTOM_WORKSPACE_NAME } from '$lib/models/kallaxCustomDesigner';
   import InventoryPanel from '$lib/components/InventoryPanel.svelte';
   import { inventoryUi } from '$lib/stores/inventoryUi.svelte';
   import { createCounterTray, getCounterPositions, type CounterStack } from '$lib/models/counterTray';
@@ -1382,7 +1384,7 @@
 
   async function regenerate(force = false) {
     if (!browser) return;
-    if (getProject().projectType === 'shelf-storage') return;
+    if (getProject().projectType === 'shelf-storage' || getProject().projectType === 'kallax-custom') return;
 
     if (shouldSkipWorkerGenerationForCurrentSelection()) {
       selectedTrayGeometry = null;
@@ -2535,7 +2537,7 @@
   function checkImportType(data: Project) {
     const type = data.projectType ?? 'insert';
     if (type !== (getProject().projectType ?? 'insert')) {
-      throw new Error(`Open ${type === 'shelf-storage' ? KALLAX_MODULAR_WORKSPACE_NAME : 'an Insert project'} to import this file.`);
+      throw new Error(`Open ${type === 'shelf-storage' ? KALLAX_MODULAR_WORKSPACE_NAME : type === 'kallax-custom' ? KALLAX_CUSTOM_WORKSPACE_NAME : 'an Insert project'} to import this file.`);
     }
   }
 
@@ -2730,7 +2732,7 @@
       viewModeOverride = null;
       if (getIsEditMode()) { cancelChanges(); exitEditMode(); }
       if (layerLayoutEditorState.isEditMode) { cancelLayerChanges(); exitLayerEditMode(); }
-      if (current.projectType !== 'shelf-storage') scheduleRegenerate(true, 0);
+      if (current.projectType !== 'shelf-storage' && current.projectType !== 'kallax-custom') scheduleRegenerate(true, 0);
     });
   });
 
@@ -3118,7 +3120,11 @@
 
 <InventoryPanel bind:open={inventoryUi.open} />
 
-{#if getProject().projectType === 'shelf-storage'}
+{#if getProject().projectType === 'kallax-custom'}
+  {#key getProject()}
+    <KallaxCustomDesignerWorkspace />
+  {/key}
+{:else if getProject().projectType === 'shelf-storage'}
   <input bind:this={jsonFileInput} type="file" accept=".json" onchange={handleImportJson} hidden />
   <ShelfWorkspace {isMobile}>
     {#snippet projectFiles()}

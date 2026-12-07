@@ -1,10 +1,6 @@
 # InsertForge Handoff
 
-- 2026-12-07: Custom Designer inicia núcleo 2D tras el «ok» del usuario: partición rectangular general (no árbol obligatorio), split/merge, reservas y candados útiles en `src/lib/layout/partition.ts`. Interfaz, arrastre, cotas exactas, historial y persistencia pendientes. No declarar fase validada. Ver [iteración 1](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md#iteración-1--núcleo-de-particiones-rectangulares).
-
-- 2026-12-07: Custom Designer: especificación v0.1.0 recibida; carcasas independientes. Usuario aprueba unir regiones contiguas que formen un rectángulo y bloquear cotas interiores útiles sin crecer la envolvente del cajón. Revisar modelo para uniones no hermanas antes de implementar. Ver [especificación](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md) y [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
-
-- 2026-12-07: Kallax Custom Designer preparado en worktree independiente `kallax-custom-designer/insertforge`, rama `feature/kallax-custom-designer`, base `7ba3b49`. Sólo documentación/análisis; implementación pendiente de revisión de arquitectura. Ver [seguimiento y propuesta](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md) y [petición original](docs/plans/KALLAX_CUSTOM_DESIGNER_REQUEST.md).
+- 2026-12-07: Custom Designer en worktree `kallax-custom-designer/insertforge`, rama `feature/kallax-custom-designer`. Primer editor de carcasas desde Projects en localhost:5176: split/merge rectangular, cotas útiles/candados, Undo/Redo y JSON/guardado aislado. 55 tests dirigidos y cinco Playwright correctos; valoración del usuario pendiente. Próximo: arrastre/cotas exactas y jerarquía cajones/compartimentos. Sin 3D ni fase completa validada. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md) y [especificación](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md).
 
 - v1.2.53 (2026-12-07): usuario autoriza commit/push del bloque de guías progresivas, placas visibles/centradas y procesos Shell/Drawer0.1. Tercer archivo confirma proceso correcto y Bambu PLA Matte X1C; usuario informa6h28 y358,65g para su shell. Es la referencia vigente de laminado, no validación impresa. Guías/encaje/resistencia y perfil Drawer pendientes de prueba física. Ver [procesos](docs/design/3mf-print-processes.md).
 

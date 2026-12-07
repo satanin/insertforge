@@ -1,4 +1,5 @@
 import { migrateProjectCards } from '$lib/utils/projectCards';
+import { parseCustomDesigner } from '$lib/models/kallaxCustomDesigner';
 import {
   DEFAULT_CARD_SIZE_IDS,
   DEFAULT_SHAPE_IDS,
@@ -518,6 +519,11 @@ function _getAllTraysFromProject(project: Project | LegacyProject): Tray[] {
 
 // Migrate a full project to ensure all fields have valid values
 export function migrateProjectData(project: Project | LegacyProject): Project {
+  const customDesigner = (project as Project).projectType === 'kallax-custom'
+    ? parseCustomDesigner((project as Project).customDesigner) : undefined;
+  if (customDesigner && (!Array.isArray((project as Project).layers) || (project as Project).layers.length !== 0)) {
+    throw new Error('Custom Designer projects store shells outside layers.');
+  }
   const projectName = project.name?.trim() || DEFAULT_PROJECT_NAME;
 
   // Check if project already has new format (counterShapes/cardSizes at project level)
@@ -676,7 +682,8 @@ export function migrateProjectData(project: Project | LegacyProject): Project {
 
   return migrateProjectCards({
     ...project,
-    projectType: project.projectType === 'shelf-storage' ? 'shelf-storage' : 'insert',
+    projectType: project.projectType === 'kallax-custom' ? 'kallax-custom' : project.projectType === 'shelf-storage' ? 'shelf-storage' : 'insert',
+    ...(customDesigner ? { customDesigner } : {}),
     version: undefined,
     inventory: project.inventory ?? [],
     diceSizes: project.diceSizes ?? createDefaultDiceSizes(),
@@ -690,7 +697,7 @@ export function migrateProjectData(project: Project | LegacyProject): Project {
     selectedLayeredBoxLayerId: project.selectedLayeredBoxLayerId ?? null,
     selectedLayeredBoxSectionId: project.selectedLayeredBoxSectionId ?? null,
     selectedBoardId: project.selectedBoardId ?? null,
-    globalSettings
+    globalSettings: customDesigner ? undefined : globalSettings
   });
 }
 

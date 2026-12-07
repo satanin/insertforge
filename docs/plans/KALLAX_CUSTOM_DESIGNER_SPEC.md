@@ -961,4 +961,4 @@ Mantener esta especificación como fuente de referencia durante todo el desarrol
 - 2026-12-07: usuario aprueba unir regiones contiguas cuando su unión forme un rectángulo, sin limitar la operación a regiones hermanas del árbol.
 - 2026-12-07: los candados fijan dimensiones interiores útiles. La envolvente exterior ya se establece al crear/configurar el cajón; bloquear un compartimento no debe redimensionarla automáticamente. No se aplica un candado exterior por defecto a las carcasas.
 - Cambios de paredes, separadores o tolerancias deben respetar las cotas útiles bloqueadas; si no caben dentro de la envolvente existente, rechazar la operación con explicación. Esta es la consecuencia técnica de conservar simultáneamente ambas condiciones.
-- Implementación del editor todavía pendiente de revisión de arquitectura completa.
+- Tras los «ok» del usuario comienza implementación incremental: núcleo y primer editor de carcasas. La fase 2D completa sigue pendiente; no se ha iniciado geometría 3D.
