@@ -1,6 +1,6 @@
 # Kallax Custom Designer — seguimiento y propuesta
 
-Fecha: 2026-12-07. Estado: preparación y análisis realizados; arquitectura pendiente de revisión del usuario. Editor sin implementar. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). Especificación general recibida.
+Fecha: 2026-12-07. Estado: tras el «ok» del usuario comienza la primera iteración del núcleo puro; interfaz todavía sin implementar. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). Unificación rectangular y candados sobre cota útil acordados.
 
 ## Entorno y alcance
 
@@ -36,7 +36,7 @@ Fecha: 2026-12-07. Estado: preparación y análisis realizados; arquitectura pen
 
 La referencia web Bento3D se abrió, pero no ofrece contenido textual legible al extractor. Las conclusiones visuales se limitan a las capturas aportadas; no se ha verificado su comportamiento interactivo. La imagen KALLAX muestra composición asimétrica, no permite deducir espesores o sistemas de ensamblaje.
 
-## Arquitectura propuesta (sin aprobar)
+## Arquitectura de referencia
 
 1. **Motor puro TypeScript** en `src/lib/layout/`: tipos, resolución de rectángulos, restricciones, comandos y codec. Ninguna dependencia de Svelte, DOM, localStorage, KALLAX, Three o JSCAD. Recibe IDs o factoría inyectada y devuelve resultados sin mutar el documento.
 2. **Controlador de edición**: selección, nivel activo, borrador de arrastre y transacciones de historial. El historial contiene el documento completo del diseñador, de modo que undo atraviesa niveles. Navegar o seleccionar no crea entradas. Un arrastre completo genera una sola entrada; Escape/pointercancel restaura el estado anterior. Ediciones inválidas no entran al historial ni se guardan.
@@ -46,7 +46,7 @@ La referencia web Bento3D se abrió, pero no ofrece contenido textual legible al
 
 ## Modelo de datos propuesto
 
-Esquema orientativo, no contrato congelado:
+Esquema inicial de árbol, conservado como antecedente. Sustituido en la primera iteración por partición rectangular plana para admitir uniones no hermanas y composiciones sin corte completo. No implementar este Node como fuente persistente:
 
 ```ts
 type Node =
@@ -57,7 +57,7 @@ type Node =
       constraints: Constraints; first: Node; second: Node };
 type Constraints = {
   minWidthMm?: number; minHeightMm?: number;
-  lockedWidthMm?: number; lockedHeightMm?: number;
+  lockedUsefulWidthMm?: number; lockedUsefulHeightMm?: number;
 };
 type Layout = {
   root: Node; widthMm: number; heightMm: number;
@@ -76,12 +76,13 @@ No guardar coordenadas redondeadas de la vista. Cálculo IEEE-754 en mm, segundo
 ## Restricciones, bloqueos y unificación
 
 - Un árbol binario expresa las composiciones recursivas solicitadas, incluidos cortes locales y distribuciones asimétricas. No expresa toda partición rectangular posible (por ejemplo composiciones en molinillo sin corte completo), ni garantiza unir cualquier par vecino sin reestructuración.
-- Propuesta inicial: unir dos hojas hermanas suprimiendo su separador. Colapsar un subárbol es otra acción explícita que elimina todas sus divisiones; nunca borrar silenciosamente niveles hijos. Uniones de vecinos no hermanos quedan pendientes de decisión, no se darán por incluidas si se acepta el árbol limitado.
-- Antes de cada operación, calcular intervalos factibles por eje desde hojas a raíz: en el eje del corte se suman tamaños y gap; en el transversal se intersecan intervalos de ambos hijos. Un bloqueo es un intervalo puntual y conserva una medida absoluta, no un porcentaje.
+- Decisión aprobada: unir regiones contiguas cuya unión forme un rectángulo, incluidas las no hermanas. El árbol binario sigue siendo candidato, pero no puede imponer esta limitación al usuario. Evaluar reconstrucción local sin mover regiones ajenas y, si el resultado no admite árbol de cortes completos, un modelo persistente de partición rectangular más general. No fijar todavía el esquema Node anterior como definitivo. Colapsar un subárbol sigue siendo otra acción explícita; nunca borrar silenciosamente niveles hijos.
+- Antes de cada operación, calcular intervalos factibles por eje desde hojas a raíz: en el eje del corte se suman tamaños y gap; en el transversal se intersecan intervalos de ambos hijos. Un bloqueo conserva una medida interior útil absoluta. El adaptador aporta las reservas necesarias para traducirla a límites del rectángulo asignado; el motor no conoce paredes ni tolerancias KALLAX. Si se adopta una partición general, adaptar este solver a las dependencias entre regiones, sin asumir árbol.
 - Resolver de raíz a hojas las posiciones permitidas, manteniendo proporciones preferidas cuando hay libertad. Locks de descendientes limitan arrastres de ancestros. Si no existe solución, devolver errores estructurados por nodo/eje y mantener el documento anterior.
 - La edición de una medida exacta no implica bloqueo permanente: crea preferencia absoluta de primer/segundo hijo. El candado fija además el valor exigido. Modificar un eje compartido por hermanos puede requerir editar un ancestro; rechazar si el objetivo no es realizable por la ruta y los locks.
 - Arrastrar puede limitarse al intervalo factible mostrando el límite; entrada manual fuera de rango debe dar error sin corrección silenciosa. No desbloquear ni reducir mínimos automáticamente.
-- Dividir una región bloqueada conserva la envolvente del nodo padre. Unificar debe preservar locks compatibles y rechazar conflictos; metadatos y niveles hijos requieren política explícita y confirmación de pérdida cuando corresponda.
+- Dividir una región bloqueada conserva su restricción útil sobre el ámbito original; no copiarla automáticamente a cada hijo. Unificar debe preservar locks compatibles y rechazar conflictos; metadatos y niveles hijos requieren política explícita y confirmación de pérdida cuando corresponda.
+- No crecer automáticamente el cajón al bloquear una medida interior. Si un cambio de pared, separador o tolerancia impide conservar el espacio bloqueado dentro de la envolvente existente, rechazarlo; no cambiar silenciosamente ninguna de las dos medidas.
 
 ## Archivos previstos
 
@@ -129,9 +130,9 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 
 1. **Especificación general recibida:** v0.1.0 guardada íntegra; contraste registrado al final de este documento.
 2. **Nombre:** docs previos hablan de KALLAX Custom Layout; la petición actual solicita Kallax Custom Designer. Usamos el nombre actual en esta rama; confirmar etiqueta visible definitiva, sin renombrar Modular Drawers.
-3. **Unificación:** ¿hermanos/colapso de subárbol cubren la primera fase o se exige cualquier unión rectangular de vecinos? La segunda opción puede requerir reestructurar el árbol o un modelo de particiones más general.
+3. **Unificación aprobada:** regiones contiguas que formen un rectángulo, independientemente de su parentesco. Próximo análisis técnico: reconstrucción local frente a partición general; incluir fixture que deje de ser representable como árbol de cortes completos.
 4. **Física representada en 2D:** usuario prefiere carcasas independientes por imprimibilidad. Cada una conserva sus paredes exteriores; puede contener varios cajones con baldas completas y paredes interiores compartidas. Reservas/holguras efectivas por nivel pendientes. No descontar dos veces una pared.
-5. **Bloqueos:** propuesta fija dimensión asignada del nodo en mm; confirmar si el usuario espera bloquear cota útil. Confirmar política al dividir/unificar una región con contenido/niveles descendientes.
+5. **Bloqueos aclarados:** fijan cota interior útil; la envolvente exterior se determina al configurar el cajón y no crece por activar el candado. Pendiente política explícita al dividir/unificar una región con contenido/niveles descendientes.
 6. **Jerarquía confirmada por §7:** compartimentos en planta X/Y; carcasas y cajones en frontal X/Z. El motor usa coordenadas locales 2D y el adaptador mapea ejes físicos. Se contemplan también huecos abiertos sin cajón.
 7. **Tamaño y mínimos iniciales:** usar hueco medido editable, no retícula Modular; decidir valores de ejemplo y precisión numérica visible. No congelar mínimos estructurales sin requisitos físicos.
 8. **Persistencia compartida del navegador:** un worktree aísla archivos Git, no localStorage si se usa el mismo origen. Las pruebas nuevas deben usar puerto/origen o contexto Playwright separado; no borrar proyectos del usuario. Vite fija actualmente puerto 5175.
@@ -143,18 +144,58 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 - [x] Crear y verificar worktree desde main; analizar fuentes existentes.
 - [x] Guardar texto recibido y propuesta con mapa de reutilización, modelo, plan y tests.
 - [x] Recibir especificación general v0.1.0 y archivar petición inicial.
-- [ ] Aclarar unificación y candados con ejemplos; revisar decisiones con el usuario.
-- [ ] Aprobar contrato del motor; comenzar paso 1 sólo después de esa revisión.
-- [ ] Implementación y validación funcional del editor (no iniciadas).
+- [x] Aclarar unificación y candados: unión rectangular de vecinos y cotas interiores útiles.
+- [x] Ajustar modelo a uniones no hermanas: partición rectangular sin árbol obligatorio.
+- [x] Comenzar el núcleo puro tras el «ok» del usuario.
+- [ ] Completar arrastre, edición exacta, restricciones entre vecinos e historial.
+- [ ] Implementar y validar interfaz, jerarquía, persistencia e integración.
 
-Validación de esta iteración: sólo documentación, sin dependencias instaladas en el worktree nuevo. No se ejecutan `pnpm run check` ni tests de aplicación porque no cambia código ejecutable; se verifica diff y estado Git. No declarar funcionalidad validada.
+Validación de la preparación documental inicial: sólo documentación, sin dependencias instaladas entonces. No se ejecutaron `pnpm run check` ni tests de aplicación en esa preparación. Resultados de la iteración técnica al final; no declarar funcionalidad validada por el usuario.
 
 ### Contraste con la especificación v0.1.0
 
 - Impresora opcional y sin cama asumida: no heredar automáticamente una cama predeterminada de Modular Drawers. Sin configuración, piezas futuras completas. Fabricación fuera de la fase 2D.
 - Keys entre carcasas sobre contactos reales es requisito futuro. No asumir que llaves de partición longitudinal o milanos de retícula son directamente esa interfaz; estudiar la diferencia en fase 3D sin modificar el módulo existente.
 - Profundidad común sin override; propiedades específicas y globales/overrides pertenecen al adaptador, no al árbol genérico.
-- Bloqueos por eje son requisito explícito de §6.4. Pendiente aclarar exterior frente a útil; no se ha acordado eliminar la función.
-- Unificar «cuando sea posible» no implica aprobar la limitación a hermanos. Explicar con ejemplo de cuatro regiones y mantener pendiente la decisión.
+- Bloqueos por eje de §6.4: usuario confirma cota interior útil. Añadir tests de variación de espesor/tolerancia con cota útil bloqueada y envolvente fija, y roundtrip de esta semántica.
+- Unificación: usuario aprueba vecinos con unión rectangular, sin restricción de parentesco. Añadir tests de selección no hermana, forma en L rechazada y conservación de regiones ajenas; contemplar el espacio de separadores retirados al calcular la nueva región.
 - Nombre especificado: Kallax Custom Designer. Carcasas independientes y planos quedan aclarados; todavía no está aprobada toda la arquitectura.
-- Esta revisión sólo cambia documentación; implementación sin iniciar.
+- Esa revisión de la especificación sólo cambió documentación. La primera iteración de código se detalla a continuación.
+
+## Iteración 1 — núcleo de particiones rectangulares
+
+Archivos: `src/lib/layout/partition.ts` y `partition.test.ts`. Sin cambios en UI, Project, storage, Shelf, geometría ni exports.
+
+### Modelo implementado
+
+`Partition` guarda dimensiones del dominio, regiones rectangulares y bandas rectangulares de separador en mm. Cada región tiene ID estable, rectángulo asignado, reservas de borde y restricciones de cotas útiles. Regiones y bandas cubren el dominio sin solaparse. Las dimensiones útiles se derivan de reservas; no se guarda una segunda copia de coordenadas redondeadas.
+
+La subdivisión es una operación sobre una región, no una obligación de mantener un árbol persistente. El caso de molinillo de cinco regiones demuestra que las uniones rectangulares pueden salir del conjunto representable mediante cortes completos. Esta es la razón para adoptar la partición general desde el principio. Niveles jerárquicos de KALLAX siguen fuera del núcleo y se añadirán en el adaptador.
+
+Operaciones actuales: crear dominio, dividir en X/Y al 50 % o proporción explícita, obtener cota útil, configurar reservas/mínimos/candados y unir varias regiones cuyo contorno forme un rectángulo. Las bandas que atraviesan la unión se recortan; las regiones ajenas no cambian. Las bandas partidas reciben IDs derivados, no rutas de árbol. El adaptador futuro deberá reconciliar metadatos de estas bandas.
+
+Las operaciones no mutan entradas y devuelven un resultado válido o errores con código e ID. Cambiar restricciones conserva los candados omitidos; sólo `undefined` explícito los retira. Aumentar una reserva que viola un candado se rechaza sin crecer la envolvente.
+
+### Límites explícitos de esta iteración
+
+- Dividir o unir reemplaza regiones. Si tienen algún candado, se exige desbloqueo explícito; aún no se conservan restricciones sobre agrupaciones desaparecidas. Esta política conservadora no elimina locks silenciosamente.
+- No hay todavía movimiento de separadores, solver de cotas exactas entre vecinos, historial, codec JSON ni límites de importación. `validatePartition` valida entradas TypeScript tipadas; no es un decoder de JSON no confiable.
+- Las reservas de hijos pueden suministrarse explícitamente; por defecto se heredan las del padre. El adaptador físico decidirá qué reservas corresponden a paredes exteriores/interiores, sin tomar este fallback como diseño mecánico KALLAX.
+- La validación de intersecciones es O(n²), adecuada para esta primera fase; medir antes de optimizar. La tolerancia geométrica es 1e-6 mm y no sustituye holguras de fabricación.
+- Sin UI ni confirmación funcional del usuario; no declarar completada la fase 1.
+
+### Pruebas y próximos pasos
+
+La suite cubre recursión, separadores y reservas asimétricos, proporciones fuera de 15–85 %, mínimos, locks útiles independientes, rechazo atómico, uniones no hermanas, selección en L inválida, molinillo no representable como árbol de cortes, cobertura/solapamientos, cien ciclos decimales y divisiones con semilla reproducible.
+
+Próxima iteración: definir movimiento de fronteras segmentadas y edición exacta dentro de la envolvente fija, con propagación de restricciones de vecinos; después historial transaccional y codec versionado. Integrar UI sólo con estas operaciones comprobadas.
+
+Resultados técnicos:
+
+- Dependencias instaladas en este worktree con lockfile congelado y caché offline, sin modificar manifiestos ni lockfile.
+- `pnpm exec vitest run src/lib/layout/partition.test.ts --environment node`: 12/12 correctas, sin DOM.
+- `pnpm run check`: 0 errores y 0 advertencias tras corregir la inferencia de una tupla en el validador.
+- La primera orden `pnpm run test:unit -- src/lib/layout/partition.test.ts` acabó ejecutando toda la suite: 459 correctas, 6 fallidas, 1 omitida. Usar `pnpm exec vitest run <ruta>` para filtrar directamente.
+- Reejecución de cuatro suites afectadas con un worker y timeout 30 s: Dice Tray y group3mf pasan; persisten cuatro fallos (versión APP_VERSION 1.2.52 frente a package 1.2.53 y tres diferencias de volumen de grabado en defaultProjectGeometry).
+- Los cuatro fallos persistentes se reprodujeron idénticos en una copia temporal limpia de `7ba3b49`, sin el núcleo nuevo. Son problemas de la base; no se modifican aquí. Los dos timeouts iniciales no persistieron al ejecutar sin concurrencia de suites.
+- Formato de los dos archivos nuevos aplicado con Prettier; diff sin errores de whitespace. No se inicia servidor ni se cambian datos locales del navegador.

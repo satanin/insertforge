@@ -1,6 +1,8 @@
 # InsertForge Handoff
 
-- 2026-12-07: recibida especificación general v0.1.0 de Custom Designer; archivada petición inicial por separado. Usuario prefiere carcasas independientes; unificación/candados pendientes de aclaración. Implementación todavía sin iniciar. Ver [especificación](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md) y [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
+- 2026-12-07: Custom Designer inicia núcleo 2D tras el «ok» del usuario: partición rectangular general (no árbol obligatorio), split/merge, reservas y candados útiles en `src/lib/layout/partition.ts`. Interfaz, arrastre, cotas exactas, historial y persistencia pendientes. No declarar fase validada. Ver [iteración 1](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md#iteración-1--núcleo-de-particiones-rectangulares).
+
+- 2026-12-07: Custom Designer: especificación v0.1.0 recibida; carcasas independientes. Usuario aprueba unir regiones contiguas que formen un rectángulo y bloquear cotas interiores útiles sin crecer la envolvente del cajón. Revisar modelo para uniones no hermanas antes de implementar. Ver [especificación](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md) y [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
 - 2026-12-07: Kallax Custom Designer preparado en worktree independiente `kallax-custom-designer/insertforge`, rama `feature/kallax-custom-designer`, base `7ba3b49`. Sólo documentación/análisis; implementación pendiente de revisión de arquitectura. Ver [seguimiento y propuesta](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md) y [petición original](docs/plans/KALLAX_CUSTOM_DESIGNER_REQUEST.md).
 

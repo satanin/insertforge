@@ -98,6 +98,8 @@
 
 ## Branch notes
 
+- Kallax Custom Designer se desarrolla en `feature/kallax-custom-designer`, worktree `kallax-custom-designer/insertforge`, separado de Modular Drawers. Motor 2D puro en `src/lib/layout/`: admitir uniones de vecinos cuyo contorno forme un rectángulo, sin limitar por parentesco de divisiones. Los candados fijan cotas interiores útiles; no agrandar automáticamente la envolvente del cajón para cumplirlos. Carcasas independientes, con baldas/paredes interiores compartidas cuando contienen varios cajones. Ver `docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md` y seguimiento; fase 2D sin fabricación/3D.
+
 - Estantería integrada en `main` por autorización del usuario el2026-11-24; `codex/shelf-storage` conserva el desarrollo de esta línea. `Project.projectType` distingue `insert` (predeterminado/archivos antiguos) y `shelf-storage`. Se elige al crear, no convierte el proyecto abierto. Los módulos de estantería no pertenecen a `Layer`; separar conjunto ensamblado y piezas de fabricación. Ver `docs/plans/shelf-storage.md`.
 
 - `main` es la rama de integración y despliegue. El despliegue observado el2026-11-24 es Cloudflare Pages (check de GitHub); los workflows Fly.io del repo no prueban que Fly sea el destino activo.
