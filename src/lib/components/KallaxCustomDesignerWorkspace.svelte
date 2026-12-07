@@ -47,6 +47,7 @@
 
   const project = $derived(getProject());
   const designer = $derived(project.customDesigner!);
+  let previewSnapshot = $state<KallaxCustomDesigner | null>(null);
   let activeId = $state<string | null>(null);
   let dragBaseline = $state<KallaxCustomDesigner | null>(null);
   let draft = $state<KallaxCustomDesigner | null>(null);
@@ -401,394 +402,424 @@
   <header>
     <div>
       <h1>Kallax Custom Designer</h1>
-      <span class="scope">{itemName} layout · {depthView ? 'Top view · X / Y' : 'Front view · X / Z'}</span>
+      <span class="scope">
+        {previewSnapshot
+          ? 'Basic assembly · 3D preview'
+          : `${itemName} layout · ${depthView ? 'Top view · X / Y' : 'Front view · X / Z'}`}
+      </span>
     </div>
     <div class="history" data-ui-actions>
-      <button onclick={() => restore('undo')} disabled={!!dragBaseline || !history.past.length}>Undo</button>
-      <button onclick={() => restore('redo')} disabled={!!dragBaseline || !history.future.length}>Redo</button>
+      <button onclick={() => restore('undo')} disabled={!!previewSnapshot || !!dragBaseline || !history.past.length}>
+        Undo
+      </button>
+      <button onclick={() => restore('redo')} disabled={!!previewSnapshot || !!dragBaseline || !history.future.length}>
+        Redo
+      </button>
     </div>
   </header>
-  <nav class="breadcrumbs" aria-label="Layout levels">
-    <button disabled={!!dragBaseline} onclick={() => navigate(null)}>Kallax</button>
-    {#if activeLevel}
-      <span aria-hidden="true">›</span>
-      <button disabled={!!dragBaseline} onclick={() => navigate(parentLevel?.id ?? activeLevel.id)}>
-        {levelTitle(parentLevel ?? activeLevel)}
-      </button>
-      {#if depthView}<span aria-hidden="true">›</span>
-        <button disabled={!!dragBaseline} onclick={() => navigate(activeLevel.id)}>
-          {levelTitle(activeLevel)}
-        </button>{/if}
-    {/if}
+  <nav class="breadcrumbs" aria-label="Designer view">
+    <button aria-pressed={!previewSnapshot} onclick={() => (previewSnapshot = null)}>2D layout</button>
+    <button
+      aria-pressed={!!previewSnapshot}
+      disabled={!!dragBaseline}
+      onclick={() => (previewSnapshot = parseCustomDesigner(designer))}
+    >
+      Preview 3D
+    </button>
   </nav>
-  <div class="workspace">
-    <div class="drawing">
-      <div class="viewContext" aria-label="Current editing context">
-        {#if shellLevel}<LayoutLocationPreview
-            layout={visible.layout}
-            shellId={shellLevel.parentRegionId}
-            drawers={parentLevel?.layout}
-            drawerId={activeLevel?.parentRegionId}
-            label={contextTitle}
-          />{/if}
-        <div>
-          <h2>{contextTitle}</h2>
-          <span class="scope">{depthView ? 'Top view · width × depth' : 'Front view · width × height'}</span>
+  {#if previewSnapshot}
+    {#await import('./layout/KallaxCustomPreview.svelte') then { default: Preview }}
+      <Preview data={previewSnapshot} />
+    {/await}
+  {/if}
+  <div class="editor" class:previewHidden={!!previewSnapshot}>
+    <nav class="breadcrumbs" aria-label="Layout levels">
+      <button disabled={!!dragBaseline} onclick={() => navigate(null)}>Kallax</button>
+      {#if activeLevel}
+        <span aria-hidden="true">›</span>
+        <button disabled={!!dragBaseline} onclick={() => navigate(parentLevel?.id ?? activeLevel.id)}>
+          {levelTitle(parentLevel ?? activeLevel)}
+        </button>
+        {#if depthView}<span aria-hidden="true">›</span>
+          <button disabled={!!dragBaseline} onclick={() => navigate(activeLevel.id)}>
+            {levelTitle(activeLevel)}
+          </button>{/if}
+      {/if}
+    </nav>
+    <div class="workspace">
+      <div class="drawing">
+        <div class="viewContext" aria-label="Current editing context">
+          {#if shellLevel}<LayoutLocationPreview
+              layout={visible.layout}
+              shellId={shellLevel.parentRegionId}
+              drawers={parentLevel?.layout}
+              drawerId={activeLevel?.parentRegionId}
+              label={contextTitle}
+            />{/if}
+          <div>
+            <h2>{contextTitle}</h2>
+            <span class="scope">{depthView ? 'Top view · width × depth' : 'Front view · width × height'}</span>
+          </div>
         </div>
+        <div class="canvasStage">
+          <RegionLayoutCanvas
+            layout={currentLayout}
+            {selectedIds}
+            {multiple}
+            onSelect={select}
+            onBegin={beginDrag}
+            onPreview={previewDrag}
+            onFinish={finishDrag}
+            {regionLabels}
+            {depthView}
+          />
+        </div>
+        <div class="drawingLegend">
+          <span>
+            <i class="reservedSwatch"></i>
+            Construction reserve
+          </span>
+          <span>
+            <i class="usefulSwatch"></i>
+            Useful space
+          </span>
+          <HelpTip label="About diagram regions">
+            The border reserves walls and any applicable clearances. The labelled inner dimensions are useful space.
+            Front views show width and height; compartment plans show width and depth. The small overview outlines the
+            shell or drawer currently being edited. Select a region to read all its dimensions in the inspector.
+          </HelpTip>
+        </div>
+        <output class="count">
+          {#if activeLevel?.kind === 'drawers'}{regions.length - activeLevel.openIds.length} drawers · {activeLevel
+              .openIds.length} open spaces{:else}{regions.length}
+            {itemName.toLowerCase()}{regions.length === 1 ? '' : 's'}{/if} · {selectedIds.length} selected
+        </output>
       </div>
-      <div class="canvasStage">
-        <RegionLayoutCanvas
-          layout={currentLayout}
-          {selectedIds}
-          {multiple}
-          onSelect={select}
-          onBegin={beginDrag}
-          onPreview={previewDrag}
-          onFinish={finishDrag}
-          {regionLabels}
-          {depthView}
-        />
-      </div>
-      <div class="drawingLegend">
-        <span>
-          <i class="reservedSwatch"></i>
-          Construction reserve
-        </span>
-        <span>
-          <i class="usefulSwatch"></i>
-          Useful space
-        </span>
-        <HelpTip label="About diagram regions">
-          The border reserves walls and any applicable clearances. The labelled inner dimensions are useful space. Front
-          views show width and height; compartment plans show width and depth. The small overview outlines the shell or
-          drawer currently being edited. Select a region to read all its dimensions in the inspector.
-        </HelpTip>
-      </div>
-      <output class="count">
-        {#if activeLevel?.kind === 'drawers'}{regions.length - activeLevel.openIds.length} drawers · {activeLevel
-            .openIds.length} open spaces{:else}{regions.length}
-          {itemName.toLowerCase()}{regions.length === 1 ? '' : 's'}{/if} · {selectedIds.length} selected
-      </output>
-    </div>
-    <aside class="panelContent" aria-label="Layout properties">
-      <fieldset disabled={!!dragBaseline}>
-        {#if designer.interiors}
-          <details>
-            <summary>Global interior options</summary>
+      <aside class="panelContent" aria-label="Layout properties">
+        <fieldset disabled={!!dragBaseline}>
+          {#if designer.interiors}
+            <details>
+              <summary>Global interior options</summary>
+              <div class="sectionBody">
+                <HelpRow>
+                  <span>2D construction reserves · mm</span>
+                  <HelpTip label="About interior reserves">
+                    Shelf walls are shared: each neighbouring region reserves half the thickness. Drawers reserve side
+                    walls, floor and clearance, with an open top. Compartment depth subtracts one rear shell wall, two
+                    clearances and two drawer walls from Common depth. Fronts, handles and their reserves are not
+                    modelled yet. Changing a parent explicitly redistributes its interiors; incompatible useful locks
+                    reject the change. These are editable 2D trial values, not a validated print interface.
+                  </HelpTip>
+                </HelpRow>
+                {#each [['shelfThickness', 'Shelf / partition thickness'], ['drawerWall', 'Drawer wall'], ['drawerFloor', 'Drawer floor'], ['clearance', 'Drawer clearance per side'], ['dividerThickness', 'Compartment divider']] as [key, label]}
+                  <label>
+                    {label}
+                    <input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      value={designer.interiors.options[key as keyof typeof designer.interiors.options]}
+                      onchange={(event) => {
+                        interiorOption(
+                          key as keyof typeof designer.interiors.options,
+                          event.currentTarget.valueAsNumber
+                        );
+                        event.currentTarget.value = String(
+                          designer.interiors!.options[key as keyof typeof designer.interiors.options]
+                        );
+                      }}
+                    />
+                  </label>
+                {/each}
+              </div>
+            </details>
+          {/if}
+          <details open>
+            <summary>Opening dimensions</summary>
             <div class="sectionBody">
               <HelpRow>
-                <span>2D construction reserves · mm</span>
-                <HelpTip label="About interior reserves">
-                  Shelf walls are shared: each neighbouring region reserves half the thickness. Drawers reserve side
-                  walls, floor and clearance, with an open top. Compartment depth subtracts one rear shell wall, two
-                  clearances and two drawer walls from Common depth. Fronts, handles and their reserves are not modelled
-                  yet. Changing a parent explicitly redistributes its interiors; incompatible useful locks reject the
-                  change. These are editable 2D trial values, not a validated print interface.
+                <span>Available opening · mm</span>
+                <HelpTip label="About opening dimensions">
+                  Starts from the shared nominal KALLAX reference. Enter your measured opening. Changing its size
+                  redistributes shell proportions; locked useful dimensions must still fit.
                 </HelpTip>
               </HelpRow>
-              {#each [['shelfThickness', 'Shelf / partition thickness'], ['drawerWall', 'Drawer wall'], ['drawerFloor', 'Drawer floor'], ['clearance', 'Drawer clearance per side'], ['dividerThickness', 'Compartment divider']] as [key, label]}
+              <div class="fields">
                 <label>
-                  {label}
+                  Width
                   <input
+                    aria-label="Opening width"
                     type="number"
-                    min="0"
-                    max="100"
+                    min="1"
+                    max="10000"
                     step="0.1"
-                    value={designer.interiors.options[key as keyof typeof designer.interiors.options]}
+                    value={designer.layout.width}
                     onchange={(event) => {
-                      interiorOption(key as keyof typeof designer.interiors.options, event.currentTarget.valueAsNumber);
-                      event.currentTarget.value = String(
-                        designer.interiors!.options[key as keyof typeof designer.interiors.options]
-                      );
+                      settings('width', event.currentTarget.valueAsNumber);
+                      event.currentTarget.value = String(designer.layout.width);
                     }}
                   />
                 </label>
-              {/each}
+                <label>
+                  Height
+                  <input
+                    aria-label="Opening height"
+                    type="number"
+                    min="1"
+                    max="10000"
+                    step="0.1"
+                    value={designer.layout.height}
+                    onchange={(event) => {
+                      settings('height', event.currentTarget.valueAsNumber);
+                      event.currentTarget.value = String(designer.layout.height);
+                    }}
+                  />
+                </label>
+              </div>
+              <label>
+                Common depth · mm
+                <input
+                  type="number"
+                  min="1"
+                  max="10000"
+                  step="0.1"
+                  value={designer.depth}
+                  onchange={(event) => {
+                    settings('depth', event.currentTarget.valueAsNumber);
+                    event.currentTarget.value = String(designer.depth);
+                  }}
+                />
+              </label>
             </div>
           </details>
-        {/if}
-        <details open>
-          <summary>Opening dimensions</summary>
-          <div class="sectionBody">
-            <HelpRow>
-              <span>Available opening · mm</span>
-              <HelpTip label="About opening dimensions">
-                Starts from the shared nominal KALLAX reference. Enter your measured opening. Changing its size
-                redistributes shell proportions; locked useful dimensions must still fit.
-              </HelpTip>
-            </HelpRow>
-            <div class="fields">
+          <details open>
+            <summary>Global shell options</summary>
+            <div class="sectionBody">
+              <HelpRow>
+                <span>Independent shell walls</span>
+                <HelpTip label="About shell walls">
+                  Each shell has its own exterior walls. Adjacent shells keep both walls. The initial 3.6 mm comes from
+                  the current modular trial; it is not a validated manufacturing profile for this designer. The drawing
+                  shows allocated and useful dimensions.
+                </HelpTip>
+              </HelpRow>
               <label>
-                Width
+                Wall thickness · mm
                 <input
-                  aria-label="Opening width"
                   type="number"
-                  min="1"
-                  max="10000"
+                  min="0.1"
+                  max="100"
                   step="0.1"
-                  value={designer.layout.width}
+                  value={designer.wallThickness}
                   onchange={(event) => {
-                    settings('width', event.currentTarget.valueAsNumber);
-                    event.currentTarget.value = String(designer.layout.width);
-                  }}
-                />
-              </label>
-              <label>
-                Height
-                <input
-                  aria-label="Opening height"
-                  type="number"
-                  min="1"
-                  max="10000"
-                  step="0.1"
-                  value={designer.layout.height}
-                  onchange={(event) => {
-                    settings('height', event.currentTarget.valueAsNumber);
-                    event.currentTarget.value = String(designer.layout.height);
+                    settings('wallThickness', event.currentTarget.valueAsNumber);
+                    event.currentTarget.value = String(designer.wallThickness);
                   }}
                 />
               </label>
             </div>
-            <label>
-              Common depth · mm
-              <input
-                type="number"
-                min="1"
-                max="10000"
-                step="0.1"
-                value={designer.depth}
-                onchange={(event) => {
-                  settings('depth', event.currentTarget.valueAsNumber);
-                  event.currentTarget.value = String(designer.depth);
-                }}
-              />
-            </label>
-          </div>
-        </details>
-        <details open>
-          <summary>Global shell options</summary>
-          <div class="sectionBody">
-            <HelpRow>
-              <span>Independent shell walls</span>
-              <HelpTip label="About shell walls">
-                Each shell has its own exterior walls. Adjacent shells keep both walls. The initial 3.6 mm comes from
-                the current modular trial; it is not a validated manufacturing profile for this designer. The drawing
-                shows allocated and useful dimensions.
-              </HelpTip>
-            </HelpRow>
-            <label>
-              Wall thickness · mm
-              <input
-                type="number"
-                min="0.1"
-                max="100"
-                step="0.1"
-                value={designer.wallThickness}
-                onchange={(event) => {
-                  settings('wallThickness', event.currentTarget.valueAsNumber);
-                  event.currentTarget.value = String(designer.wallThickness);
-                }}
-              />
-            </label>
-          </div>
-        </details>
-        <details open>
-          <summary>{selected ? `Selected · ${regionLabels[selected.id]}` : 'Selected regions'}</summary>
-          <div class="sectionBody">
-            <HelpRow>
-              <label class="check">
-                <input type="checkbox" bind:checked={multiple} />
-                Select multiple
-              </label>
-              <HelpTip label="About selecting regions">
-                Click a region or use its list button. Enable Select multiple to add or remove regions from the
-                selection. Shift-click also selects multiple regions. Merge is available when the selected regions form
-                a rectangle.
-              </HelpTip>
-            </HelpRow>
-            <div class="regionList" aria-label={`${itemName} selection`}>
-              {#each regions as region, index (region.id)}
-                <button aria-pressed={selectedIds.includes(region.id)} onclick={() => select(region.id, multiple)}>
-                  {regionLabels[region.id]}
-                </button>
-              {/each}
-            </div>
-            {#if selected && useful}
-              {#if individualFields.length && !activeLevel?.openIds.includes(selected.id)}
-                <details class="individualDisclosure">
-                  <summary>
-                    <span class="disclosureTitle">Individual {activeLevel ? 'drawer' : 'shell'} options</span>
-                    <span class="disclosureStatus">{individualCount ? `${individualCount} custom` : 'All global'}</span>
-                  </summary>
-                  <div class="sectionBody">
-                    <HelpRow>
-                      <span>Global or custom per parameter</span>
-                      <HelpTip label="About individual options">
-                        Enable a custom value only for the selected item. Other parameters keep following their global
-                        values. Use global removes that exception. Changes are rejected if useful locks or interior
-                        dimensions cannot fit. Depth always remains common. Splitting copies explicit exceptions;
-                        merging different exceptions requires matching them or restoring global values first.
-                      </HelpTip>
-                    </HelpRow>
-                    {#each individualFields as [key, label]}
-                      <OptionOverrideField
-                        {label}
-                        globalValue={globalValue(key)}
-                        customValue={customValue(key)}
-                        min={key === 'clearance' ? 0 : 0.1}
-                        onChange={(value) => individualOption(key, value)}
-                      />
-                    {/each}
-                  </div>
-                </details>
-              {/if}
-              {#if activeLevel?.kind === 'drawers'}<label class="check">
-                  <input
-                    type="checkbox"
-                    checked={activeLevel.openIds.includes(selected.id)}
-                    onchange={(event) => {
-                      openRegion(event.currentTarget.checked);
-                      event.currentTarget.checked = activeLevel!.openIds.includes(selected!.id);
-                    }}
-                  />
-                  Open space · no drawer
-                </label>{/if}
-              {#if !depthView}
-                <div data-ui-actions class="actions">
-                  <button disabled={activeLevel?.openIds.includes(selected.id)} onclick={enter}>
-                    {activeLevel ? 'Edit compartments' : 'Edit drawers'}
+          </details>
+          <details open>
+            <summary>{selected ? `Selected · ${regionLabels[selected.id]}` : 'Selected regions'}</summary>
+            <div class="sectionBody">
+              <HelpRow>
+                <label class="check">
+                  <input type="checkbox" bind:checked={multiple} />
+                  Select multiple
+                </label>
+                <HelpTip label="About selecting regions">
+                  Click a region or use its list button. Enable Select multiple to add or remove regions from the
+                  selection. Shift-click also selects multiple regions. Merge is available when the selected regions
+                  form a rectangle.
+                </HelpTip>
+              </HelpRow>
+              <div class="regionList" aria-label={`${itemName} selection`}>
+                {#each regions as region, index (region.id)}
+                  <button aria-pressed={selectedIds.includes(region.id)} onclick={() => select(region.id, multiple)}>
+                    {regionLabels[region.id]}
                   </button>
+                {/each}
+              </div>
+              {#if selected && useful}
+                {#if individualFields.length && !activeLevel?.openIds.includes(selected.id)}
+                  <details class="individualDisclosure">
+                    <summary>
+                      <span class="disclosureTitle">Individual {activeLevel ? 'drawer' : 'shell'} options</span>
+                      <span class="disclosureStatus">
+                        {individualCount ? `${individualCount} custom` : 'All global'}
+                      </span>
+                    </summary>
+                    <div class="sectionBody">
+                      <HelpRow>
+                        <span>Global or custom per parameter</span>
+                        <HelpTip label="About individual options">
+                          Enable a custom value only for the selected item. Other parameters keep following their global
+                          values. Use global removes that exception. Changes are rejected if useful locks or interior
+                          dimensions cannot fit. Depth always remains common. Splitting copies explicit exceptions;
+                          merging different exceptions requires matching them or restoring global values first.
+                        </HelpTip>
+                      </HelpRow>
+                      {#each individualFields as [key, label]}
+                        <OptionOverrideField
+                          {label}
+                          globalValue={globalValue(key)}
+                          customValue={customValue(key)}
+                          min={key === 'clearance' ? 0 : 0.1}
+                          onChange={(value) => individualOption(key, value)}
+                        />
+                      {/each}
+                    </div>
+                  </details>
+                {/if}
+                {#if activeLevel?.kind === 'drawers'}<label class="check">
+                    <input
+                      type="checkbox"
+                      checked={activeLevel.openIds.includes(selected.id)}
+                      onchange={(event) => {
+                        openRegion(event.currentTarget.checked);
+                        event.currentTarget.checked = activeLevel!.openIds.includes(selected!.id);
+                      }}
+                    />
+                    Open space · no drawer
+                  </label>{/if}
+                {#if !depthView}
+                  <div data-ui-actions class="actions">
+                    <button disabled={activeLevel?.openIds.includes(selected.id)} onclick={enter}>
+                      {activeLevel ? 'Edit compartments' : 'Edit drawers'}
+                    </button>
+                  </div>
+                  {#if childLevel(designer, activeId, selected.id)}<div data-ui-actions class="actions">
+                      <button onclick={removeSelectedInterior}>Remove interior layout</button>
+                    </div>{/if}
+                {/if}
+                <div class="dimensionSummary">
+                  <DimensionReadout
+                    label={activeLevel ? 'Allocated width' : 'Outer width'}
+                    size={[selected.rect.width]}
+                  />
+                  <DimensionReadout
+                    label={depthView ? 'Allocated depth' : activeLevel ? 'Allocated height' : 'Outer height'}
+                    size={[selected.rect.height]}
+                  />
                 </div>
-                {#if childLevel(designer, activeId, selected.id)}<div data-ui-actions class="actions">
-                    <button onclick={removeSelectedInterior}>Remove interior layout</button>
-                  </div>{/if}
+                <HelpRow>
+                  <span>Useful dimensions · mm</span>
+                  <HelpTip label="About resizing regions">
+                    Drag an internal separator or enter the useful inner size. Wall thickness is included in the
+                    calculation. Exact sizes adjust the right or bottom edge first, otherwise the left or top edge when
+                    it can fit. Connected neighbours share the adjustment. The opening never grows. Dimensions spanning
+                    the whole current space are changed in its parent layout (Opening dimensions at Kallax level). An
+                    impossible exact size is rejected; dragging stops at its valid limit.
+                  </HelpTip>
+                </HelpRow>
+                <div class="fields">
+                  <label>
+                    Useful width
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={selected.constraints.minUsefulWidth ?? 1}
+                      value={Number(useful.width.toFixed(4))}
+                      disabled={!hasBoundary('x') || selected.constraints.lockedUsefulWidth !== undefined}
+                      onchange={(event) => {
+                        resizeUseful('x', event.currentTarget.valueAsNumber);
+                        event.currentTarget.value = String(Number((useful?.width ?? 0).toFixed(4)));
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Useful {depthView ? 'depth' : 'height'}
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={selected.constraints.minUsefulHeight ?? 1}
+                      value={Number(useful.height.toFixed(4))}
+                      disabled={!hasBoundary('y') || selected.constraints.lockedUsefulHeight !== undefined}
+                      onchange={(event) => {
+                        resizeUseful('y', event.currentTarget.valueAsNumber);
+                        event.currentTarget.value = String(Number((useful?.height ?? 0).toFixed(4)));
+                      }}
+                    />
+                  </label>
+                </div>
+                <HelpRow>
+                  <span>Minimum useful dimensions · mm</span>
+                  <HelpTip label="About minimum useful dimensions">
+                    Minimum sizes limit resizing without fixing the current size. A larger minimum is rejected if the
+                    region cannot fit it. Splitting copies both minima to each new region; merging keeps the largest
+                    minimum on each axis. Parent dimensions and wall changes must also respect these limits. Locks
+                    additionally fix the current useful size.
+                  </HelpTip>
+                </HelpRow>
+                <div class="fields">
+                  <label>
+                    Minimum useful width
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0.01"
+                      value={selected.constraints.minUsefulWidth ?? 1}
+                      onchange={(event) => {
+                        minimum('width', event.currentTarget.valueAsNumber);
+                        event.currentTarget.value = String(selected?.constraints.minUsefulWidth ?? 1);
+                      }}
+                    />
+                  </label>
+                  <label>
+                    Minimum useful {depthView ? 'depth' : 'height'}
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0.01"
+                      value={selected.constraints.minUsefulHeight ?? 1}
+                      onchange={(event) => {
+                        minimum('height', event.currentTarget.valueAsNumber);
+                        event.currentTarget.value = String(selected?.constraints.minUsefulHeight ?? 1);
+                      }}
+                    />
+                  </label>
+                </div>
+                <HelpRow>
+                  <span>Lock useful dimensions</span>
+                  <HelpTip label="About useful dimension locks">
+                    A lock fixes the inner space, without growing the shell. Unlock a region before splitting or merging
+                    it. Changes to opening size or wall thickness are rejected if they would alter a locked useful
+                    dimension.
+                  </HelpTip>
+                </HelpRow>
+                <div class="fields">
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      checked={selected.constraints.lockedUsefulWidth !== undefined}
+                      onchange={(event) => lock('width', event.currentTarget.checked)}
+                    />
+                    Lock width
+                  </label>
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      checked={selected.constraints.lockedUsefulHeight !== undefined}
+                      onchange={(event) => lock('height', event.currentTarget.checked)}
+                    />
+                    Lock {depthView ? 'depth' : 'height'}
+                  </label>
+                </div>
               {/if}
-              <div class="dimensionSummary">
-                <DimensionReadout
-                  label={activeLevel ? 'Allocated width' : 'Outer width'}
-                  size={[selected.rect.width]}
-                />
-                <DimensionReadout
-                  label={depthView ? 'Allocated depth' : activeLevel ? 'Allocated height' : 'Outer height'}
-                  size={[selected.rect.height]}
-                />
+              <div data-ui-actions class="actions">
+                <button disabled={!selected} onclick={() => split('x')}>Split vertically</button>
+                <button disabled={!selected} onclick={() => split('y')}>Split horizontally</button>
               </div>
-              <HelpRow>
-                <span>Useful dimensions · mm</span>
-                <HelpTip label="About resizing regions">
-                  Drag an internal separator or enter the useful inner size. Wall thickness is included in the
-                  calculation. Exact sizes adjust the right or bottom edge first, otherwise the left or top edge when it
-                  can fit. Connected neighbours share the adjustment. The opening never grows. Dimensions spanning the
-                  whole current space are changed in its parent layout (Opening dimensions at Kallax level). An
-                  impossible exact size is rejected; dragging stops at its valid limit.
-                </HelpTip>
-              </HelpRow>
-              <div class="fields">
-                <label>
-                  Useful width
-                  <input
-                    type="number"
-                    step="0.01"
-                    min={selected.constraints.minUsefulWidth ?? 1}
-                    value={Number(useful.width.toFixed(4))}
-                    disabled={!hasBoundary('x') || selected.constraints.lockedUsefulWidth !== undefined}
-                    onchange={(event) => {
-                      resizeUseful('x', event.currentTarget.valueAsNumber);
-                      event.currentTarget.value = String(Number((useful?.width ?? 0).toFixed(4)));
-                    }}
-                  />
-                </label>
-                <label>
-                  Useful {depthView ? 'depth' : 'height'}
-                  <input
-                    type="number"
-                    step="0.01"
-                    min={selected.constraints.minUsefulHeight ?? 1}
-                    value={Number(useful.height.toFixed(4))}
-                    disabled={!hasBoundary('y') || selected.constraints.lockedUsefulHeight !== undefined}
-                    onchange={(event) => {
-                      resizeUseful('y', event.currentTarget.valueAsNumber);
-                      event.currentTarget.value = String(Number((useful?.height ?? 0).toFixed(4)));
-                    }}
-                  />
-                </label>
+              <div data-ui-actions class="actions">
+                <button disabled={selectedIds.length < 2} onclick={merge}>Merge selected</button>
               </div>
-              <HelpRow>
-                <span>Minimum useful dimensions · mm</span>
-                <HelpTip label="About minimum useful dimensions">
-                  Minimum sizes limit resizing without fixing the current size. A larger minimum is rejected if the
-                  region cannot fit it. Splitting copies both minima to each new region; merging keeps the largest
-                  minimum on each axis. Parent dimensions and wall changes must also respect these limits. Locks
-                  additionally fix the current useful size.
-                </HelpTip>
-              </HelpRow>
-              <div class="fields">
-                <label>
-                  Minimum useful width
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0.01"
-                    value={selected.constraints.minUsefulWidth ?? 1}
-                    onchange={(event) => {
-                      minimum('width', event.currentTarget.valueAsNumber);
-                      event.currentTarget.value = String(selected?.constraints.minUsefulWidth ?? 1);
-                    }}
-                  />
-                </label>
-                <label>
-                  Minimum useful {depthView ? 'depth' : 'height'}
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0.01"
-                    value={selected.constraints.minUsefulHeight ?? 1}
-                    onchange={(event) => {
-                      minimum('height', event.currentTarget.valueAsNumber);
-                      event.currentTarget.value = String(selected?.constraints.minUsefulHeight ?? 1);
-                    }}
-                  />
-                </label>
-              </div>
-              <HelpRow>
-                <span>Lock useful dimensions</span>
-                <HelpTip label="About useful dimension locks">
-                  A lock fixes the inner space, without growing the shell. Unlock a region before splitting or merging
-                  it. Changes to opening size or wall thickness are rejected if they would alter a locked useful
-                  dimension.
-                </HelpTip>
-              </HelpRow>
-              <div class="fields">
-                <label class="check">
-                  <input
-                    type="checkbox"
-                    checked={selected.constraints.lockedUsefulWidth !== undefined}
-                    onchange={(event) => lock('width', event.currentTarget.checked)}
-                  />
-                  Lock width
-                </label>
-                <label class="check">
-                  <input
-                    type="checkbox"
-                    checked={selected.constraints.lockedUsefulHeight !== undefined}
-                    onchange={(event) => lock('height', event.currentTarget.checked)}
-                  />
-                  Lock {depthView ? 'depth' : 'height'}
-                </label>
-              </div>
-            {/if}
-            <div data-ui-actions class="actions">
-              <button disabled={!selected} onclick={() => split('x')}>Split vertically</button>
-              <button disabled={!selected} onclick={() => split('y')}>Split horizontally</button>
+              {#if error}<p role="alert">{error}</p>{/if}
             </div>
-            <div data-ui-actions class="actions">
-              <button disabled={selectedIds.length < 2} onclick={merge}>Merge selected</button>
-            </div>
-            {#if error}<p role="alert">{error}</p>{/if}
-          </div>
-        </details>
-      </fieldset>
-    </aside>
+          </details>
+        </fieldset>
+      </aside>
+    </div>
   </div>
 </section>
 
@@ -844,6 +875,15 @@
     grid-template-columns: minmax(0, 3fr) minmax(19rem, 1fr);
     min-height: 0;
     flex: 1;
+  }
+  .editor {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+  }
+  .editor.previewHidden {
+    display: none;
   }
   .drawing {
     display: flex;

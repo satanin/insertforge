@@ -1,6 +1,6 @@
 # Kallax Custom Designer — seguimiento y propuesta
 
-Fecha: 2026-12-07. Estado actual: jerarquía aceptada funcionalmente por el usuario; añadidos valores globales y excepciones por carcasa/cajón, pendientes de valoración. Mejora de claridad visual aplazada; no valida parámetros físicos ni cierra toda la fase 2D. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md).
+Actualizado: 2026-12-08. Estado actual: editor jerárquico 2D, excepciones, mínimos y contexto visual implementados; primera preview 3D básica autorizada e implementada, pendiente de valoración del usuario. Sin export/fabricación ni validación física. Las secciones iniciales conservan el análisis histórico; el alcance vigente se detalla en la iteración 9. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md).
 
 ## Entorno y alcance
 
@@ -395,3 +395,17 @@ Verificación: check 0 errores/advertencias, 62 tests dirigidos correctos y 17 f
 | Calidad técnica | Editor desacoplado de Three/JSCAD y de Modular Drawers; suites de tipos de proyecto conservadas. La suite global histórica mantiene los fallos ajenos documentados; no afirmar ausencia absoluta de regresiones. |
 
 Los criterios de implementación tienen cobertura técnica; la aceptación de usuario y la revisión física de las reservas son estados separados. No marcar automáticamente todas las casillas de la especificación ni declarar cerrada la fase por ejecutar tests. Para la siguiente fase deben definirse pared trasera/topes, reservas de frontales, guías/retención y conexión Keys antes de fabricar; no son controles pendientes que haya que inventar dentro del motor 2D. La fase 2 comenzará con una propuesta mecánica concreta sobre el documento actual.
+
+## Iteración 9 — primera preview 3D básica autorizada
+
+El usuario acepta empezar con carcasas independientes, baldas completas, trasera completa y cajones básicos, dejando tiradores/decoración, Keys y división de impresión para después. Esta autorización permite comenzar el bloque 3D sin inferir validación de fabricación.
+
+`kallaxCustomBasic3d.ts` resuelve cajas exteriores y cavidades en posición de uso (X derecha, Y hacia el fondo, Z arriba). Convierte el origen superior del frente 2D sin invertir las posiciones de los cajones. Cada carcasa conserva sus propias paredes, incluso junto a otra; se restan sus aperturas a profundidad común menos la trasera. Las medias reservas de partición del 2D producen baldas/paredes completas del grosor efectivo. Los huecos abiertos tienen apertura pero no cajón; una carcasa sin interior configurado se muestra vacía.
+
+Los cajones tienen suelo plano, cuatro paredes y techo abierto. El hueco útil frontal coincide con usefulRect; se añade el suelo hacia abajo y las paredes hacia fuera dentro de la reserva ya guardada. Suelo separado del apoyo por la holgura configurada; paredes/trasera conservan esa misma holgura. El fondo útil coincide con el dominio en planta de compartimentos. No se descuenta una segunda reserva de frontal: la pared delantera básica es la propia pared del cajón. Un frontal añadido futuro deberá resolver explícitamente su reserva.
+
+El camino de carga nominal es suelo del cajón → suelo/balda de profundidad completa → laterales de la carcasa. La holgura inferior es nominal: en uso el cajón puede asentarse por gravedad sobre su apoyo. No hay guías, retención ni seguro contra extracción, Keys, divisores interiores 3D o tiradores. No se ha comprobado flexión/carga ni se ofrece aún export o orientación de fabricación; una carcasa de profundidad completa puede exceder la cama y requerirá la fase de partición. No reducir paredes ni huecos para hacerla caber.
+
+Preview 3D carga el visor existente y un worker específico sólo bajo demanda, desde un snapshot validado del documento. Los colores identifican carcasa/cajón; mostrar/ocultar tipos y sacar cajones son controles de presentación. La extracción mueve sólo cajones hacia −Y sin regenerar CSG. El 2D sigue montado y se oculta durante la preview, conservando selección/navegación. Volver a 2D y abrir de nuevo genera el snapshot actualizado. Se conserva el formato v1/v2/v3 y el JSON no cambia por visualizar. Profundidades inviables muestran error, sin cambiar medidas silenciosamente.
+
+Verificación: check 0 errores/advertencias; build correcto (avisos de fuente histórica y tiempos de plugins); 68 tests dirigidos, incluidos 6 casos nuevos de geometría/volumen, espesores individuales, medidas útiles/fondo, carcasas independientes, huecos y profundidad inválida. Las 19 pruebas Playwright pasan; el nuevo flujo comprueba generación bajo demanda, visor, extracción, visibilidad, vuelta al 2D y JSON inalterado, sin errores de ejecución. Captura visual inspeccionada. Corregida durante desarrollo la asignación del color por vértice del worker y la visibilidad nativa de checkboxes bajo el reset de estilos. Validación visual del usuario y prueba física pendientes.

@@ -2,6 +2,37 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('previews basic shells and drawers on demand without changing the saved layout', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit drawers', exact: true }).click();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split horizontally', exact: true }).click();
+  const before = await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    return JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner;
+  });
+  await expect(page.locator('.trayViewer canvas')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Preview 3D', exact: true }).click();
+  const preview = page.getByRole('region', { name: 'Basic Kallax 3D preview', exact: true });
+  await expect(preview.getByRole('status')).toHaveText('1 shells · 2 drawers', { timeout: 20000 });
+  await expect(preview.locator('canvas').first()).toBeVisible();
+  const extraction = preview.getByRole('slider', { name: 'Drawer extraction · %', exact: true });
+  for (let i = 0; i < 10; i++) await extraction.press('ArrowRight');
+  await expect(extraction).toHaveValue('50');
+  await page.screenshot({ path: '/tmp/insertforge-kallax-basic-3d.png' });
+  await preview.getByRole('checkbox', { name: 'Show shells', exact: true }).uncheck();
+  await preview.getByRole('checkbox', { name: 'Show drawers', exact: true }).uncheck();
+  await preview.getByRole('checkbox', { name: 'Show drawers', exact: true }).check();
+  await page.getByRole('button', { name: '2D layout', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Drawer 1', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner);
+  expect(after).toEqual(before);
+  expect(errors).toEqual([]);
+});
+
 test('builds the asymmetric reference design with independent drawer and compartment layouts', async ({ page }) => {
   await openDesigner(page);
   const choose = (name: string) => page.getByRole('button', { name, exact: true }).click();
