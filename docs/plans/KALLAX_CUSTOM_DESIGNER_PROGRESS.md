@@ -1,6 +1,6 @@
 # Kallax Custom Designer — seguimiento y propuesta
 
-Fecha: 2026-12-07. Estado actual: editor de carcasas con arrastre de fronteras y cotas útiles exactas, accesible desde Projects en el worktree independiente; validación funcional del usuario pendiente. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). La fase 2D completa sigue en desarrollo.
+Fecha: 2026-12-07. Estado actual: usuario confirma el arrastre corregido; añadida jerarquía carcasa → cajones/huecos → compartimentos, pendiente de valoración funcional. Fuentes: [especificación v0.1.0](KALLAX_CUSTOM_DESIGNER_SPEC.md) y [petición original](KALLAX_CUSTOM_DESIGNER_REQUEST.md). La fase 2D completa sigue en desarrollo.
 
 ## Entorno y alcance
 
@@ -149,7 +149,8 @@ En cada bloque técnico: pruebas unitarias dirigidas + `pnpm run check`; commits
 - [x] Comenzar el núcleo puro tras el «ok» del usuario.
 - [x] Implementar arrastre, cotas útiles exactas, restricciones entre vecinos e historial transaccional para las carcasas independientes; pendiente prueba del usuario.
 - [x] Conectar primera interfaz de carcasas, persistencia e integración aislada.
-- [ ] Completar jerarquía cajones/compartimentos y validar experiencia con el usuario.
+- [x] Implementar jerarquía cajones/huecos/compartimentos reutilizando el canvas.
+- [ ] Validar jerarquía y parámetros 2D con el usuario; completar overrides por contexto.
 
 Validación de la preparación documental inicial: sólo documentación, sin dependencias instaladas entonces. No se ejecutaron `pnpm run check` ni tests de aplicación en esa preparación. Resultados de la iteración técnica al final; no declarar funcionalidad validada por el usuario.
 
@@ -283,3 +284,35 @@ La captura ahora recoge los separadores cercanos y escoge el eje según el prime
 Además, se conserva durante el gesto el orden y la topología de los nodos SVG de los separadores: mover paredes puede reordenar sus posiciones y reagrupar las fronteras vecinas; no se debe recolocar/eliminar un nodo capturado durante la previsualización. Los controles ajenos se ocultan temporalmente sin desmontarlos. Al soltar/cancelar se restaura la representación derivada normal. No se modifica la geometría, los límites físicos, los locks ni el formato guardado para corregir el problema.
 
 Pruebas: dos casos unitarios con las coordenadas del usuario pasan en ambos sentidos; cuatro regresiones de navegador cubren ±20 mm desde la T y fuera del cruce, con un único Undo. Antes de la corrección, los dos casos de arrastre desde la T fallaban sin cambiar el tamaño. Tras la corrección pasan los cuatro y las once pruebas completas de navegador, incluyendo las anteriores de persistencia, candados, teclado, Escape y Undo/Redo. La suite del motor tiene 12 pruebas correctas y `pnpm run check` termina con 0 errores/advertencias. Confirmación funcional del usuario pendiente.
+
+El usuario confirma posteriormente «Ahora sí funciona» (2026-12-07). Esa confirmación valida el arrastre comunicado; no valida todavía las funcionalidades jerárquicas siguientes.
+
+## Iteración 4 — jerarquía de configuración 2D
+
+Acceso: seleccionar carcasa → Edit drawers; seleccionar cajón → Edit compartments. Navegación Kallax → Shell N → Drawer N con breadcrumb. El mismo `RegionLayoutCanvas` y las operaciones del motor se usan en todos los niveles: frontal X/Z para carcasas/cajones, planta X/Y para compartimentos, etiquetando altura frente a fondo.
+
+### Documento y protección del contenido
+
+- El v1 continúa leyéndose/guardándose como v1. Crear explícitamente el primer interior produce v2 con opciones comunes y un registro plano de niveles enlazados por IDs estables de nivel y región padre. No se crean capas Layer ni se modifican los proyectos Modular Drawers.
+- El decoder valida tipos, IDs únicos, padres existentes, un único interior por región, profundidad máxima de dos niveles interiores y ausencia de ciclos/referencias huérfanas. Límite de 500 niveles/1500 regiones totales; cada partición mantiene sus límites previos.
+- Crear un interior inicia una región; reabrirlo sólo navega, sin sobrescribirlo ni crear entrada de historial. Configuración de cada cajón independiente, incluida persistencia/JSON y recuperación tras recargar.
+- Al editar explícitamente el padre se conservan proporciones interiores y reservas físicas, validando todo el documento antes de guardar. Los candados útiles descendientes pueden rechazar el cambio. Durante drag se conserva el último borrador válido y se informa del conflicto.
+- Dividir/unir una región con interior se rechaza. Remove interior layout elimina explícitamente ese nivel y sus descendientes; Undo los restaura con sus candados. No se borran interiores en silencio.
+- Un cajón puede convertirse en hueco abierto sin cajón, siempre que se quite explícitamente su interior previo. Dividir/unir huecos conserva el tipo; no se mezclan huecos y cajones en una unión sin cambiar primero su tipo de manera explícita.
+- Historial de documento completo: undo/redo entre niveles; si Undo elimina el nivel que se está mostrando, se vuelve al padre disponible. Navegar no crea entradas.
+
+### Reservas y límites de esta iteración
+
+Los cajones ocupan el hueco útil de la carcasa. Las baldas/particiones compartidas se representan con media reserva en cada lado vecino, sin bandas separadas; así el motor de fronteras actual sigue funcionando. La medida asignada incluye esa media pared, mientras la útil descuenta la holgura, paredes de cajón y suelo donde corresponde. Los huecos abiertos reservan sólo la parte estructural de la balda/partición.
+
+Compartimentos: su dominio usa ancho útil del cajón y fondo común menos una pared trasera de carcasa, dos holguras y dos paredes de cajón. Las paredes de cajón se descuentan una vez al formar ese dominio; cada divisor compartido reserva la mitad en sus vecinos. Altura de contenido y suelo ya se descuentan en la vista frontal, no del fondo en planta.
+
+Interior options permite editar balda3,6, pared/suelo de cajón2, holgura0,5 y divisor2 mm iniciales. Pared/suelo/holgura coinciden con `defaultShelfDrawerParams`; divisor y balda son parámetros de ensayo 2D. No se han definido todavía frontales, tiradores, retenciones, techo de carga ni interfaz de montaje; estos valores no validan resistencia o fabricación. Los overrides por carcasa/cajón, tipos/altura de divisor y scoop siguen pendientes.
+
+### Verificación
+
+- 57 pruebas dirigidas correctas: esquema jerárquico y reservas, locks descendientes, datos inválidos/ciclos/huérfanos, persistencia Custom, fronteras y suite de tipos de proyecto existente (Shelf/Insert).
+- Trece pruebas Playwright correctas en el recorrido completo: se añaden navegación, interiores independientes, arrastre y cotas exactas dentro de un compartimento, import/export v2, recarga, protección de hijos, locks descendientes y eliminación reversible de interiores. La prueba de huecos se amplía con split/merge y sus undo.
+- `pnpm run check`: 0 errores y 0 advertencias al final de la iteración. Pendiente valoración del usuario; no declarar completa la fase 2D ni iniciar 3D.
+
+Próximo paso: revisión de esta navegación con el usuario y configuración individual/overrides sin cambiar las medidas guardadas de otros módulos.

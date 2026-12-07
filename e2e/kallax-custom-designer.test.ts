@@ -2,6 +2,103 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('keeps independent drawer interiors through breadcrumbs, reload and JSON', async ({ page }) => {
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit drawers', exact: true }).click();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split horizontally', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit compartments', exact: true }).click();
+  await page.getByRole('button', { name: 'Compartment 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  await dragSeparator(page, 10);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  const innerWidth = page.getByRole('spinbutton', { name: 'Useful width', exact: true });
+  await innerWidth.fill('100');
+  await innerWidth.press('Tab');
+  await expect(innerWidth).toHaveValue('100');
+  await expect(page.getByText('Compartment layout · Top view · X / Y', { exact: true })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Layout levels' })
+    .getByRole('button', { name: 'Shell 1', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Drawer 2', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit compartments', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Compartment 2', exact: true })).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: 'Layout levels' })
+    .getByRole('button', { name: 'Kallax', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Layout properties' }).getByRole('alert')).toContainText(
+    'interior'
+  );
+  await page.getByTitle('Project menu', { exact: true }).click();
+  const waiting = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export current JSON', exact: true }).click();
+  const json = JSON.parse(await readFile((await (await waiting).path())!, 'utf8'));
+  expect(json.customDesigner.version).toBe(2);
+  expect(json.customDesigner.interiors.levels).toHaveLength(3);
+  page.once('dialog', (dialog) => dialog.accept());
+  await page
+    .getByRole('dialog', { name: 'Projects', exact: true })
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'nested.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
+  await page.reload();
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit drawers', exact: true }).click();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit compartments', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Compartment 2', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Compartment 1', exact: true }).click();
+  await expect(innerWidth).toHaveValue('100');
+});
+
+test('protects nested locks and requires removal before turning a drawer into an open space', async ({ page }) => {
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit drawers', exact: true }).click();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit compartments', exact: true }).click();
+  await page.getByRole('button', { name: 'Compartment 1', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Lock width', exact: true }).check();
+  const opening = page.getByRole('spinbutton', { name: 'Opening width', exact: true });
+  await opening.fill('400');
+  await opening.press('Tab');
+  await expect(opening).toHaveValue('335');
+  await expect(page.getByRole('complementary', { name: 'Layout properties' }).getByRole('alert')).toContainText(
+    'locked'
+  );
+  await page
+    .getByRole('navigation', { name: 'Layout levels' })
+    .getByRole('button', { name: 'Shell 1', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  const open = page.getByRole('checkbox', { name: 'Open space · no drawer', exact: true });
+  await open.click();
+  await expect(open).not.toBeChecked();
+  await page.getByRole('button', { name: 'Remove interior layout', exact: true }).click();
+  await open.check();
+  await expect(page.getByRole('button', { name: 'Edit compartments', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Split horizontally', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Drawer 2 · Open', exact: true })).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Select multiple', exact: true }).check();
+  await page.getByRole('button', { name: 'Drawer 2 · Open', exact: true }).click();
+  await page.getByRole('button', { name: 'Merge selected', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Drawer 2 · Open', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Select multiple', exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Drawer 1', exact: true }).click();
+  await expect(open).not.toBeChecked();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit compartments', exact: true }).click();
+  await page.getByRole('button', { name: 'Compartment 1', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Lock width', exact: true })).toBeChecked();
+});
+
 async function openDesigner(page: import('@playwright/test').Page) {
   await page.goto('/');
   const menu = page.getByRole('dialog', { name: 'Projects', exact: true });
@@ -150,13 +247,11 @@ for (const fraction of [0.35, 0.5]) {
       await page.getByTitle('Project menu', { exact: true }).click();
       const menu = page.getByRole('dialog', { name: 'Projects', exact: true });
       page.once('dialog', (dialog) => dialog.accept());
-      await menu
-        .locator('input[type="file"]')
-        .setInputFiles({
-          name: 'stacked-t-junction.json',
-          mimeType: 'application/json',
-          buffer: Buffer.from(JSON.stringify(project))
-        });
+      await menu.locator('input[type="file"]').setInputFiles({
+        name: 'stacked-t-junction.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(project))
+      });
       await expect(menu).toBeHidden();
       await page.getByRole('button', { name: 'Shell 3', exact: true }).click();
       await dragSeparator(page, delta, true, fraction);

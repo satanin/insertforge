@@ -12,6 +12,12 @@
   import { moveRegionBoundary, regionBoundaries, setRegionUsefulSize } from '$lib/layout/boundaries';
   import {
     parseCustomDesigner,
+    childLevel,
+    enterInterior,
+    levelLayout,
+    replaceLevelLayout,
+    reflowInteriors,
+    removeInterior,
     resizeCustomDesigner,
     wallInsets,
     type KallaxCustomDesigner
@@ -23,15 +29,31 @@
 
   const project = $derived(getProject());
   const designer = $derived(project.customDesigner!);
+  let activeId = $state<string | null>(null);
   let dragBaseline = $state<KallaxCustomDesigner | null>(null);
   let draft = $state<KallaxCustomDesigner | null>(null);
   const visible = $derived(draft ?? designer);
-  const boundaries = $derived(regionBoundaries(visible.layout));
+  const activeLevel = $derived(visible.interiors?.levels.find((l) => l.id === activeId));
+  const currentLayout = $derived(activeLevel?.layout ?? visible.layout);
+  const itemName = $derived(
+    activeLevel?.kind === 'compartments' ? 'Compartment' : activeLevel?.kind === 'drawers' ? 'Drawer' : 'Shell'
+  );
+  const depthView = $derived(activeLevel?.kind === 'compartments');
+  const boundaries = $derived(regionBoundaries(currentLayout));
+  const parentLevel = $derived(
+    activeLevel?.parentLevelId ? visible.interiors?.levels.find((l) => l.id === activeLevel.parentLevelId) : undefined
+  );
+  $effect(() => {
+    if (activeId && !designer.interiors?.levels.some((l) => l.id === activeId)) {
+      activeId = null;
+      selectedIds = [];
+    }
+  });
   let selectedIds = $state<string[]>([]);
   let multiple = $state(false);
   let error = $state('');
   let history = $state(createHistory(parseCustomDesigner(getProject().customDesigner)));
-  const regions = $derived([...visible.layout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x));
+  const regions = $derived([...currentLayout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x));
   const selected = $derived(selectedIds.length === 1 ? regions.find((r) => r.id === selectedIds[0]) : undefined);
   const useful = $derived(selected ? usefulRect(selected) : undefined);
 
@@ -54,22 +76,26 @@
       return;
     }
     history = recordHistory(history, parseCustomDesigner(next));
-    selectedIds = nextSelection.filter((id) => next.layout.regions.some((r) => r.id === id));
+    selectedIds = nextSelection.filter((id) => levelLayout(next, activeId)?.regions.some((r) => r.id === id));
     error = '';
   }
-  function apply(result: LayoutResult, ids = selectedIds) {
+  function apply(result: LayoutResult, ids = selectedIds, source = designer) {
     if (!result.ok) {
       error = result.issues[0].message;
       return;
     }
-    save({ ...designer, layout: result.layout }, ids);
+    try {
+      save(replaceLevelLayout(source, activeId, result.layout), ids);
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Invalid interior layout.';
+    }
   }
   function split(axis: 'x' | 'y') {
     if (!selected) return;
     const firstId = crypto.randomUUID(),
       secondId = crypto.randomUUID();
     apply(
-      splitRegion(designer.layout, {
+      splitRegion(currentLayout, {
         regionId: selected.id,
         axis,
         gap: 0,
@@ -79,24 +105,33 @@
         first: { constraints: { minUsefulWidth: 1, minUsefulHeight: 1 } },
         second: { constraints: { minUsefulWidth: 1, minUsefulHeight: 1 } }
       }),
-      [firstId]
+      [firstId],
+      activeLevel?.openIds.includes(selected.id)
+        ? withOpenIds([...activeLevel.openIds.filter((id) => id !== selected.id), firstId, secondId])
+        : designer
     );
   }
   function merge() {
     const id = crypto.randomUUID();
+    const openCount = selectedIds.filter((id) => activeLevel?.openIds.includes(id)).length;
+    if (openCount && openCount !== selectedIds.length) {
+      error = 'Merge drawers or open spaces separately. Change their type explicitly first.';
+      return;
+    }
     apply(
-      mergeRegions(designer.layout, selectedIds, {
+      mergeRegions(currentLayout, selectedIds, {
         id,
-        insets: wallInsets(designer.wallThickness),
+        insets: wallInsets(activeLevel ? 0 : designer.wallThickness),
         constraints: { minUsefulWidth: 1, minUsefulHeight: 1 }
       }),
-      [id]
+      [id],
+      openCount ? withOpenIds([...activeLevel!.openIds.filter((id) => !selectedIds.includes(id)), id]) : designer
     );
   }
   function lock(axis: 'width' | 'height', enabled: boolean) {
     if (!selected || !useful) return;
     apply(
-      configureRegion(designer.layout, selected.id, {
+      configureRegion(currentLayout, selected.id, {
         constraints:
           axis === 'width'
             ? { lockedUsefulWidth: enabled ? useful.width : undefined }
@@ -113,13 +148,13 @@
           field === 'width' ? value : designer.layout.width,
           field === 'height' ? value : designer.layout.height
         );
-      else if (field === 'depth') next = parseCustomDesigner({ ...designer, depth: value });
+      else if (field === 'depth') next = reflowInteriors({ ...designer, depth: value });
       else {
         const layout: Partition = {
           ...designer.layout,
           regions: designer.layout.regions.map((r) => ({ ...r, insets: wallInsets(value) }))
         };
-        next = parseCustomDesigner({ ...designer, wallThickness: value, layout });
+        next = reflowInteriors({ ...designer, wallThickness: value, layout });
       }
       save(next);
     } catch (e) {
@@ -127,6 +162,7 @@
     }
   }
   function restore(direction: 'undo' | 'redo') {
+    const previousParent = activeLevel?.parentLevelId ?? null;
     const next = direction === 'undo' ? undoHistory(history) : redoHistory(history);
     const message = setCustomDesigner(next.present);
     if (message) {
@@ -134,7 +170,12 @@
       return;
     }
     history = next;
-    selectedIds = selectedIds.filter((id) => next.present.layout.regions.some((r) => r.id === id));
+    if (activeId && !next.present.interiors?.levels.some((l) => l.id === activeId)) activeId = previousParent;
+    selectedIds = selectedIds.filter((id) =>
+      (next.present.interiors?.levels.find((l) => l.id === activeId)?.layout ?? next.present.layout).regions.some(
+        (r) => r.id === id
+      )
+    );
     error = '';
   }
   function beginDrag() {
@@ -144,19 +185,28 @@
   }
   function previewDrag(boundaryId: string, delta: number) {
     if (!dragBaseline) return;
-    const result = moveRegionBoundary(dragBaseline.layout, boundaryId, delta, true);
-    if (result.ok) draft = { ...dragBaseline, layout: result.layout };
-    else error = result.issues[0].message;
+    const result = moveRegionBoundary(levelLayout(dragBaseline, activeId), boundaryId, delta, true);
+    if (result.ok) {
+      try {
+        draft = replaceLevelLayout(dragBaseline, activeId, result.layout);
+        error = '';
+      } catch (e) {
+        error = e instanceof Error ? e.message : 'Interior constraints prevent this move.';
+      }
+    } else error = result.issues[0].message;
   }
   function finishDrag(cancel: boolean) {
     const next = draft;
+    const constraintError = error;
     draft = null;
     dragBaseline = null;
-    if (!cancel && next) save(next);
-    else error = '';
+    if (!cancel && next) {
+      save(next);
+      if (constraintError) error = constraintError;
+    } else error = '';
   }
   function resizeUseful(axis: 'x' | 'y', target: number) {
-    if (selected) apply(setRegionUsefulSize(designer.layout, selected.id, axis, target));
+    if (selected) apply(setRegionUsefulSize(currentLayout, selected.id, axis, target));
   }
   function hasBoundary(axis: 'x' | 'y') {
     return (
@@ -164,23 +214,110 @@
       boundaries.some((b) => b.axis === axis && (b.beforeIds.includes(selected.id) || b.afterIds.includes(selected.id)))
     );
   }
+  function navigate(id: string | null) {
+    activeId = id;
+    selectedIds = [];
+    multiple = false;
+    error = '';
+  }
+  function levelTitle(level: NonNullable<typeof activeLevel>) {
+    const items = [...levelLayout(visible, level.parentLevelId).regions].sort(
+      (a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x
+    );
+    return `${level.kind === 'drawers' ? 'Shell' : 'Drawer'} ${items.findIndex((r) => r.id === level.parentRegionId) + 1}`;
+  }
+  function enter() {
+    if (!selected) return;
+    try {
+      const existing = childLevel(designer, activeId, selected.id),
+        id = existing?.id ?? crypto.randomUUID();
+      if (!existing) {
+        const next = enterInterior(designer, activeId, selected.id, id);
+        const message = setCustomDesigner(next);
+        if (message) throw new Error(message);
+        history = recordHistory(history, parseCustomDesigner(next));
+      }
+      navigate(id);
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Could not open interior.';
+    }
+  }
+  function removeSelectedInterior() {
+    if (!selected) return;
+    const child = childLevel(designer, activeId, selected.id);
+    if (child) save(removeInterior(designer, child.id));
+  }
+  function interiorOption(key: keyof import('$lib/models/kallaxCustomDesigner').InteriorOptions, value: number) {
+    try {
+      save(
+        reflowInteriors({
+          ...designer,
+          interiors: { ...designer.interiors!, options: { ...designer.interiors!.options, [key]: value } }
+        })
+      );
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Invalid interior settings.';
+    }
+  }
+  function openRegion(open: boolean) {
+    if (!selected || !activeLevel) return;
+    try {
+      save(
+        reflowInteriors({
+          ...designer,
+          interiors: {
+            ...designer.interiors!,
+            levels: designer.interiors!.levels.map((l) =>
+              l.id === activeId
+                ? { ...l, openIds: open ? [...l.openIds, selected.id] : l.openIds.filter((id) => id !== selected.id) }
+                : l
+            )
+          }
+        })
+      );
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Remove the interior first.';
+    }
+  }
+  function withOpenIds(openIds: string[]): KallaxCustomDesigner {
+    return {
+      ...designer,
+      interiors: {
+        ...designer.interiors!,
+        levels: designer.interiors!.levels.map((l) => (l.id === activeId ? { ...l, openIds } : l))
+      }
+    };
+  }
 </script>
 
 <section class="customDesigner" aria-label="Kallax Custom Designer workspace">
   <header>
     <div>
       <h1>Kallax Custom Designer</h1>
-      <span class="scope">Kallax · Shell layout · Front view</span>
+      <span class="scope">{itemName} layout · {depthView ? 'Top view · X / Y' : 'Front view · X / Z'}</span>
     </div>
     <div class="history" data-ui-actions>
       <button onclick={() => restore('undo')} disabled={!!dragBaseline || !history.past.length}>Undo</button>
       <button onclick={() => restore('redo')} disabled={!!dragBaseline || !history.future.length}>Redo</button>
     </div>
   </header>
+  <nav class="breadcrumbs" aria-label="Layout levels">
+    <button disabled={!!dragBaseline} onclick={() => navigate(null)}>Kallax</button>
+    {#if activeLevel}
+      <span aria-hidden="true">›</span>
+      <button disabled={!!dragBaseline} onclick={() => navigate(parentLevel?.id ?? activeLevel.id)}>
+        {levelTitle(parentLevel ?? activeLevel)}
+      </button>
+      {#if depthView}<span aria-hidden="true">›</span>
+        <button disabled={!!dragBaseline} onclick={() => navigate(activeLevel.id)}>
+          {levelTitle(activeLevel)}
+        </button>{/if}
+    {/if}
+  </nav>
   <div class="workspace">
     <div class="drawing">
       <RegionLayoutCanvas
-        layout={visible.layout}
+        layout={currentLayout}
         {selectedIds}
         {multiple}
         onSelect={select}
@@ -190,11 +327,46 @@
       />
       <output class="count">
         {regions.length}
-        {regions.length === 1 ? 'shell' : 'shells'} · {selectedIds.length} selected
+        {itemName.toLowerCase()}{regions.length === 1 ? '' : 's'} · {selectedIds.length} selected
       </output>
     </div>
     <aside class="panelContent" aria-label="Layout properties">
       <fieldset disabled={!!dragBaseline}>
+        {#if designer.interiors}
+          <details>
+            <summary>Interior options</summary>
+            <div class="sectionBody">
+              <HelpRow>
+                <span>2D construction reserves · mm</span>
+                <HelpTip label="About interior reserves">
+                  Shelf walls are shared: each neighbouring region reserves half the thickness. Drawers reserve side
+                  walls, floor and clearance, with an open top. Compartment depth subtracts one rear shell wall, two
+                  clearances and two drawer walls from Common depth. Fronts, handles and their reserves are not modelled
+                  yet. Changing a parent explicitly redistributes its interiors; incompatible useful locks reject the
+                  change. These are editable 2D trial values, not a validated print interface.
+                </HelpTip>
+              </HelpRow>
+              {#each [['shelfThickness', 'Shelf / partition thickness'], ['drawerWall', 'Drawer wall'], ['drawerFloor', 'Drawer floor'], ['clearance', 'Drawer clearance per side'], ['dividerThickness', 'Compartment divider']] as [key, label]}
+                <label>
+                  {label}
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    value={designer.interiors.options[key as keyof typeof designer.interiors.options]}
+                    onchange={(event) => {
+                      interiorOption(key as keyof typeof designer.interiors.options, event.currentTarget.valueAsNumber);
+                      event.currentTarget.value = String(
+                        designer.interiors!.options[key as keyof typeof designer.interiors.options]
+                      );
+                    }}
+                  />
+                </label>
+              {/each}
+            </div>
+          </details>
+        {/if}
         <details open>
           <summary>Opening dimensions</summary>
           <div class="sectionBody">
@@ -294,17 +466,45 @@
                 a rectangle.
               </HelpTip>
             </HelpRow>
-            <div class="regionList" aria-label="Shell selection">
+            <div class="regionList" aria-label={`${itemName} selection`}>
               {#each regions as region, index (region.id)}
                 <button aria-pressed={selectedIds.includes(region.id)} onclick={() => select(region.id, multiple)}>
-                  Shell {index + 1}
+                  {itemName}
+                  {index + 1}{activeLevel?.openIds.includes(region.id) ? ' · Open' : ''}
                 </button>
               {/each}
             </div>
             {#if selected && useful}
+              {#if activeLevel?.kind === 'drawers'}<label class="check">
+                  <input
+                    type="checkbox"
+                    checked={activeLevel.openIds.includes(selected.id)}
+                    onchange={(event) => {
+                      openRegion(event.currentTarget.checked);
+                      event.currentTarget.checked = activeLevel!.openIds.includes(selected!.id);
+                    }}
+                  />
+                  Open space · no drawer
+                </label>{/if}
+              {#if !depthView}
+                <div data-ui-actions class="actions">
+                  <button disabled={activeLevel?.openIds.includes(selected.id)} onclick={enter}>
+                    {activeLevel ? 'Edit compartments' : 'Edit drawers'}
+                  </button>
+                </div>
+                {#if childLevel(designer, activeId, selected.id)}<div data-ui-actions class="actions">
+                    <button onclick={removeSelectedInterior}>Remove interior layout</button>
+                  </div>{/if}
+              {/if}
               <div class="dimensionSummary">
-                <DimensionReadout label="Outer width" size={[selected.rect.width]} />
-                <DimensionReadout label="Outer height" size={[selected.rect.height]} />
+                <DimensionReadout
+                  label={activeLevel ? 'Allocated width' : 'Outer width'}
+                  size={[selected.rect.width]}
+                />
+                <DimensionReadout
+                  label={depthView ? 'Allocated depth' : activeLevel ? 'Allocated height' : 'Outer height'}
+                  size={[selected.rect.height]}
+                />
               </div>
               <HelpRow>
                 <span>Useful dimensions · mm</span>
@@ -312,7 +512,7 @@
                   Drag an internal separator or enter the useful inner size. Wall thickness is included in the
                   calculation. Exact sizes adjust the right or bottom edge first, otherwise the left or top edge when it
                   can fit. Connected neighbours share the adjustment. The opening never grows. Dimensions spanning the
-                  whole opening are changed in Opening dimensions. An impossible exact size is rejected; dragging stops
+                  whole current space are changed in its parent layout (Opening dimensions at Kallax level). An impossible exact size is rejected; dragging stops
                   at its valid limit.
                 </HelpTip>
               </HelpRow>
@@ -332,7 +532,7 @@
                   />
                 </label>
                 <label>
-                  Useful height
+                  Useful {depthView ? 'depth' : 'height'}
                   <input
                     type="number"
                     step="0.01"
@@ -369,7 +569,7 @@
                     checked={selected.constraints.lockedUsefulHeight !== undefined}
                     onchange={(event) => lock('height', event.currentTarget.checked)}
                   />
-                  Lock height
+                  Lock {depthView ? 'depth' : 'height'}
                 </label>
               </div>
             {/if}
@@ -400,6 +600,17 @@
     color: var(--fg);
     background: var(--bg);
     font-size: var(--ui-font, 1rem);
+  }
+  .breadcrumbs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--ui-gap, var(--size-2));
+    padding: var(--ui-gap, var(--size-2)) var(--ui-space, var(--size-4));
+    border-bottom: var(--borderThin);
+  }
+  .breadcrumbs button {
+    width: auto;
   }
   fieldset {
     margin: 0;

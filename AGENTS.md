@@ -98,6 +98,8 @@
 
 ## Branch notes
 
+- Custom Designer: documento v1 de carcasas se conserva hasta crear un interior explícitamente; v2 guarda niveles de cajones/huecos y compartimentos por IDs, fuera de Layer. Reutilizar el motor/canvas, distinguir frontal X/Z de planta X/Y y validar candados descendientes en cambios explícitos de padres. No borrar interiores al dividir/unir su región padre: retirada explícita y reversible. Las reservas actuales son parámetros 2D de ensayo, no una interfaz impresa validada.
+
 - Kallax Custom Designer se desarrolla en `feature/kallax-custom-designer`, worktree `kallax-custom-designer/insertforge`, separado de Modular Drawers. Motor 2D puro en `src/lib/layout/`: admitir uniones de vecinos cuyo contorno forme un rectángulo, sin limitar por parentesco de divisiones. Los candados fijan cotas interiores útiles; no agrandar automáticamente la envolvente del cajón para cumplirlos. Carcasas independientes, con baldas/paredes interiores compartidas cuando contienen varios cajones. Ver `docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md` y seguimiento; fase 2D sin fabricación/3D.
 
 - Estantería integrada en `main` por autorización del usuario el2026-11-24; `codex/shelf-storage` conserva el desarrollo de esta línea. `Project.projectType` distingue `insert` (predeterminado/archivos antiguos) y `shelf-storage`. Se elige al crear, no convierte el proyecto abierto. Los módulos de estantería no pertenecen a `Layer`; separar conjunto ensamblado y piezas de fabricación. Ver `docs/plans/shelf-storage.md`.
