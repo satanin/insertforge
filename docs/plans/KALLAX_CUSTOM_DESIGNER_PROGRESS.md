@@ -355,3 +355,5 @@ No se cambia el catálogo/inventario, Modular Drawers, impresión ni exportadore
 El usuario señala que no se reconoce como desplegable y cuesta encontrarlo. Se añade flecha explícita abierta/cerrada en las cabeceras plegables del inspector Custom Designer (sin depender del marcador nativo que anula el reset CSS). El bloque individual, anidado en Selected regions, usa marco y cabecera de ancho completo dentro de su celda, con estado All global o recuento de parámetros Custom incluso plegado. Foco visible y apertura nativa por teclado conservados.
 
 Verificado visualmente en la app local; dos flujos Playwright existentes de opciones individuales pasan y check da 0 errores/advertencias. Sin nuevos tests para este ajuste visual reversible, ni cambios de datos/geometría. Pendiente valoración visual del usuario.
+
+Confirmación posterior: el usuario indica «ya veo las opciones del cajón». Se confirma la localización visual de ese bloque; no inferir aceptación de todos los parámetros/excepciones ni de las vistas restantes. Registro documental, sin cambios de código ni repetición de pruebas.

@@ -1,6 +1,6 @@
 # InsertForge Handoff
 
-- 2026-12-07: Custom Designer, feedback de opciones individuales difíciles de localizar: flechas explícitas en desplegables y bloque individual enmarcado con estado All global/recuento Custom en cabecera. Revisado visualmente; dos Playwright dirigidos y check correctos. Pendiente valoración visual del usuario.
+- 2026-12-07: usuario confirma que ya ve las opciones del cajón tras reforzar el desplegable con flecha, marco y estado Global/Custom. Confirmada su localización visual; la validación funcional completa de las excepciones sigue pendiente. Dos Playwright dirigidos/check correctos en la iteración anterior.
 
 - 2026-12-07: jerarquía Custom Designer aceptada funcionalmente. Añadidas excepciones por parámetro en Individual shell/drawer options: Global/Custom, Use global, locks descendientes y copia al dividir; merge de perfiles distintos exige igualarlos/restaurarlos. Formato v3 sólo al personalizar, profundidad siempre común. 62 tests dirigidos/15 Playwright/check correctos; excepciones pendientes de prueba del usuario. Mejora visual aplazada y parámetros físicos aún en revisión. Sin 3D ni fase completa cerrada. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
