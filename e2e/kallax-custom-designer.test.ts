@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
 async function openDesigner(page: import('@playwright/test').Page) {
   await page.goto('/');
@@ -121,16 +122,50 @@ test('keeps the document and canvas through theme, density and Classic changes',
   await expect(page.getByRole('group', { name: '2D region layout', exact: true }).getByRole('button')).toHaveCount(2);
 });
 
-async function dragSeparator(page: import('@playwright/test').Page, deltaMm: number, release = true) {
+async function dragSeparator(
+  page: import('@playwright/test').Page,
+  deltaMm: number,
+  release = true,
+  verticalFraction = 0.5
+) {
   const slider = page.getByRole('slider', { name: 'Vertical separator 1', exact: true });
   const box = (await slider.boundingBox())!;
   const scale = await page
     .getByRole('group', { name: '2D region layout', exact: true })
     .evaluate((element) => (element as SVGSVGElement).getScreenCTM()!.a);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height * verticalFraction);
   await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + deltaMm * scale, box.y + box.height / 2, { steps: 15 });
+  await page.mouse.move(box.x + box.width / 2 + deltaMm * scale, box.y + box.height * verticalFraction, { steps: 15 });
   if (release) await page.mouse.up();
+}
+
+for (const fraction of [0.35, 0.5]) {
+  for (const delta of [20, -20]) {
+    test(`keeps capture when the middle wall crosses an aligned lower wall (${delta} mm, ${fraction})`, async ({
+      page
+    }) => {
+      await openDesigner(page);
+      const project = await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!));
+      project.customDesigner.layout = stackedTJunction;
+      await page.getByTitle('Project menu', { exact: true }).click();
+      const menu = page.getByRole('dialog', { name: 'Projects', exact: true });
+      page.once('dialog', (dialog) => dialog.accept());
+      await menu
+        .locator('input[type="file"]')
+        .setInputFiles({
+          name: 'stacked-t-junction.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify(project))
+        });
+      await expect(menu).toBeHidden();
+      await page.getByRole('button', { name: 'Shell 3', exact: true }).click();
+      await dragSeparator(page, delta, true, fraction);
+      const width = page.getByRole('spinbutton', { name: 'Useful width', exact: true });
+      expect(Math.abs(Number(await width.inputValue()) - (160.3 - delta))).toBeLessThan(0.6);
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await expect(width).toHaveValue('160.3');
+    });
+  }
 }
 
 test('edits exact useful sizes and records a whole multi-move drag as one action', async ({ page }) => {

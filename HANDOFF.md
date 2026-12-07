@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-07: corrección Custom Designer para arrastre central a la derecha en seis regiones: selección del eje por dirección inicial en cruces y nodos de captura estables durante el gesto. Caso real en fixture `stacked-t-junction.json`, tests ±20 mm dentro/fuera de la T. Pendiente confirmación del usuario; ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
+
 - 2026-12-07: Custom Designer en worktree `kallax-custom-designer/insertforge`, rama `feature/kallax-custom-designer`, localhost:5176 desde Projects. Carcasas con split/merge, candados útiles, Undo/Redo y JSON; añadidos arrastre de fronteras y cotas útiles exactas con mínimos/locks. Borrador por gesto, Escape cancela y un solo undo al soltar. Diez tests nuevos del motor, siete Playwright y check correctos; valoración del usuario pendiente. Próximo: jerarquía cajones/compartimentos. Sin 3D ni fase completa validada. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md) y [especificación](docs/plans/KALLAX_CUSTOM_DESIGNER_SPEC.md).
 
 - v1.2.53 (2026-12-07): usuario autoriza commit/push del bloque de guías progresivas, placas visibles/centradas y procesos Shell/Drawer0.1. Tercer archivo confirma proceso correcto y Bambu PLA Matte X1C; usuario informa6h28 y358,65g para su shell. Es la referencia vigente de laminado, no validación impresa. Guías/encaje/resistencia y perfil Drawer pendientes de prueba física. Ver [procesos](docs/design/3mf-print-processes.md).

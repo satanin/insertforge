@@ -271,3 +271,15 @@ Implementación en `layout/boundaries.ts`, conectada al mismo canvas genérico y
 - Comprobados en el navegador local el separador accesible y los campos útiles. Pendiente valoración del usuario; la jerarquía cajones/compartimentos y la fase 2D completa continúan abiertas.
 
 Próximo bloque: documento jerárquico y navegación carcasa → cajones/huecos → compartimentos, reutilizando el canvas y definiendo explícitamente reservas físicas por nivel antes de generar 3D.
+
+## Corrección de arrastre en cruces — pendiente de confirmación del usuario
+
+El usuario comunica bloqueo al desplazar a la derecha la pared central de una distribución de seis regiones. Se exportó una copia del diseño desde Projects sin modificar su geometría; la regresión usa sus coordenadas con IDs neutros en `layout/fixtures/stacked-t-junction.json`.
+
+El motor admite ±20 mm en ese caso y deja intactas la franja superior y la pareja inferior. El fallo de interacción se reprodujo al iniciar el arrastre en la T: el área de captura de la separación horizontal se superpone a la vertical y, por orden de pintado, recibe el puntero. El gesto lateral se interpretaba como desplazamiento horizontal de una separación que sólo cambia con Y, sin modificar la pared deseada.
+
+La captura ahora recoge los separadores cercanos y escoge el eje según el primer desplazamiento significativo (2 px), conservándolo durante el resto del gesto. Se mantiene el nodo que capturó el puntero aunque la pared elegida sea perpendicular a ese nodo.
+
+Además, se conserva durante el gesto el orden y la topología de los nodos SVG de los separadores: mover paredes puede reordenar sus posiciones y reagrupar las fronteras vecinas; no se debe recolocar/eliminar un nodo capturado durante la previsualización. Los controles ajenos se ocultan temporalmente sin desmontarlos. Al soltar/cancelar se restaura la representación derivada normal. No se modifica la geometría, los límites físicos, los locks ni el formato guardado para corregir el problema.
+
+Pruebas: dos casos unitarios con las coordenadas del usuario pasan en ambos sentidos; cuatro regresiones de navegador cubren ±20 mm desde la T y fuera del cruce, con un único Undo. Antes de la corrección, los dos casos de arrastre desde la T fallaban sin cambiar el tamaño. Tras la corrección pasan los cuatro y las once pruebas completas de navegador, incluyendo las anteriores de persistencia, candados, teclado, Escape y Undo/Redo. La suite del motor tiene 12 pruebas correctas y `pnpm run check` termina con 0 errores/advertencias. Confirmación funcional del usuario pendiente.

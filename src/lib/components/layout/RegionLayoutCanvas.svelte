@@ -19,8 +19,23 @@
     onFinish?: (cancel: boolean) => void;
   } = $props();
   let svg: SVGSVGElement;
-  let drag = $state<{ pointerId: number; boundary: RegionBoundary; start: number; target: SVGGElement } | null>(null);
+  let drag = $state<{
+    pointerId: number;
+    boundary: RegionBoundary;
+    start: number;
+    target: SVGGElement;
+    order: RegionBoundary[];
+    origin: { x: number; y: number };
+    candidates: RegionBoundary[];
+    chosen: boolean;
+    captureId: string;
+  } | null>(null);
   const boundaries = $derived(onBegin && onPreview && onFinish ? regionBoundaries(layout) : []);
+  // Moving a keyed SVG node in the DOM releases browser pointer capture. Keep
+  // the complete handle order/topology stable until the gesture is finished.
+  const renderedBoundaries = $derived(
+    drag ? drag.order.map((initial) => boundaries.find((current) => current.id === initial.id) ?? initial) : boundaries
+  );
   const regions = $derived([...layout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x));
   const padding = $derived(Math.max(layout.width, layout.height) * 0.075);
   const textSize = $derived(Math.max(layout.width, layout.height) * 0.027);
@@ -32,18 +47,69 @@
   }
   function begin(event: PointerEvent, boundary: RegionBoundary) {
     if (event.button !== 0 || drag) return;
-    const start = coordinate(event, boundary.axis);
-    if (start === null) return;
+    const x = coordinate(event, 'x'),
+      y = coordinate(event, 'y'),
+      matrix = svg.getScreenCTM();
+    if (x === null || y === null || !matrix) return;
+    const origin = { x, y };
+    const scaleX = Math.hypot(matrix.a, matrix.b),
+      scaleY = Math.hypot(matrix.c, matrix.d);
+    const radius = event.pointerType === 'touch' ? 22 : 8;
+    const candidates = boundaries.filter((b) => {
+      const axisScale = b.axis === 'x' ? scaleX : scaleY,
+        crossScale = b.axis === 'x' ? scaleY : scaleX;
+      const cross = b.axis === 'x' ? y : x;
+      return (
+        Math.abs(origin[b.axis] - b.position) * axisScale <= radius &&
+        cross >= b.start - radius / crossScale &&
+        cross <= b.end + radius / crossScale
+      );
+    });
     event.preventDefault();
     event.stopPropagation();
     const target = event.currentTarget as SVGGElement;
     target.focus();
     target.setPointerCapture(event.pointerId);
-    drag = { pointerId: event.pointerId, boundary, start, target };
+    const order = boundaries;
+    drag = {
+      pointerId: event.pointerId,
+      boundary,
+      start: origin[boundary.axis],
+      target,
+      order,
+      origin,
+      candidates,
+      chosen: false,
+      captureId: boundary.id
+    };
     onBegin?.(boundary.id);
   }
   function preview(event: PointerEvent) {
     if (!drag || drag.pointerId !== event.pointerId) return;
+    if (!drag.chosen) {
+      const x = coordinate(event, 'x'),
+        y = coordinate(event, 'y'),
+        matrix = svg.getScreenCTM();
+      if (x === null || y === null || !matrix) return;
+      const dx = Math.abs(x - drag.origin.x) * Math.hypot(matrix.a, matrix.b);
+      const dy = Math.abs(y - drag.origin.y) * Math.hypot(matrix.c, matrix.d);
+      if (Math.max(dx, dy) < 2) return;
+      const axis = dx > dy ? 'x' : 'y';
+      // Overlapping hit strips at a junction should follow the intended motion,
+      // rather than whichever SVG line happened to be painted last.
+      const matching = drag.candidates.filter((b) => b.axis === axis);
+      const chosen =
+        matching.find((b) => b.id === drag!.boundary.id) ??
+        matching.sort((a, b) => {
+          const cross = axis === 'x' ? drag!.origin.y : drag!.origin.x;
+          return Math.abs((a.start + a.end) / 2 - cross) - Math.abs((b.start + b.end) / 2 - cross);
+        })[0];
+      if (chosen) {
+        drag.boundary = chosen;
+        drag.start = drag.origin[chosen.axis];
+      }
+      drag.chosen = true;
+    }
     const position = coordinate(event, drag.boundary.axis);
     if (position !== null) onPreview?.(drag.boundary.id, position - drag.start);
   }
@@ -147,13 +213,15 @@
       {/if}
     </g>
   {/each}
-  {#each boundaries as boundary, index (boundary.id)}
+  {#each renderedBoundaries as boundary, index (boundary.id)}
     <g
       class="boundary"
       class:vertical={boundary.axis === 'x'}
       class:dragging={drag?.boundary.id === boundary.id}
+      class:inactive={!!drag && drag.boundary.id !== boundary.id && drag.captureId !== boundary.id}
+      aria-hidden={!!drag && drag.boundary.id !== boundary.id && drag.captureId !== boundary.id}
       role="slider"
-      tabindex="0"
+      tabindex={drag && drag.boundary.id !== boundary.id ? -1 : 0}
       aria-label={`${boundary.axis === 'x' ? 'Vertical' : 'Horizontal'} separator ${index + 1}`}
       aria-orientation={boundary.axis === 'x' ? 'horizontal' : 'vertical'}
       aria-valuenow={boundary.position}
@@ -250,6 +318,10 @@
   }
   .boundary.vertical {
     cursor: col-resize;
+  }
+  .boundary.inactive {
+    visibility: hidden;
+    pointer-events: none;
   }
   .boundaryLine {
     stroke: var(--fgPrimary);

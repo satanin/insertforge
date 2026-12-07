@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { moveRegionBoundary, regionBoundaries, setRegionUsefulSize } from './boundaries';
+import stackedTJunction from './fixtures/stacked-t-junction.json';
 import {
   configureRegion,
   createPartition,
@@ -32,6 +33,15 @@ const split = (layout: Partition, id: string, axis: 'x' | 'y', ratio = 0.5) =>
 const region = (layout: Partition, id: string) => layout.regions.find((r) => r.id === id)!;
 
 describe('region boundaries and exact useful sizes', () => {
+  it.each([-20, 20])('moves the six-region middle wall by %i mm without involving the bottom pair', (delta) => {
+    const layout: Partition = stackedTJunction;
+    const boundary = regionBoundaries(layout).find((b) => b.axis === 'x' && b.afterIds.includes('middle-right'))!;
+    expect([boundary.minDelta, boundary.maxDelta]).toEqual([-159.3, 159.3]);
+    const next = value(moveRegionBoundary(layout, boundary.id, delta));
+    expect(region(next, 'middle-right').rect.x).toBe(167.5 + delta);
+    for (const id of ['top', 'bottom-left', 'bottom-right']) expect(region(next, id)).toEqual(region(layout, id));
+    expect(validatePartition(next)).toEqual([]);
+  });
   it('moves a two-region boundary in either axis, keeping walls, IDs and outer dimensions', () => {
     for (const axis of ['x', 'y'] as const) {
       const layout = split(root(), 'r', axis),
