@@ -375,3 +375,23 @@ Selected permite configurar Minimum useful width y height (depth en compartiment
 Dividir copia ambos mínimos en las dos regiones; una división que no los cumpla se rechaza. Unir conserva el mayor mínimo de cada eje. Se mantienen los candados y excepciones como antes. Los cambios del padre o de grosores deben seguir respetando las restricciones descendientes. Undo/Redo y persistencia incluyen los mínimos como parte del documento completo. Pendiente prueba del usuario.
 
 Verificación: check sin errores/advertencias; las 15 regresiones Playwright anteriores pasan y el nuevo flujo de mínimos pasa tras esperar explícitamente el autosave antes de recargar. La primera ejecución del nuevo test recargaba antes del debounce de 300 ms del guardado existente y recuperaba el documento anterior; la prueba ahora comprueba el estado persistido, sin temporización fija. Cubre límite de separador, tamaño exacto inválido, mínimo inválido, split incompatible, herencia, merge, Undo/Redo, recarga y rechazo de profundidad por mínimo descendiente.
+
+## Iteración 8 — persistencia al salir y revisión de fase 1
+
+Se atiende la pérdida de la última operación al recargar durante los 300 ms del autosave, detectada en la iteración anterior. El workspace registra beforeunload/pagehide para vaciar el guardado pendiente mediante el gestor existente; retira ambos listeners al desmontarse. No cambia el debounce general de otros módulos, ni guarda el borrador local de un arrastre. No se garantiza persistencia ante cierre forzado del proceso o almacenamiento del navegador no disponible.
+
+La prueba dispara edición y salida en la misma tarea del navegador para comprobar ambos eventos sin depender de la velocidad del equipo. Comprueba también recarga real inmediata y salida durante un arrastre sin confirmar.
+
+Verificación: check 0 errores/advertencias, 62 tests dirigidos correctos y 17 flujos Playwright completos correctos. Se añade después el caso de referencia de la especificación, también correcto: izquierda ancha/derecha estrecha y carcasa inferior de ancho completo; cajones 3/2/2 con medidas desiguales y tres compartimentos en uno, comprobados en JSON exportado. Total 18 flujos comprobados (17 en lote y el caso de referencia por separado). Corrección de persistencia pendiente de confirmación del usuario.
+
+### Contraste con los criterios de fase 1
+
+| Grupo | Evidencia y límite |
+| --- | --- |
+| Configuración inicial | Tipo de proyecto separado, referencia KALLAX compartida, acceso desde Projects y región inicial única. |
+| Operaciones 2D | Motor puro y canvas compartido; split 50 %, subdivisión, merge rectangular, selección, arrastre y teclado, cotas útiles, mínimos, locks, Undo/Redo. Cubiertos por suites de motor/navegador. |
+| Jerarquía | Carcasas → cajones/huecos → compartimentos con navegación y datos independientes; cambios del padre validados contra restricciones descendientes. |
+| Persistencia | JSON versionado v1/v2/v3 con validación antes de reemplazar; export/import, proyectos aparcados y recarga cubiertos. Se refuerza el guardado al salir. |
+| Calidad técnica | Editor desacoplado de Three/JSCAD y de Modular Drawers; suites de tipos de proyecto conservadas. La suite global histórica mantiene los fallos ajenos documentados; no afirmar ausencia absoluta de regresiones. |
+
+Los criterios de implementación tienen cobertura técnica; la aceptación de usuario y la revisión física de las reservas son estados separados. No marcar automáticamente todas las casillas de la especificación ni declarar cerrada la fase por ejecutar tests. Para la siguiente fase deben definirse pared trasera/topes, reservas de frontales, guías/retención y conexión Keys antes de fabricar; no son controles pendientes que haya que inventar dentro del motor 2D. La fase 2 comenzará con una propuesta mecánica concreta sobre el documento actual.

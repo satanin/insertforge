@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-08: revisión de cierre 2D Custom Designer. Guardado pendiente se vacía en beforeunload/pagehide para no perder la última operación al recargar; conserva sólo operaciones confirmadas, nunca borrador de arrastre. Pendiente prueba del usuario. Auditoría y caso asimétrico de referencia en [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md); sin inicio de 3D.
+
 - 2026-12-07: mínimos útiles editables en Selected del Custom Designer (ancho/alto o ancho/fondo). Respetados por redimensionado y padres; split copia y merge conserva el máximo por eje. Usa restricciones ya existentes, sin migración. Pendiente prueba del usuario. La mejora anterior de vistas recibe «ok, genial». Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
 - 2026-12-07: claridad del Custom Designer 2D: etiquetas Shell/Drawer/Open space/Compartment en el dibujo, frente/planta y ejes explícitos, miniatura de ubicación y leyenda de reservas/espacio útil. Sólo presentación; no cambia medidas ni JSON. Pendiente valoración visual del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).

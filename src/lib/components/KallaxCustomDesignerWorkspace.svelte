@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { flushPendingSave } from '$lib/stores/saveManager';
   import { getProject, setCustomDesigner } from '$lib/stores/project.svelte';
   import {
     configureRegion,
@@ -33,6 +35,15 @@
   import RegionLayoutCanvas from './layout/RegionLayoutCanvas.svelte';
   import OptionOverrideField from './layout/OptionOverrideField.svelte';
   import LayoutLocationPreview from './layout/LayoutLocationPreview.svelte';
+
+  onMount(() => {
+    window.addEventListener('beforeunload', flushPendingSave);
+    window.addEventListener('pagehide', flushPendingSave);
+    return () => {
+      window.removeEventListener('beforeunload', flushPendingSave);
+      window.removeEventListener('pagehide', flushPendingSave);
+    };
+  });
 
   const project = $derived(getProject());
   const designer = $derived(project.customDesigner!);

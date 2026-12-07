@@ -2,6 +2,81 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('builds the asymmetric reference design with independent drawer and compartment layouts', async ({ page }) => {
+  await openDesigner(page);
+  const choose = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const resize = async (label: string, value: string) => {
+    const field = page.getByRole('spinbutton', { name: label, exact: true });
+    await field.fill(value);
+    await field.press('Tab');
+    await expect(field).toHaveValue(value);
+  };
+  await choose('Shell 1');
+  await choose('Split horizontally');
+  await choose('Split vertically');
+  await resize('Useful width', '200');
+  // Left: three unequal drawers; right: two unequal drawers; bottom: two unequal widths.
+  for (const [shell, axis, size, count] of [
+    [1, 'height', '40', 3],
+    [2, 'height', '60', 2],
+    [3, 'width', '100', 2]
+  ] as const) {
+    await choose(`Shell ${shell}`);
+    await choose('Edit drawers');
+    await choose('Drawer 1');
+    await choose(axis === 'width' ? 'Split vertically' : 'Split horizontally');
+    await resize(`Useful ${axis}`, size);
+    if (count === 3) {
+      await choose('Drawer 2');
+      await choose('Split horizontally');
+      await resize('Useful height', '45');
+    }
+    await page
+      .getByRole('navigation', { name: 'Layout levels' })
+      .getByRole('button', { name: 'Kallax', exact: true })
+      .click();
+  }
+  await choose('Shell 1');
+  await choose('Edit drawers');
+  await choose('Drawer 1');
+  await choose('Edit compartments');
+  await choose('Compartment 1');
+  await choose('Split vertically');
+  await choose('Split horizontally');
+  await expect(page.getByRole('group', { name: '2D region layout', exact: true }).getByRole('button')).toHaveCount(3);
+  await page.getByTitle('Project menu', { exact: true }).click();
+  const download = page.waitForEvent('download');
+  await choose('Export current JSON');
+  const data = JSON.parse(await readFile((await (await download).path())!, 'utf8')).customDesigner;
+  expect(data.layout.regions).toHaveLength(3);
+  expect(
+    data.interiors.levels
+      .filter((l: { kind: string }) => l.kind === 'drawers')
+      .map((l: { layout: { regions: unknown[] } }) => l.layout.regions.length)
+  ).toEqual([3, 2, 2]);
+  expect(data.interiors.levels.find((l: { kind: string }) => l.kind === 'compartments').layout.regions).toHaveLength(3);
+});
+
+test('flushes completed edits on page exit and preserves them through immediate reload', async ({ page }) => {
+  await openDesigner(page);
+  const opening = page.getByRole('spinbutton', { name: 'Opening width', exact: true });
+  // Commit and leave in the same browser task, before the autosave timeout can run.
+  for (const event of ['beforeunload', 'pagehide']) {
+    const savedWidth = await opening.evaluate((input, exitEvent) => {
+      const field = input as HTMLInputElement;
+      field.value = exitEvent === 'beforeunload' ? '350' : '360';
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      window.dispatchEvent(new Event(exitEvent));
+      return JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner.layout.width;
+    }, event);
+    expect(savedWidth).toBe(event === 'beforeunload' ? 350 : 360);
+  }
+  await opening.fill('370');
+  await opening.press('Tab');
+  await page.reload();
+  await expect(opening).toHaveValue('370');
+});
+
 test('preserves editable useful minima across resizing, split, undo and reload', async ({ page }) => {
   await openDesigner(page);
   await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
@@ -452,6 +527,12 @@ test('cancels a draft with Escape and keeps keyboard resizing and useful locks c
   const width = page.getByRole('spinbutton', { name: 'Useful width', exact: true });
   const baseline = await width.inputValue();
   await dragSeparator(page, 40, false);
+  const savedUsefulWidth = await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    const region = JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner.layout.regions[0];
+    return region.rect.width - region.insets.left - region.insets.right;
+  });
+  expect(savedUsefulWidth).toBeCloseTo(Number(baseline), 4);
   await page.keyboard.press('Escape');
   await page.mouse.up();
   await expect(width).toHaveValue(baseline);
