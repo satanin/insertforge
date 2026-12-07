@@ -8,7 +8,9 @@
     onSelect,
     onBegin,
     onPreview,
-    onFinish
+    onFinish,
+    regionLabels = {},
+    depthView = false
   }: {
     layout: Partition;
     selectedIds: string[];
@@ -17,6 +19,8 @@
     onBegin?: (boundaryId: string) => void;
     onPreview?: (boundaryId: string, delta: number) => void;
     onFinish?: (cancel: boolean) => void;
+    regionLabels?: Record<string, string>;
+    depthView?: boolean;
   } = $props();
   let svg: SVGSVGElement;
   let drag = $state<{
@@ -155,7 +159,7 @@
   aria-label="2D region layout"
 >
   <text class="outerDimension" x={layout.width / 2} y={-padding * 0.4} font-size={textSize} text-anchor="middle">
-    {layout.width.toFixed(2)} mm
+    Width {layout.width.toFixed(2)} mm
   </text>
   <text
     class="outerDimension"
@@ -163,6 +167,7 @@
     font-size={textSize}
     text-anchor="middle"
   >
+    {depthView ? 'Depth' : 'Height'}
     {layout.height.toFixed(2)} mm
   </text>
   <rect class="domain" width={layout.width} height={layout.height} />
@@ -172,10 +177,12 @@
   {#each regions as region, index (region.id)}
     {@const r = region.rect}
     {@const useful = usefulRect(region)}
+    {@const label = regionLabels[region.id] ?? `Region ${index + 1}`}
+    {@const measure = `Useful ${useful.width.toFixed(1)} × ${useful.height.toFixed(1)} mm`}
     <g
       role="button"
       tabindex="0"
-      aria-label={`Region ${index + 1}`}
+      aria-label={`Select ${label} in layout`}
       aria-pressed={selectedIds.includes(region.id)}
       data-region-id={region.id}
       class:selected={selectedIds.includes(region.id)}
@@ -188,25 +195,27 @@
       }}
     >
       <title>
-        Region {index + 1} · outer {r.width.toFixed(2)} × {r.height.toFixed(2)} mm · useful {useful.width.toFixed(2)} × {useful.height.toFixed(
+        {label} · allocated {r.width.toFixed(2)} × {r.height.toFixed(2)} mm · useful {useful.width.toFixed(2)} × {useful.height.toFixed(
           2
         )} mm
       </title>
       <rect class="shell" {...r} />
       <rect class="interior" {...useful} />
-      {#if r.width > textSize * 7 && r.height > textSize * 4}
+      {#if r.width > textSize * Math.max(6, label.length * 0.6 + 1) && r.height > textSize * 4}
         <text x={r.x + r.width / 2} y={r.y + r.height / 2 - textSize * 0.4} font-size={textSize} text-anchor="middle">
-          Region {index + 1}
+          {label}
         </text>
-        <text
-          class="innerDimension"
-          x={r.x + r.width / 2}
-          y={r.y + r.height / 2 + textSize * 1.15}
-          font-size={textSize * 0.85}
-          text-anchor="middle"
-        >
-          {useful.width.toFixed(1)} × {useful.height.toFixed(1)} mm
-        </text>
+        {#if r.width > textSize * 0.85 * measure.length * 0.55}
+          <text
+            class="innerDimension"
+            x={r.x + r.width / 2}
+            y={r.y + r.height / 2 + textSize * 1.15}
+            font-size={textSize * 0.85}
+            text-anchor="middle"
+          >
+            {measure}
+          </text>
+        {/if}
       {/if}
       {#if region.constraints.lockedUsefulWidth !== undefined || region.constraints.lockedUsefulHeight !== undefined}
         <text x={r.x + r.width / 2} y={r.y + textSize * 1.5} font-size={textSize} text-anchor="middle">🔒</text>

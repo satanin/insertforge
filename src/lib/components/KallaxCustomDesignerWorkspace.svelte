@@ -32,6 +32,7 @@
   import HelpTip from './HelpTip.svelte';
   import RegionLayoutCanvas from './layout/RegionLayoutCanvas.svelte';
   import OptionOverrideField from './layout/OptionOverrideField.svelte';
+  import LayoutLocationPreview from './layout/LayoutLocationPreview.svelte';
 
   const project = $derived(getProject());
   const designer = $derived(project.customDesigner!);
@@ -60,6 +61,19 @@
   let error = $state('');
   let history = $state(createHistory(parseCustomDesigner(getProject().customDesigner)));
   const regions = $derived([...currentLayout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x));
+  const regionLabels = $derived(
+    Object.fromEntries(
+      regions.map((r, index) => [r.id, `${activeLevel?.openIds.includes(r.id) ? 'Open space' : itemName} ${index + 1}`])
+    )
+  );
+  const shellLevel = $derived(parentLevel ?? activeLevel);
+  const contextTitle = $derived(
+    activeLevel
+      ? depthView && parentLevel
+        ? `${levelTitle(parentLevel)} / ${levelTitle(activeLevel)} · Compartments`
+        : `${levelTitle(activeLevel)} · Drawers`
+      : 'Kallax opening · Shells'
+  );
   const selected = $derived(selectedIds.length === 1 ? regions.find((r) => r.id === selectedIds[0]) : undefined);
   const useful = $derived(selected ? usefulRect(selected) : undefined);
   const individualFields = $derived(
@@ -373,18 +387,51 @@
   </nav>
   <div class="workspace">
     <div class="drawing">
-      <RegionLayoutCanvas
-        layout={currentLayout}
-        {selectedIds}
-        {multiple}
-        onSelect={select}
-        onBegin={beginDrag}
-        onPreview={previewDrag}
-        onFinish={finishDrag}
-      />
+      <div class="viewContext" aria-label="Current editing context">
+        {#if shellLevel}<LayoutLocationPreview
+            layout={visible.layout}
+            shellId={shellLevel.parentRegionId}
+            drawers={parentLevel?.layout}
+            drawerId={activeLevel?.parentRegionId}
+            label={contextTitle}
+          />{/if}
+        <div>
+          <h2>{contextTitle}</h2>
+          <span class="scope">{depthView ? 'Top view · width × depth' : 'Front view · width × height'}</span>
+        </div>
+      </div>
+      <div class="canvasStage">
+        <RegionLayoutCanvas
+          layout={currentLayout}
+          {selectedIds}
+          {multiple}
+          onSelect={select}
+          onBegin={beginDrag}
+          onPreview={previewDrag}
+          onFinish={finishDrag}
+          {regionLabels}
+          {depthView}
+        />
+      </div>
+      <div class="drawingLegend">
+        <span>
+          <i class="reservedSwatch"></i>
+          Construction reserve
+        </span>
+        <span>
+          <i class="usefulSwatch"></i>
+          Useful space
+        </span>
+        <HelpTip label="About diagram regions">
+          The border reserves walls and any applicable clearances. The labelled inner dimensions are useful space. Front
+          views show width and height; compartment plans show width and depth. The small overview outlines the shell or
+          drawer currently being edited. Select a region to read all its dimensions in the inspector.
+        </HelpTip>
+      </div>
       <output class="count">
-        {regions.length}
-        {itemName.toLowerCase()}{regions.length === 1 ? '' : 's'} · {selectedIds.length} selected
+        {#if activeLevel?.kind === 'drawers'}{regions.length - activeLevel.openIds.length} drawers · {activeLevel
+            .openIds.length} open spaces{:else}{regions.length}
+          {itemName.toLowerCase()}{regions.length === 1 ? '' : 's'}{/if} · {selectedIds.length} selected
       </output>
     </div>
     <aside class="panelContent" aria-label="Layout properties">
@@ -510,7 +557,7 @@
           </div>
         </details>
         <details open>
-          <summary>Selected regions</summary>
+          <summary>{selected ? `Selected · ${regionLabels[selected.id]}` : 'Selected regions'}</summary>
           <div class="sectionBody">
             <HelpRow>
               <label class="check">
@@ -526,8 +573,7 @@
             <div class="regionList" aria-label={`${itemName} selection`}>
               {#each regions as region, index (region.id)}
                 <button aria-pressed={selectedIds.includes(region.id)} onclick={() => select(region.id, multiple)}>
-                  {itemName}
-                  {index + 1}{activeLevel?.openIds.includes(region.id) ? ' · Open' : ''}
+                  {regionLabels[region.id]}
                 </button>
               {/each}
             </div>
@@ -727,15 +773,57 @@
     flex: 1;
   }
   .drawing {
+    display: flex;
+    flex-direction: column;
     position: relative;
     min-width: 0;
     min-height: 0;
     padding: var(--ui-space, var(--size-4));
   }
+  .viewContext {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-space, var(--size-4));
+    flex: 0 0 auto;
+  }
+  .viewContext h2 {
+    margin: 0 0 var(--ui-gap, var(--size-2));
+    font-size: var(--ui-font, 1rem);
+  }
+  .canvasStage {
+    flex: 1;
+    min-height: 0;
+  }
+  .drawingLegend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ui-space, var(--size-4));
+    color: var(--fgMuted);
+    font-size: var(--ui-meta, 1rem);
+    padding-block: var(--ui-gap, var(--size-2));
+  }
+  .drawingLegend > span {
+    display: flex;
+    align-items: center;
+    gap: var(--ui-gap, var(--size-2));
+  }
+  .drawingLegend i {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    border: 1px solid var(--fgMuted);
+  }
+  .reservedSwatch {
+    background: var(--contrastMedium);
+  }
+  .usefulSwatch {
+    background: var(--contrastEmpty);
+  }
   .count {
-    position: absolute;
-    bottom: var(--ui-gap, var(--size-2));
-    left: var(--ui-space, var(--size-4));
+    display: block;
+    flex: 0 0 auto;
   }
   aside {
     min-width: 0;
@@ -887,8 +975,12 @@
       min-height: auto;
     }
     .drawing {
-      height: 55vh;
+      height: auto;
       flex-shrink: 0;
+    }
+    .canvasStage {
+      height: 55vh;
+      flex: 0 0 55vh;
     }
     aside {
       overflow-y: visible;

@@ -357,3 +357,11 @@ El usuario señala que no se reconoce como desplegable y cuesta encontrarlo. Se 
 Verificado visualmente en la app local; dos flujos Playwright existentes de opciones individuales pasan y check da 0 errores/advertencias. Sin nuevos tests para este ajuste visual reversible, ni cambios de datos/geometría. Pendiente valoración visual del usuario.
 
 Confirmación posterior: el usuario indica «ya veo las opciones del cajón». Se confirma la localización visual de ese bloque; no inferir aceptación de todos los parámetros/excepciones ni de las vistas restantes. Registro documental, sin cambios de código ni repetición de pruebas.
+
+## Iteración 6 — contexto de las vistas 2D
+
+El dibujo muestra Shell, Drawer, Open space o Compartment con la misma numeración que el inspector. La cabecera indica el interior editado y distingue frente (ancho/alto) de planta (ancho/fondo); las cotas exteriores nombran sus ejes. Una miniatura de sólo lectura sitúa la carcasa o el cajón dentro del Kallax. La leyenda distingue reservas constructivas de espacio útil y la explicación detallada queda en HelpTip. Las etiquetas que no caben se ocultan, conservando el nombre accesible y las medidas completas del inspector.
+
+Sin cambios del motor, reservas, medidas guardadas, esquema ni historial. La miniatura no crea niveles ni modifica el proyecto. Pendiente valoración visual del usuario; no cierra la fase 2D ni valida fabricación.
+
+Verificación: `pnpm run check` con 0 errores/advertencias y las 15 pruebas Playwright correctas, incluyendo nombre/contexto del interior, JSON, locks, arrastres y pantalla estrecha. Actualizados los selectores accesibles para los nombres explícitos del dibujo.

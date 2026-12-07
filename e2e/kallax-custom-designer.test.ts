@@ -99,6 +99,10 @@ test('keeps independent drawer interiors through breadcrumbs, reload and JSON', 
   await innerWidth.press('Tab');
   await expect(innerWidth).toHaveValue('100');
   await expect(page.getByText('Compartment layout · Top view · X / Y', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Shell 1 / Drawer 1 · Compartments', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('img', { name: 'Location in Kallax: Shell 1 / Drawer 1 · Compartments', exact: true })
+  ).toBeVisible();
   await page
     .getByRole('navigation', { name: 'Layout levels' })
     .getByRole('button', { name: 'Shell 1', exact: true })
@@ -163,11 +167,11 @@ test('protects nested locks and requires removal before turning a drawer into an
   await open.check();
   await expect(page.getByRole('button', { name: 'Edit compartments', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Split horizontally', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Drawer 2 · Open', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open space 2', exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: 'Select multiple', exact: true }).check();
-  await page.getByRole('button', { name: 'Drawer 2 · Open', exact: true }).click();
+  await page.getByRole('button', { name: 'Open space 2', exact: true }).click();
   await page.getByRole('button', { name: 'Merge selected', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Drawer 2 · Open', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open space 2', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -193,17 +197,17 @@ test('opens, splits recursively, merges non-siblings, undoes, exports and resume
   const canvas = page.getByRole('group', { name: '2D region layout', exact: true });
   await expect(canvas.getByRole('button')).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await canvas.getByRole('button', { name: 'Region 1', exact: true }).press('Enter');
+  await canvas.getByRole('button', { name: 'Select Shell 1 in layout', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
   await expect(canvas.getByRole('button')).toHaveCount(2);
   await page.getByRole('button', { name: 'Split horizontally', exact: true }).click();
-  await canvas.getByRole('button', { name: 'Region 2', exact: true }).click();
+  await canvas.getByRole('button', { name: 'Select Shell 2 in layout', exact: true }).click();
   await page.getByRole('button', { name: 'Split horizontally', exact: true }).click();
   await expect(canvas.getByRole('button')).toHaveCount(4);
   await page.getByRole('checkbox', { name: 'Select multiple', exact: true }).check();
   // Select exactly the two top regions, created in different branches.
-  const topLeft = canvas.getByRole('button', { name: 'Region 1', exact: true });
-  const topRight = canvas.getByRole('button', { name: 'Region 2', exact: true });
+  const topLeft = canvas.getByRole('button', { name: 'Select Shell 1 in layout', exact: true });
+  const topRight = canvas.getByRole('button', { name: 'Select Shell 2 in layout', exact: true });
   if ((await topLeft.getAttribute('aria-pressed')) !== 'true') await topLeft.click();
   if ((await topRight.getAttribute('aria-pressed')) !== 'true') await topRight.click();
   // Split selects its first result: topRight was selected before adding topLeft.
@@ -230,7 +234,7 @@ test('opens, splits recursively, merges non-siblings, undoes, exports and resume
 
 test('preserves useful locks and rejects wall changes without growing shells', async ({ page }) => {
   await openDesigner(page);
-  await page.getByRole('button', { name: 'Region 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Select Shell 1 in layout', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Lock width', exact: true }).check();
   const wall = page.getByRole('spinbutton', { name: 'Wall thickness · mm', exact: true });
   await wall.fill('4');
