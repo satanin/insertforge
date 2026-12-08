@@ -12,6 +12,7 @@ self.onmessage = ({ data }) => {
       const result = {
         id: part.id,
         kind: part.kind,
+        compartments: part.compartmentCount ?? 0,
         position: geometry.getAttribute('position').array,
         normal: geometry.getAttribute('normal').array,
         color: colors

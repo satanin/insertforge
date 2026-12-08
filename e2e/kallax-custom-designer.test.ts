@@ -2,6 +2,38 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('previews fixed T-junction compartments as part of the drawer without changing its layout', async ({ page }) => {
+  await openDesigner(page);
+  const choose = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await choose('Shell 1');
+  await choose('Edit drawers');
+  await choose('Drawer 1');
+  await choose('Edit compartments');
+  await choose('Compartment 1');
+  await choose('Split vertically');
+  await choose('Split horizontally');
+  const before = await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    return JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner;
+  });
+  await choose('Preview 3D');
+  const preview = page.getByRole('region', { name: 'Basic Kallax 3D preview' });
+  await expect(preview.getByRole('status')).toHaveText('1 shells · 1 drawers · 3 compartments', { timeout: 20000 });
+  await preview.getByRole('checkbox', { name: 'Show shells', exact: true }).uncheck();
+  await preview.getByRole('slider', { name: 'Drawer extraction · %', exact: true }).press('End');
+  await expect(preview.getByRole('slider')).toHaveValue('100');
+  await choose('Top');
+  await page.screenshot({ path: '/tmp/insertforge-kallax-compartments-3d.png' });
+  await choose('2D layout');
+  await expect(page.getByRole('button', { name: 'Compartment 1', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner)).toEqual(
+    before
+  );
+});
+
 test('shows six default drawers before editing and leaves empty only explicit open spaces', async ({ page }) => {
   await openDesigner(page);
   const choose = (name: string) => page.getByRole('button', { name, exact: true }).click();

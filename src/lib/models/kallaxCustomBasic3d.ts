@@ -25,6 +25,7 @@ export interface BasicPart {
   kind: 'shell' | 'drawer';
   outer: BasicBox;
   cavities: BasicBox[];
+  compartmentCount?: number;
 }
 /** Use position: X right, Y into the shelf, Z up. Front is Y=0. No print transforms. */
 export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
@@ -93,7 +94,28 @@ export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
         depth: innerDepth + 2 * drawer.drawerWall,
         height: content.height + drawer.drawerFloor
       };
-      parts.push({ id: `${level.id}/${region.id}`, kind: 'drawer', outer, cavities: [content] });
+      const compartments = childLevel(resolved, level.id, region.id);
+      const cavities = compartments
+        ? compartments.layout.regions.map((cell) => {
+            const space = usefulRect(cell);
+            return {
+              ...content,
+              x: content.x + space.x,
+              y: content.y + space.y,
+              width: space.width,
+              depth: space.height
+            };
+          })
+        : [content];
+      // Subtract only useful cells: the material between them forms fixed, full-height
+      // dividers, continuous with the existing floor and walls (one drawer solid).
+      parts.push({
+        id: `${level.id}/${region.id}`,
+        kind: 'drawer',
+        outer,
+        cavities,
+        ...(compartments ? { compartmentCount: cavities.length } : {})
+      });
     }
   }
   return parts;

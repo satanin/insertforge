@@ -7,7 +7,8 @@
   import HelpTip from '../HelpTip.svelte';
   import TrayViewer from '../TrayViewer.svelte';
   let { data }: { data: KallaxCustomDesigner } = $props();
-  let parts = $state<{ kind: string; geometry: BufferGeometry }[]>([]);
+  let parts = $state<{ kind: string; geometry: BufferGeometry; compartments: number }[]>([]);
+  const compartmentCount = $derived(parts.reduce((sum, part) => sum + part.compartments, 0));
   let error = $state(''),
     loading = $state(true),
     extraction = $state(0),
@@ -25,12 +26,18 @@
         return;
       }
       parts = result.parts.map(
-        (part: { kind: string; position: Float32Array; normal: Float32Array; color: Float32Array }) => {
+        (part: {
+          kind: string;
+          compartments: number;
+          position: Float32Array;
+          normal: Float32Array;
+          color: Float32Array;
+        }) => {
           const geometry = new BufferGeometry();
           geometry.setAttribute('position', new Float32BufferAttribute(part.position, 3));
           geometry.setAttribute('normal', new Float32BufferAttribute(part.normal, 3));
           geometry.setAttribute('color', new Float32BufferAttribute(part.color, 3));
-          return { kind: part.kind, geometry };
+          return { kind: part.kind, geometry, compartments: part.compartments };
         }
       );
     };
@@ -66,8 +73,9 @@
       <HelpTip label="About basic 3D preview">
         Blue shells have a complete back and full-depth shelves. Each shell starts with one drawer, even before editing
         its layout. Only regions explicitly marked Open space have no drawer. Orange drawers have a flat floor and an
-        open top. These are use positions, not printing orientations. Interior dividers, Keys, guides, retention and
-        handles are not generated yet. This preview does not validate strength or printability.
+        open top. Configured compartments form fixed dividers at the full useful drawer height, joined to its floor and
+        walls. These are use positions, not printing orientations. Keys, guides, retention and handles are not generated
+        yet. This preview does not validate strength or printability.
       </HelpTip>
     </HelpRow>
     <label>
@@ -85,7 +93,7 @@
     <output aria-live="polite">
       {loading
         ? 'Generating basic 3D…'
-        : `${parts.filter((p) => p.kind === 'shell').length} shells · ${parts.filter((p) => p.kind === 'drawer').length} drawers`}
+        : `${parts.filter((p) => p.kind === 'shell').length} shells · ${parts.filter((p) => p.kind === 'drawer').length} drawers${compartmentCount ? ` · ${compartmentCount} compartments` : ''}`}
     </output>
   </div>
   {#if error}<p role="alert">{error}</p>{:else if !loading}

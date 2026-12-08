@@ -76,7 +76,7 @@ describe('basic Custom Designer use geometry', () => {
       data.interiors!.options.shelfThickness
     );
   });
-  it('keeps an open space empty and omits compartment solids in the basic stage', () => {
+  it('keeps an open space empty and preserves the full useful volume for a single compartment', () => {
     let data = divided('x');
     data = enterInterior(data, 'drawers', 'a', 'compartments');
     data.interiors!.levels[0].openIds = ['b'];
@@ -86,6 +86,51 @@ describe('basic Custom Designer use geometry', () => {
     const plan = data.interiors!.levels.find((l) => l.kind === 'compartments')!.layout;
     expect(parts[1].cavities[0].width).toBeCloseTo(plan.width);
     expect(parts[1].cavities[0].depth).toBeCloseTo(plan.height);
+  });
+  it.each([2, 3.2])('builds fixed T-junction dividers of %s mm without changing useful cells or floor', (thickness) => {
+    let data = enterInterior(divided('x'), 'drawers', 'a', 'cells');
+    data = setIndividualOption(data, 'drawers', 'a', 'dividerThickness', thickness);
+    data = setIndividualOption(data, 'drawers', 'a', 'drawerFloor', 2.5);
+    const split = (id: string, axis: 'x' | 'y', firstId: string, secondId: string) => {
+      const layout = data.interiors!.levels.find((l) => l.id === 'cells')!.layout;
+      const result = splitRegion(layout, { regionId: id, axis, gap: 0, firstId, secondId, separatorId: `${id}-cut` });
+      if (!result.ok) throw new Error('Invalid fixture');
+      data = replaceLevelLayout(data, 'cells', result.layout);
+    };
+    split(data.interiors!.levels.find((l) => l.id === 'cells')!.layout.regions[0].id, 'x', 'left', 'right');
+    split('left', 'y', 'front', 'back');
+    const before = JSON.stringify(data),
+      parts = resolveCustomBasic3d(data);
+    const drawer = parts.find((p) => p.id === 'drawers/a')!;
+    const plan = data.interiors!.levels.find((l) => l.id === 'cells')!.layout;
+    expect(drawer.compartmentCount).toBe(3);
+    expect(parts).toHaveLength(3);
+    for (const [index, cell] of plan.regions.entries()) {
+      const useful = usefulRect(cell),
+        hole = drawer.cavities[index];
+      expect(hole.x).toBeCloseTo(drawer.outer.x + 2 + useful.x);
+      expect(hole.y).toBeCloseTo(drawer.outer.y + 2 + useful.y);
+      expect(hole.width).toBeCloseTo(useful.width);
+      expect(hole.depth).toBeCloseTo(useful.height);
+      expect(hole.z - drawer.outer.z).toBeCloseTo(2.5);
+      expect(hole.height).toBeCloseTo(drawer.outer.height - 2.5);
+    }
+    const hole = (id: string) => drawer.cavities[plan.regions.findIndex((r) => r.id === id)];
+    expect(hole('right').x - hole('front').x - hole('front').width).toBeCloseTo(thickness);
+    expect(hole('back').y - hole('front').y - hole('front').depth).toBeCloseTo(thickness);
+    const geometry = createCustomBasicPart(drawer),
+      outer = drawer.outer;
+    expect(volume(geometry)).toBeCloseTo(
+      outer.width * outer.depth * outer.height - drawer.cavities.reduce((v, c) => v + c.width * c.depth * c.height, 0),
+      4
+    );
+    const floor = jscad.primitives.cuboid({
+      size: [outer.width, outer.depth, 2.5],
+      center: [outer.x + outer.width / 2, outer.y + outer.depth / 2, outer.z + 1.25]
+    });
+    expect(volume(jscad.booleans.intersect(geometry, floor))).toBeCloseTo(outer.width * outer.depth * 2.5, 4);
+    expect(volume(jscad.booleans.intersect(geometry, createCustomBasicPart(parts[0])))).toBeCloseTo(0, 5);
+    expect(JSON.stringify(data)).toBe(before);
   });
   it('keeps neighbouring shells independent and uses each shell wall override', () => {
     let data = createCustomDesigner();
