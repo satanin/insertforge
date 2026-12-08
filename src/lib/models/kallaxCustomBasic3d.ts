@@ -1,8 +1,9 @@
-import { usefulRect, type Rect } from '$lib/layout/partition';
+import { LAYOUT_EPSILON, usefulRect, type Rect } from '$lib/layout/partition';
 import jscad from '@jscad/modeling';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import {
   childLevel,
+  defaultInteriorOptions,
   effectiveDrawerOptions,
   effectiveShellOptions,
   enterInterior,
@@ -32,6 +33,11 @@ export interface BasicPart {
 export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
   const data = parseCustomDesigner(input),
     parts: BasicPart[] = [];
+  const names = new Map(
+    [...data.layout.regions]
+      .sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x)
+      .map((region, index) => [region.id, `Shell ${index + 1}`])
+  );
   const box = (r: Rect, y: number, depth: number): BasicBox => ({
     x: r.x,
     y,
@@ -44,12 +50,23 @@ export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
     const options = effectiveShellOptions(data, shell.id),
       inner = usefulRect(shell);
     const depth = data.depth - options.wallThickness;
-    if (depth <= 0) throw new Error('Shell depth must leave space in front of its complete back wall.');
+    if (depth <= 0)
+      throw new Error(`${names.get(shell.id)}: shell depth must leave space in front of its complete back wall.`);
     // Missing layout means one default drawer, not an empty shell. Resolve it with
     // the same reserves as Edit drawers, without mutating/migrating the document.
     let defaultId = `default-drawers:${shell.id}`;
     while (data.interiors?.levels.some((l) => l.id === defaultId)) defaultId += ':';
-    const resolved = childLevel(data, null, shell.id) ? data : enterInterior(data, null, shell.id, defaultId);
+    const existing = childLevel(data, null, shell.id);
+    if (!existing) {
+      const options = data.interiors?.options ?? defaultInteriorOptions;
+      const minWidth = 2 * (options.clearance + options.drawerWall),
+        minHeight = 2 * options.clearance + options.drawerFloor;
+      if (inner.width - minWidth <= LAYOUT_EPSILON || inner.height - minHeight <= LAYOUT_EPSILON)
+        throw new Error(
+          `${names.get(shell.id)}: the default drawer cannot fit. Its inner opening is ${inner.width.toFixed(2)} × ${inner.height.toFixed(2)} mm; it needs more than ${minWidth.toFixed(2)} mm width and ${minHeight.toFixed(2)} mm height with the current walls, floor and clearance. Increase the shell size.`
+        );
+    }
+    const resolved = existing ? data : enterInterior(data, null, shell.id, defaultId);
     const level = childLevel(resolved, null, shell.id)!;
     const openings = level
       ? level.layout.regions.map((region) => {
@@ -81,7 +98,9 @@ export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
         useful = usefulRect(region);
       const innerDepth = depth - 2 * drawer.clearance - 2 * drawer.drawerWall;
       if (innerDepth <= 0)
-        throw new Error('Drawer depth must leave positive useful space after back wall, clearances and drawer walls.');
+        throw new Error(
+          `${names.get(shell.id)}: drawer depth must leave positive useful space after back wall, clearances and drawer walls.`
+        );
       const content = box(
         { ...useful, x: inner.x + useful.x, y: inner.y + useful.y },
         drawer.clearance + drawer.drawerWall,

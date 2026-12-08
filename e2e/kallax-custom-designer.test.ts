@@ -2,6 +2,46 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('warns for small shell contacts and an impossible drawer without resizing or thinning them', async ({ page }) => {
+  await openDesigner(page);
+  const height = page.getByRole('spinbutton', { name: 'Opening height', exact: true });
+  const setHeight = async (value: string) => {
+    await height.fill(value);
+    await height.press('Tab');
+  };
+  const choose = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await setHeight('30');
+  await choose('Shell 1');
+  await choose('Split vertically');
+  await choose('Preview 3D');
+  const preview = page.getByRole('region', { name: 'Basic Kallax 3D preview' });
+  await expect(preview.getByRole('status')).toHaveText('2 shells · 2 drawers', { timeout: 20000 });
+  await expect(preview.getByText('Dovetail positions · 0 applied', { exact: true })).toBeVisible();
+  const warnings = preview.getByRole('list', { name: 'Dovetail placement limitations' });
+  await expect(warnings).toContainText('Contact 30.00 mm');
+  await expect(warnings).toContainText('2 separate shell groups');
+  await page.screenshot({ path: '/tmp/insertforge-kallax-small-shell-warning.png' });
+  await choose('2D layout');
+  await expect(height).toHaveValue('30');
+  await expect(page.getByRole('spinbutton', { name: 'Wall thickness · mm', exact: true })).toHaveValue('3.6');
+  await setHeight('60');
+  await choose('Preview 3D');
+  await expect(preview.getByText('Dovetail positions · 1 applied', { exact: true })).toBeVisible();
+  await expect(warnings).toHaveCount(0);
+  await choose('2D layout');
+  await setHeight('10');
+  const before = await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    return localStorage.getItem('counter-tray-project');
+  });
+  await choose('Preview 3D');
+  await expect(preview.getByRole('alert')).toContainText('Shell 1: the default drawer cannot fit');
+  await expect(preview.getByRole('status')).toHaveText('Preview unavailable');
+  await choose('2D layout');
+  await expect(height).toHaveValue('10');
+  expect(await page.evaluate(() => localStorage.getItem('counter-tray-project'))).toBe(before);
+});
+
 test('maps matching dovetail positions for one large shell against two smaller shells', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

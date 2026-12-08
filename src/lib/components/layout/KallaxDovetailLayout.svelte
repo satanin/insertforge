@@ -23,9 +23,10 @@
           rail centred on their actual overlap. A large shell can have several connections on one face when it touches
           several smaller shells. Male: top/right; female: bottom/left. The current Shelf profile and socket clearance
           are preserved, with at least 1 mm backing. The rails run from 10 mm behind the front to the back. These
-          markers locate the generated pairs. Use Shell view and hide drawers to inspect the male rails and female
-          sockets separately. Assemble female shells first, then slide their males in from the rear; the original front
-          stops remain intact.
+          contacts use symmetric end reserves, so the centre maximises clearance at both ends. A contact shorter than
+          the required profile and reserves has no valid position within those reserves. The markers locate the
+          generated pairs. Use Shell view and hide drawers to inspect the male rails and female sockets separately.
+          Assemble female shells first, then slide their males in from the rear; the original front stops remain intact.
         </HelpTip>
       </HelpRow>
       <svg

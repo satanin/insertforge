@@ -118,7 +118,9 @@
     <output aria-live="polite">
       {loading
         ? 'Generating basic 3D…'
-        : `${parts.filter((p) => p.kind === 'shell').length} shells · ${parts.filter((p) => p.kind === 'drawer').length} drawers${compartmentCount ? ` · ${compartmentCount} compartments` : ''}`}
+        : error
+          ? 'Preview unavailable'
+          : `${parts.filter((p) => p.kind === 'shell').length} shells · ${parts.filter((p) => p.kind === 'drawer').length} drawers${compartmentCount ? ` · ${compartmentCount} compartments` : ''}`}
     </output>
   </div>
   {#if dovetails}<KallaxDovetailLayout {data} plan={dovetails} />{/if}

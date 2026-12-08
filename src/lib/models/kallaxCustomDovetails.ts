@@ -18,6 +18,7 @@ export interface DovetailContact {
   reason?: string;
 }
 export interface DovetailLayout {
+  connectionGroups: string[][];
   geometryApplied?: boolean;
   assemblyOrder?: string[];
   contacts: DovetailContact[];
@@ -50,6 +51,10 @@ export function resolveCustomDovetails(input: KallaxCustomDesigner): DovetailLay
   const shells = [...data.layout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
   const contacts: DovetailContact[] = [],
     warnings: string[] = [];
+  const mm = (value: number) =>
+    Math.abs(value - Number(value.toFixed(2))) <= LAYOUT_EPSILON
+      ? value.toFixed(2)
+      : value.toFixed(6).replace(/0+$/, '');
   const close = (a: number, b: number) => Math.abs(a - b) <= LAYOUT_EPSILON;
   for (let i = 0; i < shells.length; i++)
     for (let j = i + 1; j < shells.length; j++) {
@@ -71,13 +76,22 @@ export function resolveCustomDovetails(input: KallaxCustomDesigner): DovetailLay
       const edgeReserve = Math.max(maleWall, femaleWall, profile.socketDepth + profile.minimumBacking);
       const backing = femaleWall - profile.socketDepth;
       const reasons: string[] = [];
-      if (end - start + LAYOUT_EPSILON < profile.socketWidth + 2 * edgeReserve)
-        reasons.push('Contact too short for the unchanged profile and end reserves.');
+      const requiredLength = profile.socketWidth + 2 * edgeReserve;
+      const requiredDisplay = (Math.ceil((requiredLength - LAYOUT_EPSILON) * 100) / 100).toFixed(2);
+      if (end - start + LAYOUT_EPSILON < requiredLength)
+        reasons.push(
+          `Contact ${mm(end - start)} mm is too short: the unchanged profile needs at least ${requiredDisplay} mm with end reserves.`
+        );
       if (backing + LAYOUT_EPSILON < profile.minimumBacking)
-        reasons.push('Female wall leaves less than 1 mm socket backing.');
-      if (maleWall < 1.2) reasons.push('Male root wall is below the existing 1.2 mm wall minimum.');
-      if (data.depth - profile.railStart < 10)
-        reasons.push('Depth leaves less than 10 mm of rail engagement after the front stop.');
+        reasons.push(
+          `Female wall ${mm(femaleWall)} mm leaves ${mm(backing)} mm socket backing; at least 1.00 mm is required.`
+        );
+      if (maleWall + LAYOUT_EPSILON < 1.2)
+        reasons.push(`Male root wall ${mm(maleWall)} mm is below the existing 1.20 mm minimum.`);
+      if (data.depth + LAYOUT_EPSILON - profile.railStart < 10)
+        reasons.push(
+          `Depth ${mm(data.depth)} mm must be at least ${(profile.railStart + 10).toFixed(2)} mm for 10 mm of rail engagement after the front stop.`
+        );
       const contact: DovetailContact = {
         maleId: male.id,
         femaleId: female.id,
@@ -95,5 +109,27 @@ export function resolveCustomDovetails(input: KallaxCustomDesigner): DovetailLay
       contacts.push(contact);
       if (reasons.length) warnings.push(`Shell ${i + 1} / Shell ${j + 1}: ${reasons.join(' ')}`);
     }
-  return { contacts, warnings, profile };
+  const pending = new Set(shells.map((s) => s.id)),
+    connectionGroups: string[][] = [];
+  while (pending.size) {
+    const group = [pending.values().next().value!];
+    pending.delete(group[0]);
+    for (let index = 0; index < group.length; index++)
+      for (const contact of contacts) {
+        if (!contact.available) continue;
+        const other =
+          contact.maleId === group[index]
+            ? contact.femaleId
+            : contact.femaleId === group[index]
+              ? contact.maleId
+              : undefined;
+        if (other && pending.delete(other)) group.push(other);
+      }
+    connectionGroups.push(group);
+  }
+  if (connectionGroups.length > 1)
+    warnings.push(
+      `The current dovetails leave ${connectionGroups.length} separate shell groups. Review the unavailable contacts before manufacturing.`
+    );
+  return { contacts, warnings, profile, connectionGroups };
 }

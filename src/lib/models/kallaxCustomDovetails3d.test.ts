@@ -10,13 +10,14 @@ import {
   type KallaxCustomDesigner
 } from './kallaxCustomDesigner';
 import { createCustomDovetail, createCustomDovetailPreview } from './kallaxCustomDovetails3d';
-import { createShelfDrawerParts, defaultShelfDrawerParams, jointProfile } from './shelfStorage';
+import { createShelfDrawerParts, defaultShelfDrawerParams, jointProfile, shelfSocketProfile } from './shelfStorage';
 const volume = jscad.measurements.measureVolume,
   bounds = jscad.measurements.measureBoundingBox;
-function split(data: KallaxCustomDesigner, id: string, axis: 'x' | 'y', a: string, b: string) {
+function split(data: KallaxCustomDesigner, id: string, axis: 'x' | 'y', a: string, b: string, ratio = 0.5) {
   const result = splitRegion(data.layout, {
     regionId: id,
     axis,
+    ratio,
     gap: 0,
     firstId: a,
     secondId: b,
@@ -26,6 +27,70 @@ function split(data: KallaxCustomDesigner, id: string, axis: 'x' | 'y', a: strin
   return replaceLevelLayout(data, null, result.layout);
 }
 describe('contact dovetail solids', () => {
+  const protectedSocket = jscad.measurements.measureBoundingBox(shelfSocketProfile());
+  const minimumSpan = protectedSocket[1][0] - protectedSocket[0][0] + 2 * 3.6;
+  it.each(
+    (['x', 'y'] as const).flatMap((axis) =>
+      [
+        16,
+        24,
+        30,
+        35,
+        Math.floor(minimumSpan * 100) / 100,
+        minimumSpan - 0.01,
+        minimumSpan,
+        minimumSpan + 0.01,
+        45,
+        60
+      ].map((size) => ({ axis, size }))
+    )
+  )('handles a $size mm contact on $axis without shrinking profiles or walls', ({ axis, size }) => {
+    const root = resizeCustomDesigner(createCustomDesigner(), axis === 'x' ? 335 : size, axis === 'x' ? size : 335);
+    const data = split(root, 'shell-1', axis, 'a', 'b'),
+      before = JSON.stringify(data);
+    const preview = createCustomDovetailPreview(data),
+      contact = preview.dovetails.contacts[0];
+    const fits = size + 1e-6 >= minimumSpan;
+    expect(contact.available).toBe(fits);
+    expect(preview.dovetails.connectionGroups).toHaveLength(fits ? 1 : 2);
+    if (!fits) {
+      expect(preview.dovetails.warnings.join(' ')).toContain('separate shell groups');
+      expect(contact.reason).toContain(`${(Math.ceil((minimumSpan - 1e-6) * 100) / 100).toFixed(2)} mm`);
+      for (const part of resolveCustomBasic3d(data)) {
+        const generated = preview.parts.find((p) => p.id === part.id)!.geometry;
+        expect(volume(generated)).toBeCloseTo(volume(createCustomBasicPart(part)), 4);
+      }
+    } else expect(preview.dovetails.warnings).toEqual([]);
+    for (const part of preview.parts) {
+      const box = bounds(part.geometry);
+      expect(box[0][0]).toBeGreaterThanOrEqual(-1e-6);
+      expect(box[0][2]).toBeGreaterThanOrEqual(-1e-6);
+      expect(box[1][0]).toBeLessThanOrEqual(data.layout.width + 1e-6);
+      expect(box[1][2]).toBeLessThanOrEqual(data.layout.height + 1e-6);
+    }
+    expect(JSON.stringify(data)).toBe(before);
+  });
+  it('keeps safe connections when the short neighbour cannot accept a dovetail', () => {
+    let data = split(createCustomDesigner(), 'shell-1', 'x', 'large', 'right');
+    data = split(data, 'right', 'y', 'short', 'long', 20 / 335);
+    const preview = createCustomDovetailPreview(data);
+    expect(preview.dovetails.contacts.filter((c) => c.available)).toHaveLength(2);
+    expect(preview.dovetails.connectionGroups).toHaveLength(1);
+    const rejected = preview.dovetails.contacts.find((c) => c.maleId === 'large' && c.femaleId === 'short')!;
+    expect(rejected.available).toBe(false);
+    expect(preview.dovetails.warnings).toHaveLength(1);
+    const probe = jscad.primitives.cuboid({ size: [0.5, 0.5, 0.5], center: [rejected.x + 1, 100, rejected.z] });
+    const male = preview.parts.find((p) => p.id === 'large')!.geometry;
+    const female = preview.parts.find((p) => p.id === 'short')!.geometry;
+    expect(volume(jscad.booleans.intersect(male, probe))).toBeCloseTo(0, 5);
+    expect(volume(jscad.booleans.intersect(female, probe))).toBeCloseTo(volume(probe), 5);
+  });
+  it('identifies an impossible default drawer instead of thinning or silently leaving a shell empty', () => {
+    const data = split(resizeCustomDesigner(createCustomDesigner(), 335, 10), 'shell-1', 'x', 'a', 'b');
+    const before = JSON.stringify(data);
+    expect(() => createCustomDovetailPreview(data)).toThrow('Shell 1: the default drawer cannot fit');
+    expect(JSON.stringify(data)).toBe(before);
+  });
   it.each(['x', 'y'] as const)('mates with the existing Shelf shell in both male/female directions on %s', (axis) => {
     const cards = [
       {
@@ -156,7 +221,8 @@ describe('contact dovetail solids', () => {
     data = setIndividualOption(data, null, 'b', 'wallThickness', 3.5);
     const result = createCustomDovetailPreview(data);
     expect(result.dovetails.contacts[0].available).toBe(false);
-    expect(result.dovetails.warnings).toHaveLength(1);
+    expect(result.dovetails.warnings).toHaveLength(2);
+    expect(result.dovetails.connectionGroups).toHaveLength(2);
     for (const part of resolveCustomBasic3d(data)) {
       const generated = result.parts.find((p) => p.id === part.id)!.geometry;
       expect(volume(generated)).toBeCloseTo(volume(createCustomBasicPart(part)), 4);
