@@ -2,6 +2,31 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('previews rear seated Keys and sockets without changing the saved design', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openDesigner(page);
+  await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
+  await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  const before = await page.evaluate(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    return JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner;
+  });
+  await page.getByRole('button', { name: 'Preview 3D', exact: true }).click();
+  const preview = page.getByRole('region', { name: 'Basic Kallax 3D preview' });
+  await expect(preview.getByRole('status')).toHaveText('2 shells · 2 drawers', { timeout: 20000 });
+  await expect(preview.getByLabel('Rear key count', { exact: true })).toHaveText('2 rear Keys · prototype');
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.screenshot({ path: '/tmp/insertforge-kallax-rear-keys.png' });
+  await preview.getByRole('checkbox', { name: 'Show rear Keys', exact: true }).uncheck();
+  await preview.getByRole('checkbox', { name: 'Show rear Keys', exact: true }).check();
+  await page.getByRole('button', { name: '2D layout', exact: true }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner)).toEqual(
+    before
+  );
+  expect(errors).toEqual([]);
+});
+
 test('previews fixed T-junction compartments as part of the drawer without changing its layout', async ({ page }) => {
   await openDesigner(page);
   const choose = (name: string) => page.getByRole('button', { name, exact: true }).click();

@@ -118,6 +118,7 @@
   }
 
   interface Props {
+    showRearView?: boolean;
     geometry: BufferGeometry | null;
     selectionOutline?: BufferGeometry | null;
     cardStorageDetail?: { body: BufferGeometry; lid: BufferGeometry; text: BufferGeometry | null; slideDistance: number; color: string; textColor?: string; visible?: boolean; lift?: number } | null;
@@ -188,6 +189,7 @@
   }
 
   let {
+    showRearView = false,
     geometry,
     selectionOutline = null,
     cardStorageDetail = null,
@@ -364,6 +366,7 @@
         <button type="button" onclick={() => handleSelectCameraAngle('iso')}>Perspective</button>
         <button type="button" onclick={() => handleSelectCameraAngle('top')}>Top</button>
         <button type="button" onclick={() => handleSelectCameraAngle('front')}>Front</button>
+        {#if showRearView}<button type="button" onclick={() => handleSelectCameraAngle('back')}>Back</button>{/if}
         <button type="button" onclick={() => handleSelectCameraAngle('right')}>Right</button>
       </div>
     {/if}

@@ -98,6 +98,8 @@
 
 ## Branch notes
 
+- Custom Designer Keys: prototipo de alojamientos en traseras completas que reutiliza `seatedKey` de Shelf sin cambiar su geometría. Orientación de uso y montaje desde atrás; no invadir cajones, conservar envolventes. Usar contactos rectangulares reales (incluidas T) y evitar colisiones/residuos finos entre alojamientos; avisar si no caben o se reduce cantidad. Perfil de presión con puntas de interferencia, no cierre positivo frente al tirón del cajón: retención en seco/carga sin validar, no congelar ni ofrecer como interfaz impresa validada. Grosor de llave depende de la trasera menor; compartir perfil no garantiza intercambiabilidad entre grosores.
+
 - Custom Designer: cada carcasa tiene un cajón completo por defecto aunque no haya nivel persistido. Abrir Edit drawers materializa esa distribución para editarla, sin cambiar la geometría. Sólo `openIds` explícitos dejan zonas sin cajón. Resolver el cajón implícito con las mismas reservas del editor, sin migrar/escribir el proyecto al visualizar; quitar una distribución restaura el cajón por defecto, no una carcasa vacía.
 
 - Custom Designer v3 guarda excepciones por parámetro y por IDs de carcasa/cajón; v1/v2 no se migran hasta personalizar. Cambios globales conservan excepciones y profundidad común. Split copia sólo ajustes explícitos; merge de modos/valores distintos exige igualarlos/restaurarlos antes. Resolver reservas con valores efectivos y rechazar cambios que violen locks útiles descendientes, sin crecer la envolvente.
