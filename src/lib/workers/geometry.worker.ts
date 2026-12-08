@@ -598,6 +598,7 @@ function getTraySpacerHeight(tray: Tray, adjustedSpacerHeight: number): number {
 }
 
 function isTrayAutoHeightEnabled(tray: Tray): boolean {
+  if (isCounterTray(tray) && (tray.params.trayHeightOverride ?? 0) > 0) return false;
   return isTileTray(tray) ? tray.autoHeight === true : tray.autoHeight !== false;
 }
 

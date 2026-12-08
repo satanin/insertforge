@@ -612,7 +612,7 @@
       </Title>
       {#if interfaceUi.mode === 'modern' && selectionType === 'tray' && selectedTray}
         {@const exterior = getTrayDimensionsForTray(selectedTray, getProjectCardSizes(project), project.counterShapes)}
-        <span class="editorExterior">{exterior.width.toFixed(1)} × {exterior.depth.toFixed(1)} × {exterior.height.toFixed(1)} mm <small>natural exterior</small></span>
+        <span class="editorExterior">{exterior.width.toFixed(1)} × {exterior.depth.toFixed(1)} × {exterior.height.toFixed(1)} mm <small>{isCounterTray(selectedTray) && (selectedTray.params.trayWidthOverride > 0 || (selectedTray.params.trayDepthOverride ?? 0) > 0 || (selectedTray.params.trayHeightOverride ?? 0) > 0) ? 'exterior' : 'natural exterior'}</small></span>
       {/if}
       {#if selectionType === 'layer' && selectedLayer}
         {@const boxCount = selectedLayer.boxes.length + selectedLayer.layeredBoxes.length}

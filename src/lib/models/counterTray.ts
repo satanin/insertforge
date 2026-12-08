@@ -40,6 +40,8 @@ export interface CounterTrayParams {
   cutoutRatio: number;
   cutoutMax: number;
   trayWidthOverride: number;
+  trayDepthOverride?: number;
+  trayHeightOverride?: number;
   topLoadedStacks: TopLoadedStackDef[];
   edgeLoadedStacks: EdgeLoadedStackDef[];
   gameContainerWidth: number;
@@ -162,7 +164,7 @@ export function getCounterPositions(
   targetHeight?: number,
   floorSpacerHeight?: number
 ): CounterStack[] {
-  const spacerOffset = floorSpacerHeight ?? 0;
+  const spacerOffset = (params.trayHeightOverride ?? 0) > 0 ? 0 : floorSpacerHeight ?? 0;
   const {
     clearance,
     wallThickness,
@@ -593,7 +595,8 @@ export function getCounterPositions(
   const maxStackHeight = Math.max(maxTopLoadedHeight, maxEdgeLoadedHeight);
 
   const baseTrayHeight = floorThickness + maxStackHeight + rimHeight;
-  const trayHeight = targetHeight && targetHeight > baseTrayHeight ? targetHeight : baseTrayHeight;
+  const trayHeight = params.trayHeightOverride && params.trayHeightOverride > 0
+    ? params.trayHeightOverride : targetHeight && targetHeight > baseTrayHeight ? targetHeight : baseTrayHeight;
   const counterStacks: CounterStack[] = [];
 
   // Top-loaded stacks start at front of tray
@@ -601,7 +604,10 @@ export function getCounterPositions(
 
   // Y positions for front and back rows
   const frontRowYStart = wallThickness;
-  const effectiveBackRowYStart = wallThickness + effectiveFrontRowDepth + innerWallThickness;
+  const topLoadedTotalDepthPreview = effectiveFrontRowDepth + (effectiveBackRowDepth > 0 ? innerWallThickness + effectiveBackRowDepth : 0);
+  const naturalDepthPreview = wallThickness * 2 + (topLoadedTotalDepthPreview > 0 ? topLoadedTotalDepthPreview : Math.max(0, ...crosswiseSlots.map(s => s.slotDepth)));
+  const trayDepthPreview = params.trayDepthOverride && params.trayDepthOverride > 0 ? params.trayDepthOverride : naturalDepthPreview;
+  const effectiveBackRowYStart = wallThickness + effectiveFrontRowDepth + innerWallThickness + Math.max(0, trayDepthPreview - naturalDepthPreview);
 
   // Add lengthwise edge-loaded stacks (using pre-calculated positions)
   for (let i = 0; i < lengthwiseSlots.length; i++) {
@@ -640,9 +646,6 @@ export function getCounterPositions(
   }
 
   // Calculate tray width for back position calculation
-  const topLoadedTotalDepthPreview =
-    effectiveFrontRowDepth + (effectiveBackRowDepth > 0 ? innerWallThickness + effectiveBackRowDepth : 0);
-  const trayDepthPreview = wallThickness + topLoadedTotalDepthPreview + wallThickness;
 
   // Add crosswise edge-loaded stacks (using pre-calculated positions and row assignments)
   for (let i = 0; i < crosswiseSlots.length; i++) {
@@ -769,7 +772,8 @@ export function createCounterTray(
   const nameLabel = trayName ? `Tray "${trayName}"` : 'Tray';
 
   // Validate stacks - allow empty if there are edge-loaded stacks
-  if ((!stacks || stacks.length === 0) && (!edgeLoadedStacks || edgeLoadedStacks.length === 0)) {
+  if ((!stacks || stacks.length === 0) && (!edgeLoadedStacks || edgeLoadedStacks.length === 0) &&
+    !(params.trayWidthOverride > 0 || (params.trayDepthOverride ?? 0) > 0 || (params.trayHeightOverride ?? 0) > 0)) {
     throw new Error(`${nameLabel}: No counter stacks defined. Add at least one stack.`);
   }
 
@@ -1195,14 +1199,18 @@ export function createCounterTray(
 
   // Tray width based on 2-row layout
   const trayDepthAuto = topLoadedTotalDepth > 0 ? topLoadedTotalDepth : crosswiseMaxDepth;
-  const trayDepth = wallThickness + trayDepthAuto + wallThickness;
+  const requiredDepth = wallThickness + trayDepthAuto + wallThickness;
+  const trayDepth = params.trayDepthOverride && params.trayDepthOverride > 0 ? params.trayDepthOverride : requiredDepth;
 
   // Base tray height from this tray's stacks
   const baseTrayHeight = floorThickness + maxStackHeight + rimHeight;
   // If targetHeight provided, use it (increases rim to match tallest tray in box)
-  const trayHeightWithoutSpacer = targetHeight && targetHeight > baseTrayHeight ? targetHeight : baseTrayHeight;
+  const fixedHeight = params.trayHeightOverride && params.trayHeightOverride > 0 ? params.trayHeightOverride : 0;
+  if ((trayWidthOverride > 0 && trayWidthAuto > trayWidthOverride + 1e-6) || requiredDepth > trayDepth + 1e-6 || (fixedHeight > 0 && baseTrayHeight > fixedHeight + 1e-6))
+    throw new Error('Counter content exceeds the fixed exterior dimensions. Move the excess content or increase the tray size.');
+  const trayHeightWithoutSpacer = fixedHeight || (targetHeight && targetHeight > baseTrayHeight ? targetHeight : baseTrayHeight);
   // Total tray height including floor spacer (if any)
-  const spacerHeight = floorSpacerHeight ?? 0;
+  const spacerHeight = fixedHeight ? 0 : floorSpacerHeight ?? 0;
   const trayHeight = trayHeightWithoutSpacer + spacerHeight;
   // Extra tray area
   // Create pocket shape
@@ -1495,7 +1503,7 @@ export function createCounterTray(
   };
 
   // Effective back row Y start (accounts for any expanded front row depth)
-  const effectiveBackRowYStart = wallThickness + effectiveFrontRowDepth + innerWallThickness;
+  const effectiveBackRowYStart = wallThickness + effectiveFrontRowDepth + innerWallThickness + Math.max(0, trayDepth - requiredDepth);
 
   // Edge-loaded pockets and cutholes
   // Group lengthwise slots by row for cutout optimization

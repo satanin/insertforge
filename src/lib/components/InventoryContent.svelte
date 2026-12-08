@@ -1,6 +1,6 @@
 <script lang="ts">
   import QuantityInput from './QuantityInput.svelte';
-  import { getProject, setInventoryContent } from '$lib/stores/project.svelte';
+  import { getProject, setInventoryContent, moveCounterContentToNewTray } from '$lib/stores/project.svelte';
   import type { InventoryAssignment } from '$lib/types/project';
   import {
     availableQuantity,
@@ -20,6 +20,13 @@
   let draft = $state<InventoryAssignment[]>([]);
   let error = $state('');
   let message = $state('');
+  let rejectedContent: InventoryAssignment[] | null = $state(null);
+  const looseCounter = $derived(project.layers.some(l => l.looseTrays.some(t => t.id === targetId && t.type === 'counter')));
+  function moveExcess() {
+    if (!rejectedContent) return;
+    error = moveCounterContentToNewTray(targetId, undefined, rejectedContent) ?? '';
+    if (!error) { rejectedContent = null; editing = false; }
+  }
   const stale = $derived(
     assignments.some((a) => project.inventory?.find((g) => g.id === a.groupId)?.revision !== a.revision)
   );
@@ -36,11 +43,13 @@
       draft.push({ groupId: id, quantity: Math.max(0, availableQuantity(project, id, targetId)), revision: 0 });
   }
   function apply(content = draft) {
-    error = setInventoryContent(targetId, content) ?? '';
+    let heightNotice = '';
+    error = setInventoryContent(targetId, content, (notice) => { heightNotice = notice; }) ?? '';
+    rejectedContent = error && looseCounter ? content.map(a => ({ ...a })) : null;
     if (!error) {
       editing = false;
       message = content.length
-        ? 'Inventory dimensions and quantities applied.'
+        ? heightNotice || 'Inventory dimensions and quantities applied.'
         : 'Manual configuration. Inventory quantities released; current geometry kept.';
     }
   }
@@ -149,6 +158,12 @@
       </div>
     {/if}
     {#if error}<p class="warning" role="alert">{error}</p>{/if}
+    {#if rejectedContent && looseCounter}
+      <div class="buttons">
+        <button onclick={() => { rejectedContent = null; error = ''; editing = false; }}>Cancel change</button>
+        <button onclick={moveExcess}>Move excess to new token tray</button>
+      </div>
+    {/if}
     {#if message}<small role="status">{message}</small>{/if}
   </section>
 {/if}

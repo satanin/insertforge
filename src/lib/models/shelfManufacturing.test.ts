@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import jscad from '@jscad/modeling';
 import { createShelfManufacturing, createSlottedShelfDividers, defaultShelfManufacturing, resolveShelfManufacturing, shelfCornerSamplePlate, shelfDividerRearReplacement, shelfManufacturingSets, shelfClosedFrontSample, shelfPrintBed } from './shelfManufacturing';
-import { createShelfDrawerParts, createShelfPreview, defaultShelfDrawerParams, mixedShelfDrawerRowParams, type ShelfPreviewCote } from './shelfStorage';
+import { createShelfDrawerParts, createShelfPreview, defaultShelfDrawerParams, mixedShelfDrawerRowParams, shelfDividerSideClearance, type ShelfPreviewCote } from './shelfStorage';
 import { buildShelfManufacturingExport, buildShelfModuleExport, buildShelfCornerSampleExport } from '$lib/utils/exportShelfModule';
 import { BlobReader, TextWriter, ZipReader } from '@zip.js/zip.js';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
@@ -160,9 +160,9 @@ describe('depth section manufacturing', () => {
     expect(jscad.geometries.geom3.toPolygons(preview).some(polygon => polygon.color?.[0] === 0.94)).toBe(true);
   }, 15000);
 
-  it.each(['lap-keys', 'divider-dovetail'] as const)('fits dividers next to the joint and rear wall with %s', (jointStyle) => {
+  it.each(['lap-keys', 'seated-keys', 'divider-dovetail'] as const)('fits dividers next to the joint and rear wall with %s', (jointStyle) => {
     const config = {
-      ...params, slottedDividerSlots: true, slottedCardDividers: 1,
+      ...params, drawerWall: 2.7, extraCavityWidth: 1.3, slottedDividerSlots: true, slottedCardDividers: 1,
       manufacturing: { ...params.manufacturing, jointStyle }
     };
     const plan = createShelfManufacturing(config, cards);
@@ -177,8 +177,11 @@ describe('depth section manufacturing', () => {
     expect(rearSlot).toBeCloseTo(plan.resolved.drawerDepth - plan.resolved.drawerWall - 3.6);
     expect(plan.dividerSlots.slice(1).every((y, index) => y - plan.dividerSlots[index] >= 5.2 - 1e-8)).toBe(true);
     const plate = createSlottedShelfDividers(config, plan)[0].geometry;
+    const clearance = shelfDividerSideClearance(config);
+    expect(clearance).toBe(jointStyle === 'divider-dovetail' ? 0.2 : 0.4);
+    expect(bounds(plate)[1][0] - bounds(plate)[0][0]).toBeCloseTo(plan.resolved.drawerWidth - 2 * clearance);
     for (const y of [plan.dividerSlots.filter(y => y < seam).at(-1)!, plan.dividerSlots.find(y => y > seam)!, rearSlot]) {
-      const installed = jscad.transforms.translate([plan.resolved.drawerWall + 0.2, y + 0.6, config.drawerFloor],
+      const installed = jscad.transforms.translate([plan.resolved.drawerWall + clearance, y + 0.6, config.drawerFloor],
         jscad.transforms.rotateX(Math.PI / 2, plate));
       for (const part of plan.assembly.filter(item => item.owner === 'drawer')) {
         expect(Math.abs(volume(jscad.booleans.intersect(part.geometry, installed)))).toBeLessThan(1e-5);

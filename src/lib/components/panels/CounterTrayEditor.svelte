@@ -2,12 +2,14 @@
   import EditorSection from '../EditorSection.svelte';
   import QuantityInput from '../QuantityInput.svelte';
   import OuterCornerControls from './OuterCornerControls.svelte';
-  import { Input, InputCheckbox, FormControl, Spacer, Select, Link, IconButton, Icon, addToast } from '@tableslayer/ui';
+  import { Button, Input, InputCheckbox, FormControl, Spacer, Select, Link, IconButton, Icon, addToast } from '@tableslayer/ui';
   import { IconX, IconMenu } from '@tabler/icons-svelte';
   import type { CounterTray, CounterShapeCategory } from '$lib/types/project';
   import type { CounterTrayParams, EdgeOrientation } from '$lib/models/counterTray';
   import { getTrayDimensions } from '$lib/models/box';
-  import { getCounterShapes } from '$lib/stores/project.svelte';
+  import { getCounterShapes, getProject, moveCounterContentToNewTray } from '$lib/stores/project.svelte';
+  import { getCounterRequiredDimensions } from '$lib/utils/counterTrayBounds';
+  import { fitCounterStacksToProject } from '$lib/utils/counterStackHeight';
   import { DEFAULT_SHAPE_IDS } from '$lib/models/counterTray';
 
   interface Props {
@@ -50,6 +52,24 @@
   );
 
   const orientationOptions: EdgeOrientation[] = ['lengthwise', 'crosswise'];
+  let rejectedParams: CounterTrayParams | null = $state(null);
+  let fitError = $state('');
+  const loose = $derived(getProject().layers.some(l => l.looseTrays.some(t => t.id === tray.id)));
+  const requiredDimensions = $derived(getCounterRequiredDimensions(tray.params, getCounterShapes()));
+  const exteriorAxes = [
+    { key: 'trayWidthOverride', label: 'Width', axis: 'width' },
+    { key: 'trayDepthOverride', label: 'Depth', axis: 'depth' },
+    { key: 'trayHeightOverride', label: 'Height', axis: 'height' }
+  ] as const;
+  function moveRejectedContent() {
+    if (!rejectedParams) return;
+    fitError = moveCounterContentToNewTray(tray.id, rejectedParams) ?? '';
+    if (!fitError) rejectedParams = null;
+  }
+  const stackHeightStatus = $derived.by(() => {
+    try { return { message: fitCounterStacksToProject(getProject(), tray.id, tray.params).message, error: '' }; }
+    catch (error) { return { message: '', error: error instanceof Error ? error.message : 'Token stacks exceed the height limit.' }; }
+  });
 
   // Compute minimum tray width for display
   let minTrayWidth = $derived.by(() => {
@@ -85,6 +105,17 @@
   }
 
   function submitParams(nextParams: CounterTrayParams) {
+    let heightNotice = '';
+    try {
+      const fitted = fitCounterStacksToProject(getProject(), tray.id, nextParams);
+      nextParams = fitted.params;
+      heightNotice = fitted.message;
+    } catch (error) {
+      rejectedParams = nextParams;
+      fitError = error instanceof Error ? error.message : 'Cannot fit token stacks.';
+      addToast({ data: { title: 'Token stacks do not fit', body: error instanceof Error ? error.message : 'Cannot fit token stacks.', type: 'danger' } });
+      return;
+    }
     if (nextParams.trayWidthOverride > 0) {
       const currentMinWidth = getTrayDimensions({ ...tray.params, trayWidthOverride: 0 }, getCounterShapes()).width;
       const minWidth = getTrayDimensions({ ...nextParams, trayWidthOverride: 0 }, getCounterShapes()).width;
@@ -107,6 +138,9 @@
       }
     }
     onUpdateParams(nextParams);
+    rejectedParams = null;
+    fitError = '';
+    if (heightNotice) addToast({ data: { title: 'Token stacks divided', body: heightNotice, type: 'info' } });
   }
 
   // Drag handlers
@@ -210,12 +244,26 @@
   }
 </script>
 
+{#if rejectedParams}
+  <div role="alert" class="section">
+    <p>{fitError}</p>
+    <div class="formGrid">
+      <Button size="sm" onclick={() => { rejectedParams = null; fitError = ''; }}>Cancel change</Button>
+      {#if loose}<Button size="sm" onclick={moveRejectedContent}>Move excess to new token tray</Button>{/if}
+    </div>
+  </div>
+{/if}
+
 {#if renderMode === 'all' || renderMode === 'counters'}
   <div class="panelFormSection">
     <!-- Top-Loaded Stacks -->
     <EditorSection title="Content · top-loaded stacks">
       <section class="section">
         <h3 class="sectionTitle">Top-Loaded Stacks</h3>
+        {#if stackHeightStatus.message}
+          <Button size="sm" style="width: 100%;" onclick={() => submitParams(tray.params)}>Fit stacks to project height</Button>
+        {/if}
+        {#if stackHeightStatus.error}<p role="alert">{stackHeightStatus.error}</p>{/if}
         <Spacer size="0.5rem" />
         <div class="stackList">
           {#each tray.params.topLoadedStacks as stack, index (index)}
@@ -361,38 +409,31 @@
     <!-- Tray Settings -->
     <EditorSection title="Dimensions">
       <section class="section">
-        <h3 class="sectionTitle">Custom width</h3>
+        <h3 class="sectionTitle">Exterior dimensions</h3>
         <Spacer size="0.5rem" />
         {#if !trayWidthFits}
           <p class="warningText">
-            Current tray width is too small for this content. Increase `Tray width` or reduce `Inner wall`, `Cutout %`,
-            or `Cutout max`.
+            Current fixed width is too small for this content. Increase Width or move the excess to another token tray.
           </p>
           <Spacer size="0.5rem" />
         {/if}
         <div class="formGrid">
-          <FormControl
-            label="Tray width (min: {minTrayWidth.toFixed(1)})"
-            name="trayWidthOverride"
-            class="formGrid__spanTwo"
-          >
-            {#snippet input({ inputProps })}
-              <Input
-                {...inputProps}
-                type="number"
-                step="1"
-                placeholder="Auto"
-                value={tray.params.trayWidthOverride || ''}
-                onchange={(e) => {
-                  const val = e.currentTarget.value;
-                  updateParam('trayWidthOverride', val === '' ? 0 : parseFloat(val));
-                }}
-              />
-            {/snippet}
-            {#snippet end()}mm{/snippet}
-          </FormControl>
+          {#each exteriorAxes as field (field.key)}
+            <FormControl label="{field.label} (min: {requiredDimensions[field.axis].toFixed(1)})" name={field.key}>
+              {#snippet input({ inputProps })}
+                <Input {...inputProps} type="number" step="0.1" min="0" placeholder="Auto"
+                  value={tray.params[field.key] || ''}
+                  onchange={(e) => {
+                    const input = e.currentTarget;
+                    updateParam(field.key, input.value === '' ? 0 : input.valueAsNumber);
+                    input.value = String(tray.params[field.key] || '');
+                  }} />
+              {/snippet}
+              {#snippet end()}mm{/snippet}
+            </FormControl>
+          {/each}
         </div>
-        {#if onUpdateTray}
+        {#if onUpdateTray && !(tray.params.trayHeightOverride && tray.params.trayHeightOverride > 0)}
           <Spacer size="1rem" />
           <InputCheckbox
             label="Auto-adjust height to layer"

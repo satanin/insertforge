@@ -1,7 +1,5 @@
-import { version } from '../../package.json';
-
 export const APP_NAME = 'InsertForge';
-export const APP_VERSION = version;
+export const APP_VERSION = __APP_VERSION__;
 
 export const APP_LINKS = {
   changelog: '/changelog',

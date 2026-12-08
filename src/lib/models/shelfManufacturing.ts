@@ -2,7 +2,7 @@ import jscad from '@jscad/modeling';
 import { packShelfPrintPieces } from './shelfPlatePacking';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { CardSize } from '$lib/types/project';
-import { createShelfDrawerParts, hasShelfDividerSlots, mixedShelfDrawerRowParams, resolveShelfDrawer, shelfDividerSlotDimensions, shelfPrintGeometry, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
+import { createShelfDrawerParts, hasShelfDividerSlots, mixedShelfDrawerRowParams, resolveShelfDrawer, shelfDividerSideClearance, shelfDividerSlotDimensions, shelfPrintGeometry, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
 import { createDividerTextGeometry, CARD_STORAGE_DIVIDER_TEXT_DEPTH, CARD_STORAGE_DIVIDER_TEXT_STROKE } from './cardStorageTray';
 
 export interface ShelfManufacturingSettings {
@@ -317,7 +317,7 @@ export function createSlottedShelfDividers(p: ShelfDrawerParams, plan: Pick<Retu
   if (!plan.slottedDividerCount) return [];
   const r = plan.resolved;
   const { compartmentWidth, earReach, notchDepth } = shelfDividerSlotDimensions(r);
-  const width = compartmentWidth - 0.4;
+  const width = compartmentWidth - 2 * shelfDividerSideClearance(p);
   const usableHeight = r.drawerHeight - p.drawerFloor - 0.5;
   const earBottom = r.sideHeight - p.drawerFloor - notchDepth + 0.5;
   const earTop = r.sideHeight - p.drawerFloor - 0.2;
@@ -435,7 +435,8 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
   for (const { id, name, geometry } of createSlottedShelfDividers(p, plan))
     add(id, name, 'divider', geometry, geometry);
   if (p.looseCardDividers) {
-    const width = r.cardWidth;
+    const { compartmentWidth } = shelfDividerSlotDimensions(r);
+    const width = Math.min(r.cardWidth, compartmentWidth - 2 * shelfDividerSideClearance(p));
     const height = Math.min(r.cardHeight, r.sideHeight - p.drawerFloor, r.drawerHeight - p.drawerFloor - 5.5);
     const tabWidth = Math.min(20, width / 2);
     const plate = union(block(0, 0, 0, width, height, 1.2),

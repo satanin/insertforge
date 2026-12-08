@@ -12,11 +12,131 @@ import {
   resetProjectToBlank,
   setInventoryContent,
   updateInventoryGroup,
+  updateGlobalSettings,
+  updateTrayParams,
+  moveCounterContentToNewTray,
+  addLayer,
   updateLayeredBox
 } from './project.svelte';
 
 describe('project inventory', () => {
   beforeEach(resetProjectToBlank);
+  it('moves only excess quantities when part of an inventory stack still fits', () => {
+    updateGlobalSettings({ gameContainerHeight: 32 });
+    const tray = addLooseTray(undefined, 'counter')!;
+    const source = getProject().layers[0].looseTrays[0];
+    if (source.type !== 'counter') throw new Error('Wrong tray');
+    source.params = { ...source.params, cutoutRatio: 0, cutoutMax: 0, clearance: 0, topLoadedStacks: [], edgeLoadedStacks: [], trayWidthOverride: 30, trayDepthOverride: 30, trayHeightOverride: 15 };
+    const group = addInventoryGroup('tokens');
+    updateInventoryGroup(group.id, { name: 'Tokens', quantity: 20, baseShape: 'circle', width: 20, thickness: 2 });
+    expect(moveCounterContentToNewTray(tray.id, undefined, [{ groupId: group.id, quantity: 20, revision: 0 }])).toBeNull();
+    const trays = getProject().layers[0].looseTrays;
+    expect(trays.find(t => t.id === tray.id)!.inventoryAssignments![0].quantity).toBe(6);
+    expect(trays.find(t => t.id !== tray.id)!.inventoryAssignments![0].quantity).toBe(14);
+    expect(availableQuantity(getProject(), group.id)).toBe(0);
+    const destination = trays.find(t => t.id !== tray.id)!;
+    if (destination.type !== 'counter') throw new Error('Wrong tray');
+    expect(moveCounterContentToNewTray(destination.id, { ...destination.params, trayWidthOverride: 30, trayDepthOverride: 30, trayHeightOverride: 15 })).toBeNull();
+    expect(getProject().layers[0].looseTrays).toHaveLength(3);
+    expect(getProject().layers[0].looseTrays.flatMap(t => t.inventoryAssignments ?? []).reduce((sum, a) => sum + a.quantity, 0)).toBe(20);
+    expect(availableQuantity(getProject(), group.id)).toBe(0);
+  });
+  it('keeps a rejected fixed-size inventory edit atomic and transfers only excess groups on request', () => {
+    updateGlobalSettings({ gameContainerHeight: 32 });
+    const tray = addLooseTray(undefined, 'counter')!;
+    if (tray.type !== 'counter') throw new Error('Wrong tray');
+    const a = addInventoryGroup('tokens');
+    const b = addInventoryGroup('tokens');
+    updateInventoryGroup(a.id, { name: 'Kept', quantity: 3, baseShape: 'circle', width: 20, thickness: 2 });
+    updateInventoryGroup(b.id, { name: 'Moved', quantity: 20, baseShape: 'circle', width: 20, thickness: 2 });
+    const layer = getProject().layers[0];
+    const source = layer.looseTrays.find(t => t.id === tray.id)!;
+    if (source.type !== 'counter') throw new Error('Wrong tray');
+    source.params = { ...source.params, cutoutRatio: 0, cutoutMax: 0, clearance: 0, topLoadedStacks: [], edgeLoadedStacks: [], trayWidthOverride: 30, trayDepthOverride: 30, trayHeightOverride: 15 };
+    const requested = [{ groupId: a.id, quantity: 3, revision: 0 }, { groupId: b.id, quantity: 20, revision: 0 }];
+    const before = JSON.stringify(getProject());
+    expect(setInventoryContent(tray.id, requested)).toBeTruthy();
+    expect(JSON.stringify(getProject())).toBe(before);
+    const rootBeforeMove = getProject();
+    expect(moveCounterContentToNewTray(tray.id, undefined, requested)).toBeNull();
+    expect(getProject()).toBe(rootBeforeMove);
+    const saved = getProject().layers[0].looseTrays;
+    expect(saved).toHaveLength(2);
+    expect(saved.find(t => t.id === tray.id)!.inventoryAssignments).toMatchObject([{ groupId: a.id, quantity: 3 }]);
+    expect(saved.find(t => t.id !== tray.id)!.inventoryAssignments).toMatchObject([{ groupId: b.id, quantity: 20 }]);
+    expect(availableQuantity(getProject(), a.id)).toBe(0);
+    expect(availableQuantity(getProject(), b.id)).toBe(0);
+    importProject(importProjectFromJson(exportProjectToJson(getProject())));
+    const restored = getProject().layers[0].looseTrays.find(t => t.id === tray.id)!;
+    if (restored.type !== 'counter') throw new Error('Wrong tray');
+    expect(restored.params).toMatchObject({ trayWidthOverride: 30, trayDepthOverride: 30, trayHeightOverride: 15 });
+  });
+  it('does not partially move content when there is no room for the second tray', () => {
+    updateGlobalSettings({ gameContainerWidth: 35, gameContainerDepth: 35, gameContainerHeight: 32 });
+    const tray = addLooseTray(undefined, 'counter')!;
+    const source = getProject().layers[0].looseTrays[0];
+    if (source.type !== 'counter') throw new Error('Wrong tray');
+    const shape = getProject().counterShapes.find(s => s.baseShape === 'circle')!;
+    source.params = { ...source.params, topLoadedStacks: [], edgeLoadedStacks: [], trayWidthOverride: 30, trayDepthOverride: 30, trayHeightOverride: 15 };
+    const desired = { ...source.params, topLoadedStacks: [[shape.id, 100] as [string, number]] };
+    const before = JSON.stringify(getProject());
+    expect(moveCounterContentToNewTray(tray.id, desired)).toBeTruthy();
+    expect(JSON.stringify(getProject())).toBe(before);
+  });
+  it('splits inventory stacks at the project height limit without duplicating assignments', () => {
+    updateGlobalSettings({ gameContainerHeight: 27 });
+    const group = addInventoryGroup('tokens');
+    updateInventoryGroup(group.id, { name: 'Health', quantity: 20, baseShape: 'circle', width: 20, thickness: 2 });
+    const tray = addLooseTray(undefined, 'counter')!;
+    let notice = '';
+    expect(setInventoryContent(tray.id, [{ groupId: group.id, quantity: 20, revision: 0 }], message => { notice = message; })).toBeNull();
+    const saved = getProject().layers[0].looseTrays.find(t => t.id === tray.id)!;
+    if (saved.type !== 'counter') throw new Error('Wrong tray');
+    expect(saved.params.topLoadedStacks.map(s => s[1])).toEqual([10, 10]);
+    expect(saved.inventoryAssignments).toHaveLength(1);
+    expect(availableQuantity(getProject(), group.id)).toBe(0);
+    expect(notice).toContain('balanced stacks');
+    expect(setInventoryContent(tray.id, saved.inventoryAssignments!)).toBeNull();
+    expect(saved.params.topLoadedStacks.map(s => s[1])).toEqual([10, 10]);
+  });
+  it('leaves automatic-height projects unchanged and splits manual edits under an explicit limit', () => {
+    const tray = addLooseTray(undefined, 'counter')!;
+    if (tray.type !== 'counter') throw new Error('Wrong tray');
+    const shape = getProject().counterShapes.find(s => s.baseShape === 'circle')!;
+    const params = { ...tray.params, topLoadedStacks: [[shape.id, 30] as [string, number]], edgeLoadedStacks: [] };
+    const saved = () => getProject().layers[0].looseTrays.find(t => t.id === tray.id) as typeof tray;
+    expect(updateTrayParams(tray.id, params)).toBeNull();
+    expect(saved().params.topLoadedStacks).toHaveLength(1);
+    updateGlobalSettings({ gameContainerHeight: 25 });
+    expect(updateTrayParams(tray.id, params)).toBeNull();
+    expect(saved().params.topLoadedStacks.length).toBeGreaterThan(1);
+    expect(saved().params.topLoadedStacks.reduce((sum, s) => sum + s[1], 0)).toBe(30);
+  });
+  it('reserves the height of other layers and the boards underneath the tray', () => {
+    updateGlobalSettings({ gameContainerHeight: 50 });
+    const first = getProject().layers[0];
+    first.boards.push({ id: 'lower-board', name: 'Board', width: 100, depth: 100, height: 20, color: '#000' });
+    const upper = addLayer();
+    getProject().layers.find(l => l.id === upper.id)!.boards.push({ id: 'upper-board', name: 'Board', width: 100, depth: 100, height: 10, color: '#000' });
+    const tray = addLooseTray(upper.id, 'counter')!;
+    const group = addInventoryGroup('tokens');
+    updateInventoryGroup(group.id, { name: 'Tokens', quantity: 20, baseShape: 'circle', width: 20, thickness: 2 });
+    expect(setInventoryContent(tray.id, [{ groupId: group.id, quantity: 20, revision: 0 }])).toBeNull();
+    const saved = getProject().layers.find(l => l.id === upper.id)!.looseTrays.find(t => t.id === tray.id)!;
+    if (saved.type !== 'counter') throw new Error('Wrong tray');
+    // 50 - 20 (other layer) - 10 (board) - 2 (floor) - 1 (rim): eight tokens per stack.
+    expect(saved.params.topLoadedStacks.map(s => s[1])).toEqual([7, 7, 6]);
+  });
+  it('rejects an impossible footprint atomically instead of consuming inventory or changing the tray', () => {
+    updateGlobalSettings({ gameContainerHeight: 10, gameContainerWidth: 25, gameContainerDepth: 25 });
+    const group = addInventoryGroup('tokens');
+    updateInventoryGroup(group.id, { name: 'Large stack', quantity: 100, baseShape: 'circle', width: 20, thickness: 2 });
+    const tray = addLooseTray(undefined, 'counter')!;
+    const before = JSON.stringify(getProject());
+    expect(setInventoryContent(tray.id, [{ groupId: group.id, quantity: 100, revision: 0 }])).toContain('width/depth');
+    expect(JSON.stringify(getProject())).toBe(before);
+    expect(availableQuantity(getProject(), group.id)).toBe(100);
+  });
   it('persists rounded token profiles and keeps the applied radius as a snapshot', () => {
     const group = addInventoryGroup('tokens');
     updateInventoryGroup(group.id, { name: 'Flames', quantity: 10, baseShape: 'roundedRectangle', width: 21.4, depth: 31.7, thickness: 2, cornerRadius: 8 });

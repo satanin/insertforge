@@ -473,9 +473,9 @@ export function getCounterTrayDimensions(
   const topLoadedTotalDepth =
     effectiveFrontRowDepth + (effectiveBackRowDepth > 0 ? innerWallThickness + effectiveBackRowDepth : 0);
   const trayDepthAuto = topLoadedTotalDepth > 0 ? topLoadedTotalDepth : crosswiseMaxDepth;
-  const trayDepth = wallThickness + trayDepthAuto + wallThickness;
+  const trayDepth = params.trayDepthOverride && params.trayDepthOverride > 0 ? params.trayDepthOverride : wallThickness + trayDepthAuto + wallThickness;
 
-  const trayHeight = floorThickness + finalMaxStackHeight + rimHeight;
+  const trayHeight = params.trayHeightOverride && params.trayHeightOverride > 0 ? params.trayHeightOverride : floorThickness + finalMaxStackHeight + rimHeight;
 
   return {
     width: trayWidth, // X

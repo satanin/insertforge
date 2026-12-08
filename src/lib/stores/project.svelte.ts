@@ -93,6 +93,8 @@ import { defaultDiceTrayParams, validateDiceTray, getDiceTrayMinimumWallThicknes
 import type { InventoryAssignment, InventoryGroup, InventoryKind } from '$lib/types/project';
 import { groupAssignments, inventoryTargets, sleeveThickness, validateAssignments } from '$lib/utils/inventory';
 import { applyInventoryGeometry } from '$lib/utils/inventoryGeometry';
+import { fitCounterStacksToProject } from '$lib/utils/counterStackHeight';
+import { distributeCounterOverflow } from '$lib/utils/counterOverflow';
 
 export {
   findTrayLocation,
@@ -1310,7 +1312,7 @@ export function deleteInventoryGroup(id: string): string | null {
   return null;
 }
 
-export function setInventoryContent(targetId: string, requested: InventoryAssignment[]): string | null {
+export function setInventoryContent(targetId: string, requested: InventoryAssignment[], onNotice?: (message: string) => void): string | null {
   const target = inventoryTargets(project).find(t => t.item.id === targetId);
   if (!target) return 'Piece no longer exists.';
   const error = validateAssignments(project, target, requested);
@@ -1319,7 +1321,17 @@ export function setInventoryContent(targetId: string, requested: InventoryAssign
   const candidate: Project = JSON.parse(JSON.stringify(project));
   const next = inventoryTargets(candidate).find(t => t.item.id === targetId)!;
   const assignments = requested.map(a => ({ ...a, revision: project.inventory!.find(g => g.id === a.groupId)!.revision }));
-  try { applyInventoryGeometry(candidate, next, assignments); } catch (e) { return e instanceof Error ? e.message : 'Cannot apply inventory content.'; }
+  let heightNotice = '';
+  try {
+    applyInventoryGeometry(candidate, next, assignments);
+    if (assignments.length && (next.type === 'counter' || next.type === 'playerBoard')) {
+      const params = next.internalLayerId ? (next.item as LayeredBoxSection).counterParams! : (next.item as CounterTray).params;
+      const fitted = fitCounterStacksToProject(candidate, targetId, params);
+      if (next.internalLayerId) (next.item as LayeredBoxSection).counterParams = fitted.params;
+      else (next.item as CounterTray).params = fitted.params;
+      heightNotice = fitted.message;
+    }
+  } catch (e) { return e instanceof Error ? e.message : 'Cannot apply inventory content.'; }
   next.item.inventoryAssignments = assignments;
   if (next.internalLayerId && next.boxId) {
     const previousSizes = project.cardSizes;
@@ -1338,11 +1350,35 @@ export function setInventoryContent(targetId: string, requested: InventoryAssign
     Object.assign(target.item, next.item);
   }
   autosave();
+  if (heightNotice) onNotice?.(heightNotice);
   return null;
 }
 
 export function getProjectName(): string {
   return project.name?.trim() || DEFAULT_PROJECT_NAME;
+}
+
+export function moveCounterContentToNewTray(sourceId: string, desired?: CounterTrayParams, requested?: InventoryAssignment[]): string | null {
+  const candidate: Project = JSON.parse(JSON.stringify(project));
+  const target = inventoryTargets(candidate).find(t => t.item.id === sourceId && t.type === 'counter');
+  if (!target) return 'Counter Tray not found.';
+  try {
+    if (requested) {
+      const error = validateAssignments(candidate, target, requested);
+      if (error) return error;
+      requested = requested.map(a => ({ ...a, revision: candidate.inventory!.find(g => g.id === a.groupId)!.revision }));
+      applyInventoryGeometry(candidate, target, requested);
+    }
+    const source = target.item as CounterTray;
+    const destination = distributeCounterOverflow(candidate, sourceId, desired ?? source.params, generateId(), requested);
+    candidate.selectedLayerId = candidate.layers.find(l => l.looseTrays.some(t => t.id === destination.id))!.id;
+    candidate.selectedTrayId = destination.id;
+    candidate.selectedBoxId = null;
+    candidate.selectedBoardId = null;
+    Object.assign(project, candidate);
+    autosave();
+    return null;
+  } catch (e) { return e instanceof Error ? e.message : 'Cannot move excess token content.'; }
 }
 
 export function getLayers(): Layer[] {
@@ -3201,7 +3237,9 @@ export function setTrayRotation(trayId: string, rotation: 'auto' | 0 | 90): void
 }
 
 // Update counter tray params
-export function updateTrayParams(trayId: string, params: CounterTrayParams): void {
+export function updateTrayParams(trayId: string, params: CounterTrayParams): string | null {
+  try { params = fitCounterStacksToProject(project, trayId, params).params; }
+  catch (e) { return e instanceof Error ? e.message : 'Cannot fit token stacks.'; }
   for (const layer of project.layers) {
     // Check box trays
     for (const box of layer.boxes) {
@@ -3209,7 +3247,7 @@ export function updateTrayParams(trayId: string, params: CounterTrayParams): voi
       if (tray && isCounterTray(tray)) {
         tray.params = params;
         autosave();
-        return;
+        return null;
       }
     }
     // Check loose trays
@@ -3217,9 +3255,10 @@ export function updateTrayParams(trayId: string, params: CounterTrayParams): voi
     if (looseTray && isCounterTray(looseTray)) {
       looseTray.params = params;
       autosave();
-      return;
+      return null;
     }
   }
+  return 'Token tray not found.';
 }
 
 // Counter shape operations (global)

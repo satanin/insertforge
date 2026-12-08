@@ -513,6 +513,11 @@ export function shelfDividerSlotDimensions(r: ReturnType<typeof resolveShelfDraw
   };
 }
 
+export function shelfDividerSideClearance(p: ShelfDrawerParams): number {
+  const joint = p.manufacturing?.jointStyle;
+  return joint === 'keys' || joint === 'seated-keys' || joint === 'lap-keys' ? 0.4 : 0.2;
+}
+
 export function shelfPrintGeometry(parts: ReturnType<typeof createShelfDrawerParts>, part: ShelfPartId): Geom3 {
   // Shell on its back; handle on the continuous top bridge of the inverted U.
   const oriented = part === 'shell' ? rotateX(-Math.PI / 2, parts.shell)
@@ -576,7 +581,7 @@ export function createShelfPreview(p: ShelfDrawerParams, cards: CardSize[], extr
       return createSlottedShelfDividers(tierParams, { resolved: tierParts.resolved, slottedDividerCount: count })
         .map(({ geometry }, index) => {
           const y = slots[Math.floor((index + 1) * slots.length / (count + 1))];
-          return { y, geometry: translate([tierParts.resolved.drawerWall + 0.2, y + 0.6, tierParams.drawerFloor],
+          return { y, geometry: translate([tierParts.resolved.drawerWall + shelfDividerSideClearance(tierParams), y + 0.6, tierParams.drawerFloor],
             rotateX(Math.PI / 2, geometry)) };
         });
     });
