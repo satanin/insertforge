@@ -1,17 +1,10 @@
-import { createCustomBasicPart, resolveCustomBasic3d } from '$lib/models/kallaxCustomBasic3d';
-import { resolveCustomDovetails } from '$lib/models/kallaxCustomDovetails';
+import { createCustomDovetailPreview } from '$lib/models/kallaxCustomDovetails3d';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 self.onmessage = ({ data }) => {
   try {
-    const dovetails = resolveCustomDovetails(data);
-    const preview = {
-      parts: resolveCustomBasic3d(data).map((part) => ({
-        ...part,
-        compartments: part.compartmentCount ?? 0,
-        geometry: createCustomBasicPart(part)
-      }))
-    };
+    const preview = createCustomDovetailPreview(data);
+    const dovetails = preview.dovetails;
     // Keep coplanar neighbouring backs visually separate without altering solids.
     const palette: [number, number, number][] = [
       [0.42, 0.63, 0.78],
@@ -51,6 +44,7 @@ self.onmessage = ({ data }) => {
       const result = {
         id: part.id,
         kind: part.kind,
+        ownerShellId: part.ownerShellId,
         compartments: part.compartments,
         position: geometry.getAttribute('position').array,
         normal: geometry.getAttribute('normal').array,

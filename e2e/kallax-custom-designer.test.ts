@@ -18,10 +18,22 @@ test('maps matching dovetail positions for one large shell against two smaller s
   const preview = page.getByRole('region', { name: 'Basic Kallax 3D preview' });
   await expect(preview.getByRole('status')).toHaveText('3 shells · 3 drawers', { timeout: 20000 });
   await expect(preview.getByRole('checkbox', { name: 'Show rear Keys', exact: true })).toHaveCount(0);
-  await preview.getByText('Dovetail positions · 3 planned', { exact: true }).click();
+  await preview.getByText('Dovetail positions · 3 applied', { exact: true }).click();
   await expect(preview.getByRole('img', { name: 'Dovetail contact position map' }).locator('circle')).toHaveCount(3);
   await expect(preview.getByRole('list', { name: 'Dovetail contact pairs' }).getByText(/^Shell 1 male/)).toHaveCount(2);
   await page.screenshot({ path: '/tmp/insertforge-kallax-dovetail-positions.png' });
+  await expect(preview.getByLabel('Rear insertion order', { exact: true })).toContainText(
+    'Shell 2 → Shell 3 → Shell 1'
+  );
+  await preview.getByText('Dovetail positions · 3 applied', { exact: true }).click();
+  await preview.getByRole('combobox', { name: 'Shell view', exact: true }).selectOption({ label: 'Shell 1' });
+  await preview.getByRole('checkbox', { name: 'Show drawers', exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Right', exact: true }).click();
+  await page.screenshot({ path: '/tmp/insertforge-kallax-male-dovetails-3d.png' });
+  await preview.getByRole('combobox', { name: 'Shell view', exact: true }).selectOption({ label: 'Shell 2' });
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.screenshot({ path: '/tmp/insertforge-kallax-female-dovetails-3d.png' });
+  await preview.getByRole('combobox', { name: 'Shell view', exact: true }).selectOption('');
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: '2D layout', exact: true }).click();

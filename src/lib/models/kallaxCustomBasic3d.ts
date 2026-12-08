@@ -26,6 +26,7 @@ export interface BasicPart {
   outer: BasicBox;
   cavities: BasicBox[];
   compartmentCount?: number;
+  ownerShellId?: string;
 }
 /** Use position: X right, Y into the shelf, Z up. Front is Y=0. No print transforms. */
 export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
@@ -111,6 +112,7 @@ export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
       // dividers, continuous with the existing floor and walls (one drawer solid).
       parts.push({
         id: `${level.id}/${region.id}`,
+        ownerShellId: shell.id,
         kind: 'drawer',
         outer,
         cavities,

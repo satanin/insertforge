@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { BufferGeometry, Float32BufferAttribute } from 'three';
+  import { BufferGeometry, EdgesGeometry, Float32BufferAttribute } from 'three';
   import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
   import type { KallaxCustomDesigner } from '$lib/models/kallaxCustomDesigner';
   import HelpRow from '../HelpRow.svelte';
@@ -9,7 +9,9 @@
   import KallaxDovetailLayout from './KallaxDovetailLayout.svelte';
   import type { DovetailLayout } from '$lib/models/kallaxCustomDovetails';
   let { data }: { data: KallaxCustomDesigner } = $props();
-  let parts = $state<{ kind: string; geometry: BufferGeometry; compartments: number }[]>([]);
+  let parts = $state<{ kind: string; ownerShellId: string; geometry: BufferGeometry; compartments: number }[]>([]);
+  let focusShell = $state('');
+  const orderedShells = $derived([...data.layout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x));
   const compartmentCount = $derived(parts.reduce((sum, part) => sum + part.compartments, 0));
   let dovetails = $state<DovetailLayout | null>(null);
   let warnings = $state<string[]>([]);
@@ -19,6 +21,7 @@
     shells = $state(true),
     drawers = $state(true);
   let geometry = $state<BufferGeometry | null>(null);
+  let inspectionEdges = $state<BufferGeometry | null>(null);
   onMount(() => {
     const worker = new Worker(new URL('../../workers/kallaxCustomPreview.worker.ts', import.meta.url), {
       type: 'module'
@@ -34,6 +37,7 @@
       parts = result.parts.map(
         (part: {
           kind: string;
+          ownerShellId: string;
           compartments: number;
           position: Float32Array;
           normal: Float32Array;
@@ -43,7 +47,7 @@
           geometry.setAttribute('position', new Float32BufferAttribute(part.position, 3));
           geometry.setAttribute('normal', new Float32BufferAttribute(part.normal, 3));
           geometry.setAttribute('color', new Float32BufferAttribute(part.color, 3));
-          return { kind: part.kind, geometry, compartments: part.compartments };
+          return { kind: part.kind, ownerShellId: part.ownerShellId, geometry, compartments: part.compartments };
         }
       );
     };
@@ -59,7 +63,7 @@
   });
   $effect(() => {
     const copies = parts
-      .filter((p) => (p.kind === 'shell' ? shells : drawers))
+      .filter((p) => (!focusShell || p.ownerShellId === focusShell) && (p.kind === 'shell' ? shells : drawers))
       .map((p) => {
         const copy = p.geometry.clone();
         if (p.kind === 'drawer') copy.translate(0, (-extraction * data.depth) / 100, 0);
@@ -68,7 +72,12 @@
     const merged = copies.length ? mergeGeometries(copies) : null;
     for (const copy of copies) copy.dispose();
     geometry = merged;
-    return () => merged?.dispose();
+    const edges = merged && focusShell && shells ? new EdgesGeometry(merged, 15) : null;
+    inspectionEdges = edges;
+    return () => {
+      merged?.dispose();
+      edges?.dispose();
+    };
   });
 </script>
 
@@ -82,9 +91,17 @@
         explicitly marked Open space have no drawer. Orange drawers have a flat floor and an open top. Configured
         compartments form fixed dividers at the full useful drawer height, joined to its floor and walls. These are use
         positions, not printing orientations. Guides, drawer retention and handles are not generated yet. This preview
-        does not validate strength or printability.
+        does not validate strength or printability. Shell view isolates a shell and outlines its visible edges for
+        inspection; hide drawers to inspect the dovetail rails and sockets. Counts refer to the whole project.
       </HelpTip>
     </HelpRow>
+    <label>
+      Shell view
+      <select bind:value={focusShell}>
+        <option value="">Assembly</option>
+        {#each orderedShells as shell, index (shell.id)}<option value={shell.id}>Shell {index + 1}</option>{/each}
+      </select>
+    </label>
     <label>
       <input type="checkbox" bind:checked={shells} />
       Show shells
@@ -97,6 +114,7 @@
       Drawer extraction · %
       <input type="range" min="0" max="100" step="5" bind:value={extraction} />
     </label>
+    <span>Project totals:</span>
     <output aria-live="polite">
       {loading
         ? 'Generating basic 3D…'
@@ -110,6 +128,7 @@
   {#if error}<p role="alert">{error}</p>{:else if !loading}
     <div class="viewer">
       <TrayViewer
+        selectionOutline={inspectionEdges}
         showRearView={true}
         {geometry}
         gameContainerWidth={data.layout.width}

@@ -18,6 +18,8 @@ export interface DovetailContact {
   reason?: string;
 }
 export interface DovetailLayout {
+  geometryApplied?: boolean;
+  assemblyOrder?: string[];
   contacts: DovetailContact[];
   warnings: string[];
   profile: {

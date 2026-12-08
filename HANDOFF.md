@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-08: milanos aplicados en 3D con perfil Shelf protegido, machos arriba/derecha y hembras abajo/izquierda. Conserva respaldo1 mm, topes y deslizamiento; detecta solapes/ciclos. Dovetail positions indica applied y orden de inserción. Shell view aísla carcasa con contorno; ocultar Show drawers para inspeccionar. Compatibilidad geométrica cruzada con Shelf comprobada en ambos sentidos/ejes al alinear interfaces; prueba física del conjunto Custom y fabricación/export pendientes. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
+
 - 2026-12-08: usuario confirma montaje físico con milanos de Shelf y descarta Keys traseras. Preview activa restaura carcasas sin sus sockets; prototipo archivado. Nuevo Dovetail positions calcula un par por contacto real (grande contra dos pequeñas → dos), mantiene géneros y perfil actual, avisa por espacio/respaldo insuficiente. Es mapa de posiciones, aún sin sólidos de milanos. Próximo: aplicar perfil 3D y comprobar montaje/topes. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
 - 2026-12-08: sombreado por carcasa en preview Custom Designer: tonos azules distintos para vecinas por contacto real, también en traseras coplanares; Keys verdes y cajones naranjas. Sólo presentación, sin modificar sólidos/JSON. Check y dos Playwright dirigidos correctos, captura trasera inspeccionada. Pendiente valoración del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).

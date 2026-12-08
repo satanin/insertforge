@@ -10,17 +10,22 @@
 </script>
 
 <details class="jointLayout">
-  <summary>Dovetail positions · {plan.contacts.filter((c) => c.available).length} planned</summary>
+  <summary>
+    Dovetail positions · {plan.contacts.filter((c) => c.available).length}
+    {plan.geometryApplied ? 'applied' : 'planned'}
+  </summary>
   <div class="body">
     <div>
       <HelpRow>
-        <strong>Front contact map · placement only</strong>
+        <strong>Front contact map · {plan.geometryApplied ? 'generated joints' : 'placement only'}</strong>
         <HelpTip label="About dovetail positions">
           Front view uses X/Z; Z is measured upward from the bottom. Each touching pair gets one matching male/female
           rail centred on their actual overlap. A large shell can have several connections on one face when it touches
           several smaller shells. Male: top/right; female: bottom/left. The current Shelf profile and socket clearance
           are preserved, with at least 1 mm backing. The rails run from 10 mm behind the front to the back. These
-          markers show positions only; the solids do not contain the dovetails yet. Rear Keys have been removed.
+          markers locate the generated pairs. Use Shell view and hide drawers to inspect the male rails and female
+          sockets separately. Assemble female shells first, then slide their males in from the rear; the original front
+          stops remain intact.
         </HelpTip>
       </HelpRow>
       <svg
@@ -49,15 +54,23 @@
         {/each}
       </svg>
     </div>
-    <ul aria-label="Dovetail contact pairs">
-      {#each plan.contacts as contact}
-        <li>
-          {name(contact.maleId)} male → {name(contact.femaleId)} female · {contact.axis === 'x' ? 'side' : 'top/bottom'} ·
-          {contact.available ? `x ${contact.x.toFixed(1)}, z ${contact.z.toFixed(1)} mm` : contact.reason}
-        </li>
-      {/each}
-      {#if !plan.contacts.length}<li>No shared faces.</li>{/if}
-    </ul>
+    <div class="pairs">
+      <ul aria-label="Dovetail contact pairs">
+        {#each plan.contacts as contact}
+          <li>
+            {name(contact.maleId)} male → {name(contact.femaleId)} female · {contact.axis === 'x'
+              ? 'side'
+              : 'top/bottom'} ·
+            {contact.available ? `x ${contact.x.toFixed(1)}, z ${contact.z.toFixed(1)} mm` : contact.reason}
+          </li>
+        {/each}
+        {#if !plan.contacts.length}<li>No shared faces.</li>{/if}
+      </ul>
+      {#if plan.assemblyOrder?.length}<div aria-label="Rear insertion order">
+          <strong>Rear insertion order</strong>
+          <div>{plan.assemblyOrder.map(name).join(' → ')}</div>
+        </div>{/if}
+    </div>
   </div>
 </details>
 
@@ -115,6 +128,11 @@
   ul {
     margin: 0;
     padding-inline-start: var(--ui-space, var(--size-4));
+  }
+  .pairs {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ui-space, var(--size-4));
   }
   @media (max-width: 700px) {
     .body {
