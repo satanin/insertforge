@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-08: usuario confirma montaje físico con milanos de Shelf y descarta Keys traseras. Preview activa restaura carcasas sin sus sockets; prototipo archivado. Nuevo Dovetail positions calcula un par por contacto real (grande contra dos pequeñas → dos), mantiene géneros y perfil actual, avisa por espacio/respaldo insuficiente. Es mapa de posiciones, aún sin sólidos de milanos. Próximo: aplicar perfil 3D y comprobar montaje/topes. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
+
 - 2026-12-08: sombreado por carcasa en preview Custom Designer: tonos azules distintos para vecinas por contacto real, también en traseras coplanares; Keys verdes y cajones naranjas. Sólo presentación, sin modificar sólidos/JSON. Check y dos Playwright dirigidos correctos, captura trasera inspeccionada. Pendiente valoración del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
 - 2026-12-08: prototipo Keys traseras entre carcasas en Preview 3D: perfil Shelf con asiento, contacto real/T, avisos por falta de espacio y colisiones, Show rear Keys y cámara Back. Sin ocupar cajones ni cambiar JSON. Retención por presión, no bloqueo positivo; adhesivo puede ser necesario y falta ensayo de extracción/carga. Sin export ni interfaz congelada. Pendiente valoración del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).

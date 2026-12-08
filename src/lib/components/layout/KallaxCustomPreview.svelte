@@ -6,12 +6,13 @@
   import HelpRow from '../HelpRow.svelte';
   import HelpTip from '../HelpTip.svelte';
   import TrayViewer from '../TrayViewer.svelte';
+  import KallaxDovetailLayout from './KallaxDovetailLayout.svelte';
+  import type { DovetailLayout } from '$lib/models/kallaxCustomDovetails';
   let { data }: { data: KallaxCustomDesigner } = $props();
   let parts = $state<{ kind: string; geometry: BufferGeometry; compartments: number }[]>([]);
   const compartmentCount = $derived(parts.reduce((sum, part) => sum + part.compartments, 0));
-  const keyCount = $derived(parts.filter((part) => part.kind === 'key').length);
-  let keys = $state(true),
-    warnings = $state<string[]>([]);
+  let dovetails = $state<DovetailLayout | null>(null);
+  let warnings = $state<string[]>([]);
   let error = $state(''),
     loading = $state(true),
     extraction = $state(0),
@@ -29,6 +30,7 @@
         return;
       }
       warnings = result.warnings ?? [];
+      dovetails = result.dovetails;
       parts = result.parts.map(
         (part: {
           kind: string;
@@ -57,7 +59,7 @@
   });
   $effect(() => {
     const copies = parts
-      .filter((p) => (p.kind === 'shell' ? shells : p.kind === 'key' ? keys : drawers))
+      .filter((p) => (p.kind === 'shell' ? shells : drawers))
       .map((p) => {
         const copy = p.geometry.clone();
         if (p.kind === 'drawer') copy.translate(0, (-extraction * data.depth) / 100, 0);
@@ -91,20 +93,6 @@
       <input type="checkbox" bind:checked={drawers} />
       Show drawers
     </label>
-    <HelpRow>
-      <label>
-        <input type="checkbox" bind:checked={keys} disabled={!keyCount} />
-        Show rear Keys
-      </label>
-      <HelpTip label="About rear Keys prototype">
-        Green rear Keys reuse the seated Shelf profile. Assemble from the back before placing the project in the shelf.
-        Seats stay inside the existing rear walls; unequal walls use the thinner wall for key length. This is a
-        prototype: its pressure fit is not a positive lock against drawer pulling. Adhesive may be needed; dry retention
-        and loading require physical testing. Orbit to the back or hide shells to inspect the connections. No printing
-        or export is available yet.
-      </HelpTip>
-    </HelpRow>
-    <span aria-label="Rear key count">{keyCount} rear Keys · prototype</span>
     <label>
       Drawer extraction · %
       <input type="range" min="0" max="100" step="5" bind:value={extraction} />
@@ -115,7 +103,8 @@
         : `${parts.filter((p) => p.kind === 'shell').length} shells · ${parts.filter((p) => p.kind === 'drawer').length} drawers${compartmentCount ? ` · ${compartmentCount} compartments` : ''}`}
     </output>
   </div>
-  {#if warnings.length}<ul aria-label="Rear key limitations">
+  {#if dovetails}<KallaxDovetailLayout {data} plan={dovetails} />{/if}
+  {#if warnings.length}<ul aria-label="Dovetail placement limitations">
       {#each warnings as warning}<li>{warning}</li>{/each}
     </ul>{/if}
   {#if error}<p role="alert">{error}</p>{:else if !loading}
@@ -138,6 +127,7 @@
     flex-direction: column;
     flex: 1;
     min-height: 0;
+    overflow: auto;
   }
   .controls {
     display: flex;

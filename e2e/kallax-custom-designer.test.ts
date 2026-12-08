@@ -2,24 +2,28 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
-test('previews rear seated Keys and sockets without changing the saved design', async ({ page }) => {
+test('maps matching dovetail positions for one large shell against two smaller shells', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await openDesigner(page);
   await page.getByRole('button', { name: 'Shell 1', exact: true }).click();
   await page.getByRole('button', { name: 'Split vertically', exact: true }).click();
+  await page.getByRole('button', { name: 'Shell 2', exact: true }).click();
+  await page.getByRole('button', { name: 'Split horizontally', exact: true }).click();
   const before = await page.evaluate(() => {
     window.dispatchEvent(new Event('pagehide'));
     return JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner;
   });
   await page.getByRole('button', { name: 'Preview 3D', exact: true }).click();
   const preview = page.getByRole('region', { name: 'Basic Kallax 3D preview' });
-  await expect(preview.getByRole('status')).toHaveText('2 shells · 2 drawers', { timeout: 20000 });
-  await expect(preview.getByLabel('Rear key count', { exact: true })).toHaveText('2 rear Keys · prototype');
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.screenshot({ path: '/tmp/insertforge-kallax-rear-keys.png' });
-  await preview.getByRole('checkbox', { name: 'Show rear Keys', exact: true }).uncheck();
-  await preview.getByRole('checkbox', { name: 'Show rear Keys', exact: true }).check();
+  await expect(preview.getByRole('status')).toHaveText('3 shells · 3 drawers', { timeout: 20000 });
+  await expect(preview.getByRole('checkbox', { name: 'Show rear Keys', exact: true })).toHaveCount(0);
+  await preview.getByText('Dovetail positions · 3 planned', { exact: true }).click();
+  await expect(preview.getByRole('img', { name: 'Dovetail contact position map' }).locator('circle')).toHaveCount(3);
+  await expect(preview.getByRole('list', { name: 'Dovetail contact pairs' }).getByText(/^Shell 1 male/)).toHaveCount(2);
+  await page.screenshot({ path: '/tmp/insertforge-kallax-dovetail-positions.png' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: '2D layout', exact: true }).click();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).customDesigner)).toEqual(
     before

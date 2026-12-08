@@ -1,9 +1,17 @@
-import { createCustomKeyedPreview } from '$lib/models/kallaxCustomKeys';
+import { createCustomBasicPart, resolveCustomBasic3d } from '$lib/models/kallaxCustomBasic3d';
+import { resolveCustomDovetails } from '$lib/models/kallaxCustomDovetails';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 self.onmessage = ({ data }) => {
   try {
-    const preview = createCustomKeyedPreview(data);
+    const dovetails = resolveCustomDovetails(data);
+    const preview = {
+      parts: resolveCustomBasic3d(data).map((part) => ({
+        ...part,
+        compartments: part.compartmentCount ?? 0,
+        geometry: createCustomBasicPart(part)
+      }))
+    };
     // Keep coplanar neighbouring backs visually separate without altering solids.
     const palette: [number, number, number][] = [
       [0.42, 0.63, 0.78],
@@ -36,11 +44,7 @@ self.onmessage = ({ data }) => {
     }
     const parts = preview.parts.map((part) => {
       const color: [number, number, number, number] =
-        part.kind === 'shell'
-          ? [...shellColors.get(part.id)!, 1]
-          : part.kind === 'key'
-            ? [0.3, 0.85, 0.42, 1]
-            : [0.94, 0.66, 0.33, 1];
+        part.kind === 'shell' ? [...shellColors.get(part.id)!, 1] : [0.94, 0.66, 0.33, 1];
       const geometry = jscadToBufferGeometry(part.geometry);
       const colors = new Float32Array(geometry.getAttribute('position').count * 3);
       for (let i = 0; i < colors.length; i += 3) colors.set(color.slice(0, 3), i);
@@ -55,7 +59,7 @@ self.onmessage = ({ data }) => {
       geometry.dispose();
       return result;
     });
-    self.postMessage({ parts, warnings: preview.warnings });
+    self.postMessage({ parts, warnings: dovetails.warnings, dovetails });
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : 'Unable to generate basic preview.' });
   }
