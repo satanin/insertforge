@@ -5,6 +5,7 @@ import {
   childLevel,
   effectiveDrawerOptions,
   effectiveShellOptions,
+  enterInterior,
   parseCustomDesigner,
   type KallaxCustomDesigner
 } from './kallaxCustomDesigner';
@@ -42,7 +43,12 @@ export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
       inner = usefulRect(shell);
     const depth = data.depth - options.wallThickness;
     if (depth <= 0) throw new Error('Shell depth must leave space in front of its complete back wall.');
-    const level = childLevel(data, null, shell.id);
+    // Missing layout means one default drawer, not an empty shell. Resolve it with
+    // the same reserves as Edit drawers, without mutating/migrating the document.
+    let defaultId = `default-drawers:${shell.id}`;
+    while (data.interiors?.levels.some((l) => l.id === defaultId)) defaultId += ':';
+    const resolved = childLevel(data, null, shell.id) ? data : enterInterior(data, null, shell.id, defaultId);
+    const level = childLevel(resolved, null, shell.id)!;
     const openings = level
       ? level.layout.regions.map((region) => {
           const r = region.rect,
@@ -67,10 +73,9 @@ export function resolveCustomBasic3d(input: KallaxCustomDesigner): BasicPart[] {
       outer: box(shell.rect, 0, data.depth),
       cavities: openings.map((r) => box(r, 0, depth))
     });
-    if (!level) continue; // An unconfigured shell is empty; preview must not create persistent drawers.
     for (const region of level.layout.regions) {
       if (level.openIds.includes(region.id)) continue;
-      const drawer = effectiveDrawerOptions(data, level.id, region.id),
+      const drawer = effectiveDrawerOptions(resolved, level.id, region.id),
         useful = usefulRect(region);
       const innerDepth = depth - 2 * drawer.clearance - 2 * drawer.drawerWall;
       if (innerDepth <= 0)

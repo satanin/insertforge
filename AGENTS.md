@@ -98,6 +98,8 @@
 
 ## Branch notes
 
+- Custom Designer: cada carcasa tiene un cajón completo por defecto aunque no haya nivel persistido. Abrir Edit drawers materializa esa distribución para editarla, sin cambiar la geometría. Sólo `openIds` explícitos dejan zonas sin cajón. Resolver el cajón implícito con las mismas reservas del editor, sin migrar/escribir el proyecto al visualizar; quitar una distribución restaura el cajón por defecto, no una carcasa vacía.
+
 - Custom Designer v3 guarda excepciones por parámetro y por IDs de carcasa/cajón; v1/v2 no se migran hasta personalizar. Cambios globales conservan excepciones y profundidad común. Split copia sólo ajustes explícitos; merge de modos/valores distintos exige igualarlos/restaurarlos antes. Resolver reservas con valores efectivos y rechazar cambios que violen locks útiles descendientes, sin crecer la envolvente.
 
 - Custom Designer: v1 de carcasas se conserva hasta crear interiores (v2) o excepciones (v3); niveles por IDs fuera de Layer, sin degradar v3 al crear un interior. Reutilizar motor/canvas, distinguir frontal X/Z de planta X/Y y validar candados descendientes en cambios explícitos de padres. No borrar interiores al dividir/unir su región padre: retirada explícita y reversible. Las reservas actuales son parámetros 2D de ensayo, no una interfaz impresa validada.

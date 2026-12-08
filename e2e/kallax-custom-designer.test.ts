@@ -2,6 +2,36 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import stackedTJunction from '../src/lib/layout/fixtures/stacked-t-junction.json' with { type: 'json' };
 
+test('shows six default drawers before editing and leaves empty only explicit open spaces', async ({ page }) => {
+  await openDesigner(page);
+  const choose = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  await choose('Shell 1');
+  await choose('Split horizontally');
+  await choose('Shell 2');
+  await choose('Split horizontally');
+  for (const index of [3, 2, 1]) {
+    await choose(`Shell ${index}`);
+    await choose('Split vertically');
+  }
+  await choose('Preview 3D');
+  const count = page.getByRole('region', { name: 'Basic Kallax 3D preview' }).getByRole('status');
+  await expect(count).toHaveText('6 shells · 6 drawers', { timeout: 20000 });
+  await choose('2D layout');
+  await choose('Shell 2');
+  await choose('Edit drawers');
+  await choose('Preview 3D');
+  await expect(count).toHaveText('6 shells · 6 drawers');
+  await choose('2D layout');
+  await choose('Drawer 1');
+  await page.getByRole('checkbox', { name: 'Open space · no drawer', exact: true }).check();
+  await choose('Preview 3D');
+  await expect(count).toHaveText('6 shells · 5 drawers');
+  await choose('2D layout');
+  await choose('Undo');
+  await choose('Preview 3D');
+  await expect(count).toHaveText('6 shells · 6 drawers');
+});
+
 test('previews basic shells and drawers on demand without changing the saved layout', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

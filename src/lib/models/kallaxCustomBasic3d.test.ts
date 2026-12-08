@@ -26,11 +26,11 @@ function divided(axis: 'x' | 'y') {
   return replaceLevelLayout(data, 'drawers', result.layout);
 }
 describe('basic Custom Designer use geometry', () => {
-  it('creates an empty open-front shell with a complete back, without changing v1', () => {
+  it('creates a default drawer and complete shell back without changing v1', () => {
     const data = createCustomDesigner(),
       before = JSON.stringify(data);
     const parts = resolveCustomBasic3d(data);
-    expect(parts).toHaveLength(1);
+    expect(parts.map((p) => p.kind)).toEqual(['shell', 'drawer']);
     expect(parts[0].cavities[0].depth).toBeCloseTo(data.depth - data.wallThickness);
     const shell = createCustomBasicPart(parts[0]);
     const inner = usefulRect(data.layout.regions[0]);
@@ -40,6 +40,10 @@ describe('basic Custom Designer use geometry', () => {
       4
     );
     expect(JSON.stringify(data)).toBe(before);
+    const edited = enterInterior(data, null, 'shell-1', 'explicit');
+    const shapes = (parts: ReturnType<typeof resolveCustomBasic3d>) =>
+      parts.map(({ kind, outer, cavities }) => ({ kind, outer, cavities }));
+    expect(shapes(resolveCustomBasic3d(edited))).toEqual(shapes(parts));
   });
   it.each(['x', 'y'] as const)('preserves useful space, clearances and full-depth support on %s splits', (axis) => {
     let data = divided(axis);
@@ -96,7 +100,9 @@ describe('basic Custom Designer use geometry', () => {
     if (!split.ok) throw new Error('Invalid fixture');
     data = replaceLevelLayout(data, null, split.layout);
     data = setIndividualOption(data, null, 'left', 'wallThickness', 5);
-    const [left, right] = resolveCustomBasic3d(data);
+    const parts = resolveCustomBasic3d(data);
+    expect(parts.filter((p) => p.kind === 'drawer')).toHaveLength(2);
+    const [left, right] = parts.filter((p) => p.kind === 'shell');
     expect(left.cavities[0].x - left.outer.x).toBeCloseTo(5);
     expect(right.cavities[0].x - right.outer.x).toBeCloseTo(data.wallThickness);
     expect(left.cavities[0].depth).toBeCloseTo(data.depth - 5);

@@ -64,9 +64,10 @@
     <HelpRow>
       <strong>Basic assembly</strong>
       <HelpTip label="About basic 3D preview">
-        Blue shells have a complete back and full-depth shelves. Orange drawers have a flat floor and an open top. These
-        are use positions, not printing orientations. Interior dividers, Keys, guides, retention and handles are not
-        generated yet. This preview does not validate strength or printability.
+        Blue shells have a complete back and full-depth shelves. Each shell starts with one drawer, even before editing
+        its layout. Only regions explicitly marked Open space have no drawer. Orange drawers have a flat floor and an
+        open top. These are use positions, not printing orientations. Interior dividers, Keys, guides, retention and
+        handles are not generated yet. This preview does not validate strength or printability.
       </HelpTip>
     </HelpRow>
     <label>

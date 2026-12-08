@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-08: corrección solicitada por usuario: una carcasa sin distribución personalizada contiene un cajón completo por defecto; abrir Edit drawers no altera su geometría. Sólo Open space explícito queda vacío. Preview resuelve defaults sin modificar JSON y conserva distribuciones/overrides existentes. Pendiente confirmación del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
+
 - 2026-12-08: usuario autoriza empezar carcasas/cajones básicos 3D. Acceso Preview 3D; carcasas independientes, trasera y baldas completas, cajones abiertos básicos, extracción visual y visibilidad por tipo. Worker bajo demanda y vuelta a 2D conservando selección/documento. Sin Keys/divisores 3D, fabricación ni exports; pendiente valoración del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
 - 2026-12-08: revisión de cierre 2D Custom Designer. Guardado pendiente se vacía en beforeunload/pagehide para no perder la última operación al recargar; conserva sólo operaciones confirmadas, nunca borrador de arrastre. Pendiente prueba del usuario. Auditoría y caso asimétrico de referencia en [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md); sin inicio de 3D.
