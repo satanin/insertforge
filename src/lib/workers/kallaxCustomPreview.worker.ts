@@ -4,10 +4,40 @@ import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 self.onmessage = ({ data }) => {
   try {
     const preview = createCustomKeyedPreview(data);
+    // Keep coplanar neighbouring backs visually separate without altering solids.
+    const palette: [number, number, number][] = [
+      [0.42, 0.63, 0.78],
+      [0.2, 0.35, 0.52],
+      [0.68, 0.8, 0.9],
+      [0.29, 0.5, 0.67],
+      [0.49, 0.57, 0.71],
+      [0.58, 0.74, 0.78]
+    ];
+    const shellColors = new Map<string, [number, number, number]>();
+    const regions = [...data.layout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
+    for (const [index, region] of regions.entries()) {
+      const a = region.rect;
+      const used = new Set(
+        regions
+          .slice(0, index)
+          .filter((other) => {
+            const b = other.rect;
+            const xOverlap = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+            const yOverlap = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+            return (
+              (yOverlap > 1e-6 && (Math.abs(a.x + a.width - b.x) < 1e-6 || Math.abs(b.x + b.width - a.x) < 1e-6)) ||
+              (xOverlap > 1e-6 && (Math.abs(a.y + a.height - b.y) < 1e-6 || Math.abs(b.y + b.height - a.y) < 1e-6))
+            );
+          })
+          .map((other) => shellColors.get(other.id)?.join(','))
+      );
+      const fallback: [number, number, number] = [0.25 + (0.3 * index) / regions.length, 0.48, 0.72];
+      shellColors.set(region.id, palette.find((color) => !used.has(color.join(','))) ?? fallback);
+    }
     const parts = preview.parts.map((part) => {
       const color: [number, number, number, number] =
         part.kind === 'shell'
-          ? [0.42, 0.63, 0.78, 1]
+          ? [...shellColors.get(part.id)!, 1]
           : part.kind === 'key'
             ? [0.3, 0.85, 0.42, 1]
             : [0.94, 0.66, 0.33, 1];

@@ -1,5 +1,7 @@
 # InsertForge Handoff
 
+- 2026-12-08: sombreado por carcasa en preview Custom Designer: tonos azules distintos para vecinas por contacto real, también en traseras coplanares; Keys verdes y cajones naranjas. Sólo presentación, sin modificar sólidos/JSON. Check y dos Playwright dirigidos correctos, captura trasera inspeccionada. Pendiente valoración del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
+
 - 2026-12-08: prototipo Keys traseras entre carcasas en Preview 3D: perfil Shelf con asiento, contacto real/T, avisos por falta de espacio y colisiones, Show rear Keys y cámara Back. Sin ocupar cajones ni cambiar JSON. Retención por presión, no bloqueo positivo; adhesivo puede ser necesario y falta ensayo de extracción/carga. Sin export ni interfaz congelada. Pendiente valoración del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
 
 - 2026-12-08: compartimentos 3D fijos, a altura útil completa e integrados en suelo/paredes del cajón, usando reservas y grosor efectivos del 2D. La extracción los mueve con el cajón. Contador de compartimentos en preview; sin migración JSON, divisores extraíbles, Keys ni export. Pendiente valoración del usuario. Ver [seguimiento](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md).
