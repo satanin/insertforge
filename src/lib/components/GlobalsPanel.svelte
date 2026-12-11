@@ -41,10 +41,13 @@
 
   interface Props {
     projectName: string;
-    globalSettings: { gameContainerWidth: number; gameContainerDepth: number; gameContainerHeight: number | null };
+    globalSettings: import('$lib/types/project').GlobalSettings;
     effectiveGameContainerHeight: number;
     onProjectNameChange: (name: string) => void;
     onGlobalSettingsChange: (updates: {
+      printerBedWidth?: number | null;
+      printerBedDepth?: number | null;
+      printerBedMargin?: number;
       gameContainerWidth?: number;
       gameContainerDepth?: number;
       gameContainerHeight?: number | null;
@@ -436,6 +439,30 @@
       </div>
       <Spacer size="0.5rem" />
 
+    </section>
+
+    <Hr />
+    <section class="section">
+      <HelpRow>
+        <h3 class="sectionTitle">Printer bed</h3>
+        <HelpTip label="Help: Printer bed">Optional print area for this project. Counter Trays try both flat orientations and offer to split content when it does not fit. Margin is reserved on every side. Existing pieces are kept until you explicitly apply a change.</HelpTip>
+      </HelpRow>
+      <div class="gameContainerInputs">
+        {#each [{ key: 'printerBedWidth', label: 'Width' }, { key: 'printerBedDepth', label: 'Depth' }, { key: 'printerBedMargin', label: 'Margin' }] as field}
+          <FormControl label={field.label} name={field.key}>
+            {#snippet input({ inputProps })}
+              <Input {...inputProps} type="number" min="0" step="0.1"
+                value={globalSettings[field.key as 'printerBedWidth' | 'printerBedDepth' | 'printerBedMargin'] ?? ''}
+                placeholder={field.key === 'printerBedMargin' ? '0' : 'Not set'}
+                onchange={(e) => {
+                  const raw = e.currentTarget.value.trim();
+                  onGlobalSettingsChange({ [field.key]: raw ? Number(raw) : field.key === 'printerBedMargin' ? 0 : null });
+                }} />
+            {/snippet}
+            {#snippet end()}mm{/snippet}
+          </FormControl>
+        {/each}
+      </div>
     </section>
 
     {#if onResetProject}

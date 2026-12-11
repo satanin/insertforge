@@ -299,6 +299,10 @@ export interface Box {
 
 // Project-level global settings (used as defaults and shown even without counter trays)
 export interface GlobalSettings {
+  /** Optional printer limits; absent in historical insert projects. */
+  printerBedWidth?: number | null;
+  printerBedDepth?: number | null;
+  printerBedMargin?: number;
   gameContainerWidth: number;
   gameContainerDepth: number;
   gameContainerHeight: number | null;

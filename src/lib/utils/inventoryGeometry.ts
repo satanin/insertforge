@@ -1,9 +1,21 @@
 import { defaultMiniatureSocketRackParams, normalizeMiniatureSocketRackParams } from '$lib/models/miniatureSocketRack';
 import { validateDiceTray } from '$lib/models/diceTray';
 import type { CupLayoutNode } from '$lib/types/cupLayout';
-import type { InventoryAssignment, InventoryGroup, Project, Tray } from '$lib/types/project';
+import type { CounterTray, InventoryAssignment, InventoryGroup, Project, Tray } from '$lib/types/project';
 import type { InventoryTarget } from './inventory';
 import { missingMeasurements } from './inventory';
+
+/** Direct stack edits release inventory; adding manual content never reserves extra stock. */
+export function releaseRemovedCounterContent(tray: CounterTray): void {
+  if (!tray.inventoryAssignments) return;
+  tray.inventoryAssignments = tray.inventoryAssignments.flatMap(assignment => {
+    const shapeId = `inventory-shape-${tray.id}-${assignment.groupId}-${assignment.revision}`;
+    const stacks = assignment.loading === 'edge' ? tray.params.edgeLoadedStacks : tray.params.topLoadedStacks;
+    const remaining = stacks.reduce((sum, [id, count]) => sum + (id === shapeId ? count : 0), 0);
+    const quantity = Math.min(assignment.quantity, remaining);
+    return quantity > 0 ? [{ ...assignment, quantity }] : [];
+  });
+}
 
 /** Applied definitions are immutable snapshots: editing inventory must not resize other pieces. */
 export function applyInventoryGeometry(

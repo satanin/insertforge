@@ -21,6 +21,41 @@ const params = {
 };
 
 describe('fixed Counter Tray dimensions', () => {
+  it('uses one row at 30mm depth instead of rejecting a valid 25.1mm token layout', () => {
+    const tokens = [{ ...shapes[0], width: 25.1, length: 25.1, thickness: 2.15 }];
+    const stacked = {
+      ...defaultParams,
+      topLoadedStacks: Array.from({ length: 4 }, (_, i) => ['token', 5, `Group ${i}`] as [string, number, string]),
+      edgeLoadedStacks: [],
+      trayDepthOverride: 30
+    };
+    expect(getCounterRequiredDimensions({ ...stacked, trayDepthOverride: 0 }, tokens).depth).toBeCloseTo(57.4);
+    const required = getCounterRequiredDimensions(stacked, tokens);
+    expect(required.depth).toBeCloseTo(29.7);
+    expect(() => assertCounterTrayBounds(stacked, tokens)).not.toThrow();
+    const positions = getCounterPositions(stacked, tokens);
+    expect(positions).toHaveLength(4);
+    expect(positions.every((p) => p.rowAssignment === 'front')).toBe(true);
+    expect(new Set(positions.map((p) => p.y)).size).toBe(1);
+    const body = createCounterTray(stacked, tokens, undefined, undefined, undefined, false);
+    const [min, max] = jscad.measurements.measureBoundingBox(body);
+    expect(max[1] - min[1]).toBeCloseTo(30);
+    expect(max[0] - min[0]).toBeCloseTo(getCounterTrayDimensions(stacked, tokens).width);
+    expect(() => assertCounterTrayBounds({ ...stacked, trayWidthOverride: required.width - 1 }, tokens)).toThrow(
+      'Width:'
+    );
+  });
+  it('still rejects an individual token when walls and clearance cannot fit the fixed depth', () => {
+    const tooLarge = [{ ...shapes[0], width: 27, length: 27 }];
+    const tooShallow = {
+      ...defaultParams,
+      topLoadedStacks: [['token', 5] as [string, number]],
+      edgeLoadedStacks: [],
+      trayDepthOverride: 30
+    };
+    expect(() => assertCounterTrayBounds(tooShallow, tooLarge)).toThrow('Depth:');
+    expect(() => createCounterTray(tooShallow, tooLarge)).toThrow('fixed exterior');
+  });
   it('uses the exact exterior in dimensions, geometry and previews, overriding layer height and spacers', () => {
     expect(getCounterTrayDimensions(params, shapes)).toEqual({ width: 100, depth: 90, height: 30 });
     const body = createCounterTray(params, shapes, undefined, 80, 10, false);

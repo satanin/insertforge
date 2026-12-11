@@ -5,6 +5,7 @@
    * Internal positioning is relative to the layer's local origin.
    */
   import { T } from '@threlte/core';
+  import { layoutRotation } from '$lib/utils/layoutRotation';
   import { Text, type IntersectionEvent } from '@threlte/extras';
   import * as THREE from 'three';
   import BoxAssembly from './BoxAssembly.svelte';
@@ -646,7 +647,6 @@
   {@const boxData = boxGeometryById.get(boxPlacement.box.id)}
   {@const boxHeight = boxPlacement.dimensions.height}
   {@const boxBaseHeight = boxPlacement.baseHeight ?? 0}
-  {@const isRotated = boxPlacement.rotation === 90 || boxPlacement.rotation === 270}
   {@const itemCenterX = boxPlacement.x + boxPlacement.dimensions.width / 2}
   {@const itemCenterZ = boxPlacement.y + boxPlacement.dimensions.depth / 2}
   {@const explosion = calculateExplosionOffset(
@@ -661,7 +661,7 @@
   {@const overlaySides = getDimensionOverlaySides(baseX, baseZ, boxPlacement.dimensions.width, boxPlacement.dimensions.depth)}
 
   <!-- Group for entire box assembly - rotation applied to group -->
-  <T.Group position.x={baseX} position.y={boxBaseHeight} position.z={baseZ} rotation.y={isRotated ? Math.PI / 2 : 0}>
+  <T.Group position.x={baseX} position.y={boxBaseHeight} position.z={baseZ} rotation.y={boxPlacement.rotation * Math.PI / 180}>
     {#if boxData}
       <BoxAssembly
         boxGeometry={boxData.boxGeometry}
@@ -742,7 +742,6 @@
 {#each boardPlacements as boardPlacement (boardPlacement.board.id)}
   {@const boardHeight = boardPlacement.dimensions.height}
   {@const boardBaseHeight = boardPlacement.baseHeight ?? 0}
-  {@const isRotated = boardPlacement.rotation === 90 || boardPlacement.rotation === 270}
   {@const itemCenterX = boardPlacement.x + boardPlacement.dimensions.width / 2}
   {@const itemCenterZ = boardPlacement.y + boardPlacement.dimensions.depth / 2}
   {@const explosion = calculateExplosionOffset(
@@ -823,7 +822,7 @@
       : 0}
   {@const showFullLayeredBox = !layeredBoxGeometry || !isSelectedLayeredBox || selectionType === 'layeredBox'}
 
-  <T.Group position.x={baseX} position.y={boardBaseHeight} position.z={baseZ} rotation.y={isRotated ? Math.PI / 2 : 0}>
+  <T.Group position.x={baseX} position.y={boardBaseHeight} position.z={baseZ} rotation.y={boardPlacement.rotation * Math.PI / 180}>
     {#if !layeredBoxGeometry}
       <T.Mesh position.y={boardHeight / 2}>
         <T.BoxGeometry args={[boardPlacement.board.width, boardHeight, boardPlacement.board.depth]} />
@@ -1075,7 +1074,7 @@
   {@const trayHeight = trayPlacement.dimensions.height}
   {@const trayBaseHeight = trayPlacement.baseHeight ?? 0}
   {@const trayColor = trayPlacement.tray.color || TRAY_COLORS[0]}
-  {@const isRotated = trayPlacement.rotation === 90 || trayPlacement.rotation === 270}
+  {@const turn = layoutRotation(trayPlacement.rotation, trayPlacement.dimensions.width, trayPlacement.dimensions.depth)}
   {@const itemCenterX = trayPlacement.x + trayPlacement.dimensions.width / 2}
   {@const itemCenterZ = trayPlacement.y + trayPlacement.dimensions.depth / 2}
   {@const explosion = calculateExplosionOffset(
@@ -1085,12 +1084,12 @@
     gameContainerDepth,
     horizontalExplosion
   )}
-  {@const baseX = layerOffsetX + trayPlacement.x + (isRotated ? trayPlacement.dimensions.width : 0) + explosion.offsetX}
-  {@const baseZ = layerOffsetZ - trayPlacement.y - explosion.offsetZ}
+  {@const baseX = layerOffsetX + trayPlacement.x + turn.x + explosion.offsetX}
+  {@const baseZ = layerOffsetZ - trayPlacement.y + turn.z - explosion.offsetZ}
 
   {#if looseTrayGeom}
     <!-- Render actual tray geometry -->
-    <T.Group position.x={baseX} position.y={trayBaseHeight} position.z={baseZ} rotation.y={isRotated ? Math.PI / 2 : 0}>
+    <T.Group position.x={baseX} position.y={trayBaseHeight} position.z={baseZ} rotation.y={turn.angle}>
       <TrayInBox
         geometry={looseTrayGeom.geometry}
         color={getTrayColor(trayPlacement.tray.id, trayColor)}
@@ -1114,7 +1113,6 @@
       position.x={fallbackX}
       position.y={trayBaseHeight + trayHeight / 2}
       position.z={fallbackZ}
-      rotation.y={isRotated ? Math.PI / 2 : 0}
     >
       <T.BoxGeometry args={[trayPlacement.dimensions.width, trayHeight, trayPlacement.dimensions.depth]} />
       <T.MeshStandardMaterial color={trayColor} roughness={0.5} metalness={0.1} />

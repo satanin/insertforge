@@ -218,7 +218,7 @@ function migrateCounterTrayParams(
   params: CounterTrayParams & LegacyTrayParams,
   shapeIdMapping: Map<string, string>
 ): CounterTrayParams {
-  const migrated = { ...defaultParams, ...params, outerCornerRadius: params.outerCornerRadius ?? 0 };
+  const migrated = { ...defaultParams, ...params, topStackOrder: params.topStackOrder ?? 'size', outerCornerRadius: params.outerCornerRadius ?? 0 };
 
   // Handle migration from old 'stacks' field to 'topLoadedStacks'
   if (params.stacks && !params.topLoadedStacks) {

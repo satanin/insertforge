@@ -3,10 +3,7 @@ import type { CounterTrayParams } from '$lib/models/counterTray';
 import type { CounterShape } from '$lib/types/project';
 
 export function getCounterRequiredDimensions(params: CounterTrayParams, shapes: CounterShape[]) {
-  return getCounterTrayDimensions(
-    { ...params, trayWidthOverride: 0, trayDepthOverride: 0, trayHeightOverride: 0 },
-    shapes
-  );
+  return getCounterTrayDimensions(params, shapes, false);
 }
 
 export function assertCounterTrayBounds(params: CounterTrayParams, shapes: CounterShape[]) {

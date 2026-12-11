@@ -9,7 +9,7 @@
   import { getTrayDimensions } from '$lib/models/box';
   import { getCounterShapes, getProject, moveCounterContentToNewTray } from '$lib/stores/project.svelte';
   import { getCounterRequiredDimensions } from '$lib/utils/counterTrayBounds';
-  import { fitCounterStacksToProject } from '$lib/utils/counterStackHeight';
+  import { fitCounterEdit, fitCounterStacksToProject, isCounterContentReduction } from '$lib/utils/counterStackHeight';
   import { DEFAULT_SHAPE_IDS } from '$lib/models/counterTray';
 
   interface Props {
@@ -63,12 +63,15 @@
   ] as const;
   function moveRejectedContent() {
     if (!rejectedParams) return;
-    fitError = moveCounterContentToNewTray(tray.id, rejectedParams) ?? '';
+    fitError = moveCounterContentToNewTray(tray.id, rejectedParams, undefined, notice => addToast({ data: { title: 'Token content applied', body: notice, type: 'info' } })) ?? '';
     if (!fitError) rejectedParams = null;
   }
   const stackHeightStatus = $derived.by(() => {
-    try { return { message: fitCounterStacksToProject(getProject(), tray.id, tray.params).message, error: '' }; }
-    catch (error) { return { message: '', error: error instanceof Error ? error.message : 'Token stacks exceed the height limit.' }; }
+    try {
+      const fitted = fitCounterStacksToProject(getProject(), tray.id, tray.params);
+      return { message: fitted.warning && fitted.params === tray.params ? '' : fitted.message, error: '', warning: fitted.warning ? fitted.message : '' };
+    }
+    catch (error) { return { message: '', error: error instanceof Error ? error.message : 'Token stacks exceed the height limit.', warning: '' }; }
   });
 
   // Compute minimum tray width for display
@@ -101,13 +104,13 @@
   }
 
   function updateParam<K extends keyof CounterTrayParams>(key: K, value: CounterTrayParams[K]) {
-    submitParams({ ...tray.params, [key]: value });
+    submitParams({ ...tray.params, [key]: value, ...(key === 'topStackOrder' ? { topRowSplit: undefined } : {}) });
   }
 
   function submitParams(nextParams: CounterTrayParams) {
     let heightNotice = '';
     try {
-      const fitted = fitCounterStacksToProject(getProject(), tray.id, nextParams);
+      const fitted = fitCounterEdit(getProject(), tray.id, tray.params, nextParams);
       nextParams = fitted.params;
       heightNotice = fitted.message;
     } catch (error) {
@@ -116,7 +119,7 @@
       addToast({ data: { title: 'Token stacks do not fit', body: error instanceof Error ? error.message : 'Cannot fit token stacks.', type: 'danger' } });
       return;
     }
-    if (nextParams.trayWidthOverride > 0) {
+    if (nextParams.trayWidthOverride > 0 && !isCounterContentReduction(tray.params, nextParams)) {
       const currentMinWidth = getTrayDimensions({ ...tray.params, trayWidthOverride: 0 }, getCounterShapes()).width;
       const minWidth = getTrayDimensions({ ...nextParams, trayWidthOverride: 0 }, getCounterShapes()).width;
       const currentOverflow =
@@ -140,7 +143,7 @@
     onUpdateParams(nextParams);
     rejectedParams = null;
     fitError = '';
-    if (heightNotice) addToast({ data: { title: 'Token stacks divided', body: heightNotice, type: 'info' } });
+    if (heightNotice) addToast({ data: { title: 'Token tray updated', body: heightNotice, type: 'info' } });
   }
 
   // Drag handlers
@@ -249,7 +252,7 @@
     <p>{fitError}</p>
     <div class="formGrid">
       <Button size="sm" onclick={() => { rejectedParams = null; fitError = ''; }}>Cancel change</Button>
-      {#if loose}<Button size="sm" onclick={moveRejectedContent}>Move excess to new token tray</Button>{/if}
+      {#if loose}<Button size="sm" onclick={moveRejectedContent}>Split content into two trays</Button>{/if}
     </div>
   </div>
 {/if}
@@ -260,10 +263,23 @@
     <EditorSection title="Content · top-loaded stacks">
       <section class="section">
         <h3 class="sectionTitle">Top-Loaded Stacks</h3>
+        <FormControl label="Stack order" name="topStackOrder">
+          {#snippet input({ inputProps })}
+            <Select {...inputProps} selected={[tray.params.topStackOrder ?? 'size']}
+              options={[{ value: 'list', label: 'List order' }, { value: 'size', label: 'Optimise by size' }]}
+              onSelectedChange={(selected) => updateParam('topStackOrder', selected[0] as 'list' | 'size')} />
+          {/snippet}
+        </FormControl>
         {#if stackHeightStatus.message}
-          <Button size="sm" style="width: 100%;" onclick={() => submitParams(tray.params)}>Fit stacks to project height</Button>
+          <Button size="sm" style="width: 100%;" onclick={() => submitParams(tray.params)}>Fit stacks to available space</Button>
         {/if}
-        {#if stackHeightStatus.error}<p role="alert">{stackHeightStatus.error}</p>{/if}
+        {#if stackHeightStatus.error}
+          <p role="alert">{stackHeightStatus.error}</p>
+          {#if loose && !rejectedParams}
+            <Button size="sm" style="width: 100%;" onclick={() => { rejectedParams = tray.params; moveRejectedContent(); }}>Split content into two trays</Button>
+          {/if}
+        {/if}
+        {#if stackHeightStatus.warning}<p class="warningText" role="alert">{stackHeightStatus.warning}</p>{/if}
         <Spacer size="0.5rem" />
         <div class="stackList">
           {#each tray.params.topLoadedStacks as stack, index (index)}

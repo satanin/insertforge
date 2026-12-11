@@ -4,6 +4,7 @@
    * Shows boxes and loose trays at their working positions with selection and snap guides.
    */
   import { T } from '@threlte/core';
+  import { layoutRotation } from '$lib/utils/layoutRotation';
   import { interactivity, type IntersectionEvent } from '@threlte/extras';
   import * as THREE from 'three';
   import { onDestroy } from 'svelte';
@@ -331,12 +332,11 @@
   {@const originalWidth = boxPlacement.originalWidth}
   {@const originalDepth = boxPlacement.originalDepth}
   {@const baseHeight = getEditorBoxBaseHeight(boxPlacement)}
-  {@const isRotated = boxPlacement.rotation === 90 || boxPlacement.rotation === 270}
   {@const isSelected = selectedItemId === boxPlacement.boxId && selectedItemType === 'box'}
   {@const baseX = layerOffsetX + boxPlacement.x + dims.width / 2}
   {@const baseZ = layerOffsetZ - boxPlacement.y - dims.depth / 2}
 
-  <T.Group position.x={baseX} position.y={baseHeight} position.z={baseZ} rotation.y={isRotated ? Math.PI / 2 : 0}>
+  <T.Group position.x={baseX} position.y={baseHeight} position.z={baseZ} rotation.y={boxPlacement.rotation * Math.PI / 180}>
     {#if boxData}
       <BoxAssembly
         boxGeometry={boxData.boxGeometry}
@@ -396,13 +396,13 @@
   {@const looseTrayGeom = looseTrayGeometryById.get(trayPlacement.trayId)}
   {@const dims = getEffectiveLooseTrayDimensions(trayPlacement)}
   {@const baseHeight = getEditorLooseTrayBaseHeight(trayPlacement)}
-  {@const isRotated = trayPlacement.rotation === 90 || trayPlacement.rotation === 270}
+  {@const turn = layoutRotation(trayPlacement.rotation, dims.width, dims.depth)}
   {@const isSelected = selectedItemId === trayPlacement.trayId && selectedItemType === 'looseTray'}
   {@const isHovered = hoveredItemId === trayPlacement.trayId}
-  {@const baseX = layerOffsetX + trayPlacement.x + (isRotated ? dims.width : 0)}
-  {@const baseZ = layerOffsetZ - trayPlacement.y}
+  {@const baseX = layerOffsetX + trayPlacement.x + turn.x}
+  {@const baseZ = layerOffsetZ - trayPlacement.y + turn.z}
 
-  <T.Group position.x={baseX} position.y={baseHeight} position.z={baseZ} rotation.y={isRotated ? Math.PI / 2 : 0}>
+  <T.Group position.x={baseX} position.y={baseHeight} position.z={baseZ} rotation.y={turn.angle}>
     {#if looseTrayGeom}
       <!-- Render tray geometry directly with emissive highlighting -->
       <T.Mesh geometry={looseTrayGeom.geometry} rotation.x={-Math.PI / 2}>
@@ -418,8 +418,8 @@
       </T.Mesh>
     {:else}
       <!-- Fallback: simple box geometry -->
-      <T.Mesh position.y={trayPlacement.height / 2}>
-        <T.BoxGeometry args={[dims.width, trayPlacement.height, dims.depth]} />
+      <T.Mesh position.x={trayPlacement.originalWidth / 2} position.y={trayPlacement.height / 2} position.z={-trayPlacement.originalDepth / 2}>
+        <T.BoxGeometry args={[trayPlacement.originalWidth, trayPlacement.height, trayPlacement.originalDepth]} />
         <T.MeshStandardMaterial
           color={isSelected ? '#ffffff' : trayPlacement.color}
           emissive={isSelected ? '#2060c0' : isHovered ? '#404040' : '#000000'}
@@ -472,14 +472,13 @@
 {#each workingBoardPlacements as boardPlacement (boardPlacement.boardId)}
   {@const dims = getEffectiveBoardDimensions(boardPlacement)}
   {@const baseHeight = getEditorBoardBaseHeight(boardPlacement)}
-  {@const isRotated = boardPlacement.rotation === 90 || boardPlacement.rotation === 270}
   {@const isSelected = selectedItemId === boardPlacement.boardId && selectedItemType === 'board'}
   {@const isHovered = hoveredItemId === boardPlacement.boardId}
   {@const layeredBoxGeometry = layeredBoxByProxyBoardId.get(boardPlacement.boardId)}
   {@const baseX = layerOffsetX + boardPlacement.x + dims.width / 2}
   {@const baseZ = layerOffsetZ - boardPlacement.y - dims.depth / 2}
 
-  <T.Group position.x={baseX} position.y={baseHeight} position.z={baseZ} rotation.y={isRotated ? Math.PI / 2 : 0}>
+  <T.Group position.x={baseX} position.y={baseHeight} position.z={baseZ} rotation.y={boardPlacement.rotation * Math.PI / 180}>
     {#if layeredBoxGeometry}
       <BoxAssembly
         boxGeometry={layeredBoxGeometry.shellGeometry}

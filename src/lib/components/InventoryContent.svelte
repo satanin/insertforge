@@ -24,7 +24,7 @@
   const looseCounter = $derived(project.layers.some(l => l.looseTrays.some(t => t.id === targetId && t.type === 'counter')));
   function moveExcess() {
     if (!rejectedContent) return;
-    error = moveCounterContentToNewTray(targetId, undefined, rejectedContent) ?? '';
+    error = moveCounterContentToNewTray(targetId, undefined, rejectedContent, notice => { message = notice; }) ?? '';
     if (!error) { rejectedContent = null; editing = false; }
   }
   const stale = $derived(
@@ -150,7 +150,7 @@
           Selected card groups share one slot and must have identical card dimensions.
         </small>
       {:else if target.type === 'cardDivider' || target.type === 'cardWell' || target.type === 'counter'}<small>
-          One compartment / stack per group.
+          One compartment / stack per group.{#if target.type === 'counter'} Stacks may be divided to fit the available height.{/if}
         </small>{/if}
       <div class="buttons">
         <button onclick={() => apply()}>Apply content</button>
@@ -161,10 +161,13 @@
     {#if rejectedContent && looseCounter}
       <div class="buttons">
         <button onclick={() => { rejectedContent = null; error = ''; editing = false; }}>Cancel change</button>
-        <button onclick={moveExcess}>Move excess to new token tray</button>
+        <button onclick={moveExcess}>Split content into two trays</button>
       </div>
     {/if}
-    {#if message}<small role="status">{message}</small>{/if}
+    {#if message}
+      {#if message.includes('Layer space warning:')}<p class="warning" role="alert">{message}</p>
+      {:else}<small role="status">{message}</small>{/if}
+    {/if}
   </section>
 {/if}
 

@@ -2,6 +2,7 @@ import type { CounterBaseShape, CounterShape } from '$lib/types/project';
 import jscad from '@jscad/modeling';
 import { FLOOR_TEXT_CURVE_SEGMENTS, getSafeEmbossDepth } from './emboss';
 import { createOuterBody } from './outerCorners';
+import { chooseCounterTopRows, orderCounterTopStacks } from './counterRows';
 import { vectorTextWithAccents } from './vectorTextWithAccents';
 
 const { cuboid, cylinder, sphere, circle, rectangle, roundedRectangle } = jscad.primitives;
@@ -42,6 +43,8 @@ export interface CounterTrayParams {
   trayWidthOverride: number;
   trayDepthOverride?: number;
   trayHeightOverride?: number;
+  topStackOrder?: 'list' | 'size'; // Missing preserves the historical size ordering
+  topRowSplit?: number; // Resolved automatic layout: consecutive front-row stack count
   topLoadedStacks: TopLoadedStackDef[];
   edgeLoadedStacks: EdgeLoadedStackDef[];
   gameContainerWidth: number;
@@ -84,6 +87,7 @@ export const defaultParams: CounterTrayParams = {
   cutoutRatio: 0.35,
   cutoutMax: 12,
   trayWidthOverride: 0,
+  topStackOrder: 'list',
   topLoadedStacks: [
     [DEFAULT_SHAPE_IDS.square, 12],
     [DEFAULT_SHAPE_IDS.hex, 10],
@@ -419,16 +423,7 @@ export function getCounterPositions(
     label?: string;
   }
 
-  // Sort top-loaded stacks by area (largest first for better packing)
-  const sortedStacks = stacks
-    ? [...stacks]
-        .map((s, i) => ({ stack: s, originalIndex: i }))
-        .sort((a, b) => {
-          const areaA = getPocketWidth(a.stack[0]) * getPocketLength(a.stack[0]);
-          const areaB = getPocketWidth(b.stack[0]) * getPocketLength(b.stack[0]);
-          return areaB - areaA; // Largest first
-        })
-    : [];
+  const sortedStacks = orderCounterTopStacks(params, getPocketWidth, getPocketLength);
 
   const topLoadedPlacements: TopLoadedPlacement[] = [];
 
@@ -534,15 +529,17 @@ export function getCounterPositions(
   const edgeLoadedEndX = crosswiseSlots.length > 0 ? crosswiseX : Math.max(frontRowX, backRowX);
   let topLoadedFrontX = edgeLoadedSlots.length > 0 ? edgeLoadedEndX : wallThickness;
   let topLoadedBackX = edgeLoadedSlots.length > 0 ? edgeLoadedEndX : wallThickness;
+  const topRows = chooseCounterTopRows(params, sortedStacks.map(({ stack }) => ({ width: getPocketWidth(stack[0]), depth: getPocketLength(stack[0]) })),
+    { frontX: topLoadedFrontX, backX: topLoadedBackX, frontDepth: effectiveFrontRowDepth, backDepth: effectiveBackRowDepth });
 
   // Greedy bin-packing for top-loaded stacks
-  for (const { stack, originalIndex } of sortedStacks) {
+  for (const [rowIndex, { stack, originalIndex }] of sortedStacks.entries()) {
     const [shapeRef, count, label] = stack;
     const pw = getPocketWidth(shapeRef);
     const pl = getPocketLength(shapeRef);
 
     // Assign to row with less current X (greedy approach)
-    if (topLoadedFrontX <= topLoadedBackX) {
+    if (topRows[rowIndex] === 'front') {
       topLoadedPlacements.push({
         shapeRef,
         count,
@@ -977,16 +974,7 @@ export function createCounterTray(
     label?: string;
   }
 
-  // Sort top-loaded stacks by area (largest first for better packing)
-  const sortedStacks = stacks
-    ? [...stacks]
-        .map((s, i) => ({ stack: s, originalIndex: i }))
-        .sort((a, b) => {
-          const areaA = getPocketWidth(a.stack[0]) * getPocketLength(a.stack[0]);
-          const areaB = getPocketWidth(b.stack[0]) * getPocketLength(b.stack[0]);
-          return areaB - areaA; // Largest first
-        })
-    : [];
+  const sortedStacks = orderCounterTopStacks(params, getPocketWidth, getPocketLength);
 
   const topLoadedPlacements: TopLoadedPlacement[] = [];
 
@@ -1122,13 +1110,15 @@ export function createCounterTray(
   let topLoadedBackX = edgeLoadedSlots.length > 0 ? edgeLoadedEndX : wallThickness;
 
   // Greedy bin-packing for top-loaded stacks
-  for (const { stack, originalIndex } of sortedStacks) {
+  const topRows = chooseCounterTopRows(params, sortedStacks.map(({ stack }) => ({ width: getPocketWidth(stack[0]), depth: getPocketLength(stack[0]) })),
+    { frontX: topLoadedFrontX, backX: topLoadedBackX, frontDepth: effectiveFrontRowDepth, backDepth: effectiveBackRowDepth });
+  for (const [rowIndex, { stack, originalIndex }] of sortedStacks.entries()) {
     const [shapeRef, count, label] = stack;
     const pw = getPocketWidth(shapeRef);
     const pl = getPocketLength(shapeRef);
 
     // Assign to row with less current X (greedy approach)
-    if (topLoadedFrontX <= topLoadedBackX) {
+    if (topRows[rowIndex] === 'front') {
       topLoadedPlacements.push({
         shapeRef,
         count,

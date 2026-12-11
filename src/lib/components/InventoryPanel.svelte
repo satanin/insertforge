@@ -23,6 +23,15 @@
   let error = $state('');
   const project = $derived(getProject());
   const groups = $derived(project.inventory ?? []);
+  let assignmentFilter = $state<'all' | 'pending' | 'complete'>('all');
+  const assignmentCounts = $derived(new Map(groups.map(group => [
+    group.id, groupAssignments(project, group.id).reduce((sum, assignment) => sum + assignment.quantity, 0)
+  ])));
+  const visibleGroups = $derived(groups.filter(group => {
+    const assigned = assignmentCounts.get(group.id) ?? 0;
+    return assignmentFilter === 'all' || (assignmentFilter === 'pending' ? assigned < group.quantity : assigned >= group.quantity);
+  }));
+  const pendingCount = $derived(groups.filter(group => (assignmentCounts.get(group.id) ?? 0) < group.quantity).length);
   const sizes = $derived(
     project.cardSizes.filter((s) => !s.id.startsWith('inventory-') && !s.name.endsWith(' Premium'))
   );
@@ -79,6 +88,7 @@
     input.value = String(g[key] ?? '');
   }
   async function add(kind: InventoryKind, source?: string) {
+    assignmentFilter = 'all';
     const group = addInventoryGroup(kind, source);
     error = '';
     await tick();
@@ -151,6 +161,17 @@
     <small>Saved automatically in this project</small>
   </div>
   <div class="inventoryBody">
+    <div class="assignmentFilter">
+      <label>
+        Assignment status
+        <select bind:value={assignmentFilter}>
+          <option value="all">All components ({groups.length})</option>
+          <option value="pending">Still to assign ({pendingCount})</option>
+          <option value="complete">Fully assigned ({groups.length - pendingCount})</option>
+        </select>
+      </label>
+      <span aria-live="polite">{visibleGroups.length} / {groups.length} groups</span>
+    </div>
     <div class="inventoryRows">
       <div class="inventoryRow headings" aria-hidden="true">
         <span>Type</span>
@@ -160,10 +181,10 @@
         <span>Assigned to</span>
         <span>Actions</span>
       </div>
-      {#each groups as group (group.id)}
+      {#each visibleGroups as group (group.id)}
         {@const assignments = groupAssignments(project, group.id)}
         {@const assigned = assignments.reduce((n, a) => n + a.quantity, 0)}
-        <div class="inventoryRow" data-group={group.id}>
+        <div class="inventoryRow" class:fullyAssigned={assigned >= group.quantity} class:partlyAssigned={assigned > 0 && assigned < group.quantity} data-group={group.id}>
           <label class="typeField">
             <span class="mobileLabel">Type</span>
             <select
@@ -340,6 +361,7 @@
             </div>
           </div>
           <div class="assignments">
+            <span class="assignmentStatus">{assigned >= group.quantity ? 'Fully assigned' : assigned > 0 ? 'Partially assigned' : 'Not assigned'}</span>
             <strong>{assigned} / {group.quantity}</strong>
             <small>{group.quantity - assigned} unassigned</small>
             {#each assignments as assignment (assignment.targetId)}<div class="assignment">
@@ -354,7 +376,7 @@
             </button>
           </div>
         </div>
-      {:else}<p class="empty">Add your first group of components. You can leave measurements pending.</p>{/each}
+      {:else}<p class="empty">{groups.length ? 'No components match this assignment status.' : 'Add your first group of components. You can leave measurements pending.'}</p>{/each}
     </div>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </div>
@@ -410,6 +432,32 @@
     border-bottom: var(--borderThin);
     align-items: start;
   }
+  .inventoryRow.fullyAssigned {
+    background: color-mix(in srgb, var(--ui-accent, var(--fg)) 9%, transparent);
+    box-shadow: inset 3px 0 var(--ui-accent, var(--fg));
+  }
+  .inventoryRow.partlyAssigned {
+    background: var(--ui-warning-bg, var(--contrastLower));
+    box-shadow: inset 3px 0 var(--ui-warning-text, var(--fgMuted));
+  }
+  .inventoryRow:not(.headings) {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+  }
+  .assignmentStatus {
+    display: block;
+    font-weight: 600;
+    font-size: inherit;
+  }
+  .assignmentFilter {
+    display: flex;
+    align-items: end;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.75rem 0;
+  }
+  .assignmentFilter label { flex: 1; max-width: 24rem; }
+  .assignmentFilter > span { color: var(--fgMuted); padding-bottom: 0.5rem; }
   .headings {
     position: sticky;
     top: 0;

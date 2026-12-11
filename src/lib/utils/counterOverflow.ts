@@ -1,8 +1,7 @@
 import type { CounterTrayParams, EdgeLoadedStackDef, TopLoadedStackDef } from '$lib/models/counterTray';
-import { arrangeLayerContents } from '$lib/models/layer';
 import type { CounterTray, InventoryAssignment, Project } from '$lib/types/project';
 import { fitCounterStacksToProject } from './counterStackHeight';
-import { getProjectCardSizes } from './projectCards';
+import { applyCounterSpacePlacement } from './counterTraySpace';
 
 /** Preview a transfer on an isolated project; callers commit only after all checks pass. */
 export function distributeCounterOverflow(
@@ -83,12 +82,13 @@ export function distributeCounterOverflow(
     }
   };
   source.params = accepted;
+  const fittedSource = fitCounterStacksToProject(project, sourceId, source.params);
+  source.params = fittedSource.params;
+  applyCounterSpacePlacement(project, sourceId, fittedSource);
   layer.looseTrays.push(destination);
-  destination.params = fitCounterStacksToProject(
-    { ...project, layers: project.layers.map((l) => (l.id === layer.id ? { ...l, manualLayout: undefined } : l)) },
-    newId,
-    destination.params
-  ).params;
+  const fittedDestination = fitCounterStacksToProject(project, newId, destination.params);
+  destination.params = fittedDestination.params;
+  applyCounterSpacePlacement(project, newId, fittedDestination);
   const content = assignments ?? source.inventoryAssignments ?? [];
   if (content.length) {
     // Each destination owns its snapshots so it can later be reapplied or split again.
@@ -141,64 +141,5 @@ export function distributeCounterOverflow(
     source.inventoryAssignments = sourceAssignments;
     destination.inventoryAssignments = destinationAssignments;
   }
-  const settings = project.globalSettings ?? {
-    gameContainerWidth: desired.gameContainerWidth,
-    gameContainerDepth: desired.gameContainerDepth
-  };
-  const options = { ...settings, cardSizes: getProjectCardSizes(project), counterShapes: project.counterShapes };
-  if (layer.manualLayout) {
-    const existing = arrangeLayerContents(layer, options);
-    const probe = arrangeLayerContents(
-      { ...layer, manualLayout: undefined, looseTrays: [destination], boxes: [], boards: [], layeredBoxes: [] },
-      options
-    ).looseTrays[0];
-    if (!probe) throw new Error('The new token tray cannot be placed.');
-    const occupied = [...existing.boxes, ...existing.looseTrays];
-    let placed = false;
-    for (const rotation of [0, 90] as const) {
-      const width = rotation ? probe.dimensions.depth : probe.dimensions.width;
-      const depth = rotation ? probe.dimensions.width : probe.dimensions.depth;
-      for (const x of [0, ...occupied.map((p) => p.x + p.dimensions.width + 2)]) {
-        for (const y of [0, ...occupied.map((p) => p.y + p.dimensions.depth + 2)]) {
-          if (
-            x + width > settings.gameContainerWidth ||
-            y + depth > settings.gameContainerDepth ||
-            occupied.some(
-              (p) => x < p.x + p.dimensions.width && x + width > p.x && y < p.y + p.dimensions.depth && y + depth > p.y
-            )
-          )
-            continue;
-          layer.manualLayout.looseTrays.push({ trayId: newId, x, y, rotation });
-          placed = true;
-          break;
-        }
-        if (placed) break;
-      }
-      if (placed) break;
-    }
-    if (!placed)
-      throw new Error('There is no free space for another token tray in this layer. Adjust the layout first.');
-  }
-  const layout = arrangeLayerContents(layer, options);
-  const pieces = [...layout.boxes, ...layout.looseTrays];
-  for (const id of [sourceId, newId]) {
-    const p = layout.looseTrays.find((p) => p.tray.id === id);
-    if (
-      !p ||
-      p.x < 0 ||
-      p.y < 0 ||
-      p.x + p.dimensions.width > settings.gameContainerWidth + 1e-6 ||
-      p.y + p.dimensions.depth > settings.gameContainerDepth + 1e-6 ||
-      pieces.some(
-        (other) =>
-          other !== p &&
-          p.x < other.x + other.dimensions.width - 1e-6 &&
-          p.x + p.dimensions.width > other.x + 1e-6 &&
-          p.y < other.y + other.dimensions.depth - 1e-6 &&
-          p.y + p.dimensions.depth > other.y + 1e-6
-      )
-    )
-      throw new Error('The two trays do not fit in this layer without overlap. Adjust the layout first.');
-  }
-  return destination;
+  return { destination, message: [fittedSource.message, fittedDestination.message].filter(Boolean).join(' ') };
 }

@@ -9,6 +9,7 @@ import { getCardDividerTrayDimensions } from './cardDividerTray';
 import { getCardDrawTrayDimensions } from './cardTray';
 import { getCardWellTrayDimensions } from './cardWellTray';
 import type { CounterTrayParams } from './counterTray';
+import { chooseCounterTopRows, orderCounterTopStacks } from './counterRows';
 import { getCupTrayDimensions } from './cupTray';
 import { createHoneycombUnion, defaultHoneycombParams } from './honeycomb';
 import { getMiniatureRackDimensions } from './miniatureRack';
@@ -92,7 +93,8 @@ export function getTrayDimensionsForTray(
 // Calculate counter tray dimensions from params (same logic as counterTray.ts)
 export function getCounterTrayDimensions(
   params: CounterTrayParams,
-  counterShapes: CounterShape[] = []
+  counterShapes: CounterShape[] = [],
+  respectOverrides = true
 ): TrayDimensions {
   const {
     clearance,
@@ -267,14 +269,7 @@ export function getCounterTrayDimensions(
     xPosition: number;
   }
 
-  // Sort top-loaded stacks by area (largest first for better packing)
-  const sortedStacks = [...stacks]
-    .map((s, i) => ({ stack: s, originalIndex: i }))
-    .sort((a, b) => {
-      const areaA = getPocketWidth(a.stack[0]) * getPocketLength(a.stack[0]);
-      const areaB = getPocketWidth(b.stack[0]) * getPocketLength(b.stack[0]);
-      return areaB - areaA; // Largest first
-    });
+  const sortedStacks = orderCounterTopStacks(params, getPocketWidth, getPocketLength);
 
   const topLoadedPlacements: TopLoadedPlacement[] = [];
 
@@ -424,15 +419,17 @@ export function getCounterTrayDimensions(
   const hasEdgeLoaded = edgeLoadedStacks && edgeLoadedStacks.length > 0;
   let topLoadedFrontX = hasEdgeLoaded ? edgeLoadedEndX : wallThickness;
   let topLoadedBackX = hasEdgeLoaded ? edgeLoadedEndX : wallThickness;
+  const topRows = chooseCounterTopRows(params, sortedStacks.map(({ stack }) => ({ width: getPocketWidth(stack[0]), depth: getPocketLength(stack[0]) })),
+    { frontX: topLoadedFrontX, backX: topLoadedBackX, frontDepth: effectiveFrontRowDepth, backDepth: effectiveBackRowDepth });
 
   // Greedy bin-packing for top-loaded stacks
-  for (const { stack } of sortedStacks) {
+  for (const [rowIndex, { stack }] of sortedStacks.entries()) {
     const [shapeRef, count] = stack;
     const pw = getPocketWidth(shapeRef);
     const pl = getPocketLength(shapeRef);
 
     // Assign to row with less current X (greedy approach)
-    if (topLoadedFrontX <= topLoadedBackX) {
+    if (topRows[rowIndex] === 'front') {
       topLoadedPlacements.push({
         shapeRef,
         count,
@@ -467,15 +464,15 @@ export function getCounterTrayDimensions(
   // Tray length (X dimension)
   const topLoadedEndX = Math.max(topLoadedFrontX, topLoadedBackX);
   const trayWidthAuto = topLoadedPlacements.length > 0 ? topLoadedEndX : edgeLoadedEndX;
-  const trayWidth = trayWidthOverride > 0 ? trayWidthOverride : trayWidthAuto;
+  const trayWidth = respectOverrides && trayWidthOverride > 0 ? trayWidthOverride : trayWidthAuto;
 
   // Tray width (Y dimension) - always 2 rows
   const topLoadedTotalDepth =
     effectiveFrontRowDepth + (effectiveBackRowDepth > 0 ? innerWallThickness + effectiveBackRowDepth : 0);
   const trayDepthAuto = topLoadedTotalDepth > 0 ? topLoadedTotalDepth : crosswiseMaxDepth;
-  const trayDepth = params.trayDepthOverride && params.trayDepthOverride > 0 ? params.trayDepthOverride : wallThickness + trayDepthAuto + wallThickness;
+  const trayDepth = respectOverrides && params.trayDepthOverride && params.trayDepthOverride > 0 ? params.trayDepthOverride : wallThickness + trayDepthAuto + wallThickness;
 
-  const trayHeight = params.trayHeightOverride && params.trayHeightOverride > 0 ? params.trayHeightOverride : floorThickness + finalMaxStackHeight + rimHeight;
+  const trayHeight = respectOverrides && params.trayHeightOverride && params.trayHeightOverride > 0 ? params.trayHeightOverride : floorThickness + finalMaxStackHeight + rimHeight;
 
   return {
     width: trayWidth, // X

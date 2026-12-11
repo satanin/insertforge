@@ -83,6 +83,19 @@ describe('depth section manufacturing', () => {
     expect(shelfManufacturingSets(model).find(set => set.part === 'drawer')?.fits).toBe(true);
   }, 15000);
 
+  it.each([2, 3] as const)('uses two Keys only floor keys per cell in a %i-wide drawer', columns => {
+    const config = { ...params, columns, drawerWall: 2.7, extraCavityWidth: 1.3, centerDivider: false,
+      manufacturing: { ...params.manufacturing, jointStyle: 'seated-keys' as const, bedWidth: 256, bedDepth: 256, margin: 2 } };
+    const model = createShelfManufacturing(config, cards);
+    const keys = model.assembly.filter(item => item.owner === 'drawer' && item.part === 'key');
+    const floorKeys = keys.filter(item => bounds(item.geometry)[1][2] < config.drawerFloor);
+    expect(floorKeys).toHaveLength(columns * 2);
+    expect(keys).toHaveLength(columns * 2 + 4);
+    const set = shelfManufacturingSets(model).find(set => set.part === 'drawer');
+    expect(set?.fits).toBe(true);
+    expect(set?.pieces.filter(piece => piece.key)).toHaveLength(keys.length);
+  }, 15000);
+
   it('prints slotted Lap and Keys rear sections floor down in previews and export sets', () => {
     const config = {
       ...params, slottedDividerSlots: true,

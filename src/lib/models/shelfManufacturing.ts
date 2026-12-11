@@ -98,6 +98,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
   const rearDrawerFloorDown = keysOnly || (hybrid && hasShelfDividerSlots(p));
   const divider = settings.jointStyle === 'divider-dovetail';
   const floorKeys = hybrid || keysOnly;
+  const floorKeysPerJoint = keysOnly ? r.columns * 2 : hybrid ? 2 : 0;
   const lapWeb = (p.drawerFloor - LAP_GAP) / 2;
   if (settings.jointStyle !== undefined && !['keys', 'lap-keys', 'seated-keys', 'divider-dovetail'].includes(settings.jointStyle)) errors.push('Unknown joint style.');
   if (divider && drawerCuts.length) {
@@ -176,7 +177,7 @@ export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[
     dividerSlots.sort((a, b) => a - b);
     if (dividerSlots.length < Math.max(1, slottedDividerCount)) errors.push('There is not enough clear depth for the selected divider slots.');
   }
-  return { valid: !errors.length, errors, settings, shellCuts, drawerCuts, dividerSlots, slottedDividerCount, hybrid, keysOnly, divider, floorKeys, rearDrawerFloorDown, lapWeb, dividerDepth: DIVIDER_DEPTH,
+  return { valid: !errors.length, errors, settings, shellCuts, drawerCuts, dividerSlots, slottedDividerCount, hybrid, keysOnly, divider, floorKeys, floorKeysPerJoint, rearDrawerFloorDown, lapWeb, dividerDepth: DIVIDER_DEPTH,
     lapLength: LAP_LENGTH, lapGap: LAP_GAP, keySeatDepth: KEY_HEAD + KEY_SETBACK, drawerWall: r.drawerWall,
     drawerFloor: p.drawerFloor, sampleWidth: floorKeys ? 42 : 30,
     shellCount: shellCuts.length + 1, drawerCount: (drawerCuts.length + 1) * r.drawerUnits, resolved: r };
@@ -384,8 +385,10 @@ function createShelfManufacturingCore(p: ShelfDrawerParams, cards: CardSize[], t
           sites.push({ id: `d${seam}`, wall: 'side', x: 0, y, z, thickness: r.drawerWall },
             { id: `d${seam}`, wall: 'side', x: r.drawerWidth - r.drawerWall, y, z, thickness: r.drawerWall, outerMax: true });
         }
-        if (plan.floorKeys) for (const x of [r.drawerWidth * 0.25, r.drawerWidth * 0.75])
+        for (let index = 0; index < plan.floorKeysPerJoint; index++) {
+          const x = r.drawerWidth * (index + 0.5) / plan.floorKeysPerJoint;
           sites.push({ id: `d${seam}`, wall: 'horizontal', x, y, z: 0, thickness: p.drawerFloor, outerMax: true });
+        }
       }
     });
     const pockets = sites.map(site => seated

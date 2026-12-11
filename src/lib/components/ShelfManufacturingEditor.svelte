@@ -47,10 +47,13 @@
     </section>
       <details><summary>Drawer joint details</summary><section>
       {#if plan.floorKeys || upperPlan?.floorKeys}
-        <HelpRow><strong>Floor keys</strong><HelpTip label="About floor joining keys">Adds two keys per drawer seam, inserted from inside the drawer, downward. Their heads stop 0.1 mm below the interior floor surface. A 2 mm floor leaves a 1.1 mm-deep shoulder after the 0.9 mm seat. Keys only prints both sections floor down and joins their full-thickness floor edges with seated keys. Lap and keys also adds an overlap between the key lanes. Test assembly, retention and loaded flex before use.</HelpTip></HelpRow>
+        <HelpRow><strong>Floor keys</strong><HelpTip label="About floor joining keys">Insert the keys downward from inside the drawer. Keys only uses two floor keys per cell of width and prints both sections floor down. Lap and keys uses two floor keys per joint and adds an overlap. The heads sit 0.1 mm below the interior floor.</HelpTip></HelpRow>
         <div class="dimensionSummary">
           <DimensionReadout label="Side keys per drawer joint" value="4" />
-          <DimensionReadout label="Floor keys per drawer joint" value="2" />
+          <DimensionReadout label="Floor keys per drawer joint" value={String(plan.floorKeysPerJoint)} />
+          {#if upperPlan && upperPlan.floorKeysPerJoint !== plan.floorKeysPerJoint}
+            <DimensionReadout label="Floor keys per upper drawer joint" value={String(upperPlan.floorKeysPerJoint)} />
+          {/if}
           <DimensionReadout label="Floor key seat shoulder" size={[module.params.drawerFloor - plan.keySeatDepth]} />
         </div>
       {/if}
@@ -58,7 +61,7 @@
       {#if plan.divider}
         <div class="dimensionSummary"><HelpRow><DimensionReadout label="Length occupied by fixed divider" size={[plan.dividerDepth + 2.4]} /><HelpTip label="About the divider dovetail">Both drawer sections print floor down. Lower the rear section into the front divider until seated and align the two floor faces. The drawer uses no separate keys. The shell still uses seated keys. Check the ramp in Bambu Studio and test fit and flex before loading.</HelpTip></HelpRow></div>
       {:else}
-        <HelpRow><span>{plan.hybrid ? 'Floor lap + keys with insertion stops' : plan.keysOnly ? 'Seated wall and floor keys' : 'Flush double-dovetail keys'}</span><HelpTip label="About joining keys">Press the separate keys into paired pockets. Wall keys enter from outside and drawer floor keys from inside. Double dovetails resist longitudinal pull. Small ribs add friction but do not latch. Shell uses eight keys per seam. Drawer uses four side keys and two floor keys when enabled.</HelpTip></HelpRow>
+        <HelpRow><span>{plan.hybrid ? 'Floor lap + keys with insertion stops' : plan.keysOnly ? 'Seated wall and floor keys' : 'Flush double-dovetail keys'}</span><HelpTip label="About joining keys">Press the separate keys into paired pockets. Wall keys enter from outside and drawer floor keys from inside. Double dovetails resist longitudinal pull. Small ribs add friction but do not latch. The drawer uses four side keys per seam.</HelpTip></HelpRow>
       {/if}
       {#if plan.hybrid}<div class="dimensionSummary">
         <HelpRow><strong>Floor joint</strong><HelpTip label="About sample print assumptions">Trial dimensions target a 0.4 mm nozzle and 0.2 mm layers: a nominal 0.8 mm lip spans four layers when printed flat. With divider slots, the rear section prints floor down and its raised lap tongue needs local support review in the slicer. Without slots, it prints rear-end down. Check thin features and first-layer expansion. The 0.1 mm vertical gap and friction tips require a physical fit test.</HelpTip></HelpRow>

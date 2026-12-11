@@ -1,9 +1,36 @@
-import { getCounterTrayDimensions } from '$lib/models/box';
 import type { CounterTrayParams, TopLoadedStackDef } from '$lib/models/counterTray';
-import { arrangeLayerContents, calculateLayerHeight } from '$lib/models/layer';
+import { calculateLayerHeight } from '$lib/models/layer';
 import type { CounterShape, Project } from '$lib/types/project';
-import { assertCounterTrayBounds, getCounterRequiredDimensions } from './counterTrayBounds';
+import { getCounterRequiredDimensions } from './counterTrayBounds';
 import { getProjectCardSizes } from './projectCards';
+
+/** Only permit deletion/decrement of existing stacks, with all other settings unchanged. */
+export function isCounterContentReduction(previous: CounterTrayParams, next: CounterTrayParams): boolean {
+  const { topLoadedStacks: oldTop, edgeLoadedStacks: oldEdge, ...oldSettings } = previous;
+  const { topLoadedStacks: newTop, edgeLoadedStacks: newEdge, ...newSettings } = next;
+  if (JSON.stringify(oldSettings) !== JSON.stringify(newSettings)) return false;
+  const subset = (before: readonly (readonly unknown[])[], after: readonly (readonly unknown[])[]) => {
+    let index = 0;
+    for (const stack of after) {
+      if (!Number.isSafeInteger(stack[1]) || (stack[1] as number) < 1) return false;
+      const signature = (s: readonly unknown[]) => JSON.stringify([s[0], ...s.slice(2)]);
+      while (index < before.length &&
+        (signature(before[index]) !== signature(stack) || (before[index][1] as number) < (stack[1] as number))) index++;
+      if (index === before.length) return false;
+      index++;
+    }
+    return true;
+  };
+  return subset(oldTop, newTop) && subset(oldEdge, newEdge) &&
+    [...oldTop, ...oldEdge].reduce((n, s) => n + s[1], 0) >
+    [...newTop, ...newEdge].reduce((n, s) => n + s[1], 0);
+}
+
+/** A partial cleanup must remain possible even if the remaining content still exceeds limits. */
+export function fitCounterEdit(project: Project, trayId: string, previous: CounterTrayParams, next: CounterTrayParams) {
+  if (isCounterContentReduction(previous, next)) return { params: next, message: '' };
+  return fitCounterStacksToProject(project, trayId, next);
+}
 
 /** Balance each overflowing stack without merging groups or changing token dimensions. */
 export function splitCounterStacks(params: CounterTrayParams, shapes: CounterShape[], maxHeight: number) {
@@ -32,79 +59,40 @@ export function splitCounterStacks(params: CounterTrayParams, shapes: CounterSha
   return { params: nextParams, splitCount, resultingStacks };
 }
 
-/** Only explicit edits to loose counter trays opt in; saved pieces are never migrated. */
+import { fitCounterTraySpace } from './counterTraySpace';
+
+/** Only explicit edits opt in; saved pieces are never rearranged on opening. */
 export function fitCounterStacksToProject(project: Project, trayId: string, params: CounterTrayParams) {
   const maximum = project.globalSettings?.gameContainerHeight;
   const fixedHeight = params.trayHeightOverride && params.trayHeightOverride > 0 ? params.trayHeightOverride : Infinity;
   const layer = project.layers.find((l) => l.looseTrays.some((t) => t.id === trayId && t.type === 'counter'));
-  if ((maximum == null || !Number.isFinite(maximum) || !layer) && fixedHeight === Infinity) {
-    assertCounterTrayBounds(params, project.counterShapes);
-    return { params, message: '' };
-  }
   const cardSizes = getProjectCardSizes(project);
-  const otherLayersHeight = project.layers
-    .filter((l) => layer && l.id !== layer.id)
-    .reduce((sum, l) => sum + calculateLayerHeight(l, { cardSizes, counterShapes: project.counterShapes }), 0);
-  // Match the project's height calculation: boards reserve space below layer contents.
+  const otherLayersHeight = layer
+    ? project.layers
+        .filter((l) => l.id !== layer.id)
+        .reduce((sum, l) => sum + calculateLayerHeight(l, { cardSizes, counterShapes: project.counterShapes }), 0)
+    : 0;
   const boardHeight = Math.max(0, ...(layer?.boards ?? []).map((b) => b.height));
-  const projectHeight = layer && maximum != null ? maximum - otherLayersHeight - boardHeight : Infinity;
+  const projectHeight =
+    layer && maximum != null && Number.isFinite(maximum) ? maximum - otherLayersHeight - boardHeight : Infinity;
   if (Number.isFinite(fixedHeight) && fixedHeight > projectHeight + 1e-6)
     throw new Error(`The fixed tray height exceeds the available project height (${projectHeight.toFixed(2)} mm).`);
   const availableHeight = Math.min(fixedHeight, projectHeight);
-  if (getCounterRequiredDimensions(params, project.counterShapes).height <= availableHeight + 1e-6) {
-    assertCounterTrayBounds(params, project.counterShapes);
-    return { params, message: '' };
+  let nextParams = params;
+  let message = '';
+  if (getCounterRequiredDimensions(params, project.counterShapes).height > availableHeight + 1e-6) {
+    const result = splitCounterStacks(params, project.counterShapes, availableHeight);
+    nextParams = result.params;
+    if (result.splitCount)
+      message = `${result.splitCount} token stack(s) divided into ${result.resultingStacks} balanced stacks to fit the available height (${availableHeight.toFixed(1)} mm). All quantities preserved.`;
   }
-  const result = splitCounterStacks(params, project.counterShapes, availableHeight);
-  assertCounterTrayBounds(result.params, project.counterShapes);
-  if (!result.splitCount) return { params, message: '' };
-  const message = `${result.splitCount} token stack(s) divided into ${result.resultingStacks} balanced stacks to fit the available height (${availableHeight.toFixed(1)} mm). All quantities preserved.`;
-  if (!layer) return { params: result.params, message };
-  if (
-    params.trayWidthOverride > 0 &&
-    getCounterTrayDimensions({ ...result.params, trayWidthOverride: 0 }, project.counterShapes).width >
-      params.trayWidthOverride + 1e-6
-  )
-    throw new Error(
-      'Splitting the stacks would exceed this tray’s fixed width. Increase its width or use another tray.'
-    );
-  const candidateLayer = {
-    ...layer,
-    looseTrays: layer.looseTrays.map((t) =>
-      t.id === trayId && t.type === 'counter' ? { ...t, params: result.params } : t
-    )
-  };
-  const settings = project.globalSettings ?? {
-    gameContainerWidth: params.gameContainerWidth,
-    gameContainerDepth: params.gameContainerDepth
-  };
-  const arrangement = arrangeLayerContents(candidateLayer, {
-    gameContainerWidth: settings.gameContainerWidth,
-    gameContainerDepth: settings.gameContainerDepth,
-    cardSizes,
-    counterShapes: project.counterShapes
-  });
-  const placement = arrangement.looseTrays.find((p) => p.tray.id === trayId);
-  if (!placement) throw new Error('Cannot place the split token stacks in this layer.');
-  const right = placement.x + placement.dimensions.width;
-  const back = placement.y + placement.dimensions.depth;
-  const others = [...arrangement.boxes, ...arrangement.looseTrays.filter((p) => p.tray.id !== trayId)];
-  const overlap = others.some(
-    (p) =>
-      placement.x < p.x + p.dimensions.width - 1e-6 &&
-      right > p.x + 1e-6 &&
-      placement.y < p.y + p.dimensions.depth - 1e-6 &&
-      back > p.y + 1e-6
-  );
-  if (
-    placement.x < -1e-6 ||
-    placement.y < -1e-6 ||
-    right > settings.gameContainerWidth + 1e-6 ||
-    back > settings.gameContainerDepth + 1e-6 ||
-    overlap
-  )
-    throw new Error(
-      'Splitting the stacks would exceed the available width/depth or overlap another piece. Use another tray or adjust the layout.'
-    );
-  return { params: result.params, message };
+  let space: ReturnType<typeof fitCounterTraySpace>;
+  try {
+    space = fitCounterTraySpace(project, trayId, nextParams);
+  } catch (error) {
+    if (!message) throw error;
+    const reason = error instanceof Error ? error.message : 'Token tray does not fit.';
+    throw new Error(`${message} ${reason} Increase the project height, reduce other layers' height, or split the content into another tray.`);
+  }
+  return { ...space, message: [message, space.message].filter(Boolean).join(' ') };
 }
