@@ -169,9 +169,7 @@
   let drawerFocus = $state<number | undefined>(undefined);
   const visibleDrawerFocus = $derived(drawerFocus !== undefined && drawerFocus < (resolved?.drawerUnits ?? 0) && (resolved?.drawerUnits ?? 0) > 1 ? drawerFocus : undefined);
   let cardPreviewByModule = $state<Record<string, boolean>>({});
-  const contents = $derived(selected
-    ? cardPreviewByModule[selected.id] ?? resolved?.rows !== 2
-    : false);
+  const contents = $derived(!!selected && cardPreviewByModule[selected.id] === true);
   let cutaway = $state(false);
   let stack = $state(false);
   let adjacent = $state(false);
@@ -666,7 +664,6 @@
               <HelpRow><label><span>Drawer interior</span><select value={String(drawerResolved?.compartments)} onchange={e => {
                 const count = Number(e.currentTarget.value) as 1 | 2 | 3;
                 const centerDivider = count > 1;
-                if (resolved.rows === 1) cardPreviewByModule[selected.id] = centerDivider;
                 updateDrawerTier(editingUpper, { centerDivider, interiorRows: count > 1 ? count as 2 | 3 : undefined,
                   labelWindows: (drawerResolved?.labelWindows ?? 1) > 1 ? count : 1 });
                 if (contentError) e.currentTarget.value = String(drawerResolved?.compartments ?? 1);
