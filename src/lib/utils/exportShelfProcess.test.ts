@@ -21,10 +21,20 @@ async function checkProcess(blob: Blob, drawer: boolean) {
     expect(process.top_surface_speed).toEqual([drawer ? '150' : '200']);
     expect(process.sparse_infill_pattern).toBe('zig-zag');
     expect(process.top_shell_layers).toBe(drawer ? '3' : '2');
+    expect(process.enable_support).toBe(drawer ? '1' : '0');
+    if (drawer) {
+      expect(process.support_type).toBe('tree(auto)');
+      expect(process.support_on_build_plate_only).toBe('1');
+    }
     const embedded = JSON.parse(await read('Metadata/process_settings_1.config'));
     expect(embedded.print_settings_id).toBe(process.print_settings_id);
     expect(embedded.wall_loops).toBe(process.wall_loops);
     expect(embedded.top_surface_speed).toEqual(process.top_surface_speed);
+    expect(embedded.enable_support).toBe(process.enable_support);
+    if (drawer) {
+      expect(embedded.support_type).toBe('tree(auto)');
+      expect(embedded.support_on_build_plate_only).toBe('1');
+    }
     expect(embedded.machine_start_gcode).toBeUndefined();
     expect(embedded.inherits).toBe('0.28mm Extra Draft @BBL X1C');
     expect(process.inherits_group[0]).toBe(embedded.inherits);

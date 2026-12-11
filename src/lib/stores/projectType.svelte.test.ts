@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addShelfModule, addShelfFrame, updateShelfFrame, syncShelfFrames, selectShelfModule, removeShelfModule, updateShelfModule, restoreShelfDrawerSystem, createNewProject, getProject, importProject, initProject, resetProject, switchWorkspace } from './project.svelte';
+import { addShelfModule, addShelfFrame, updateShelfFrame, syncShelfFrames, selectShelfModule, removeShelfModule, updateShelfModule, updateShelfPrintVolume, restoreShelfDrawerSystem, createNewProject, getProject, importProject, initProject, resetProject, switchWorkspace } from './project.svelte';
 import { exportProjectToJson, importProjectFromJson } from '$lib/utils/storage';
 import { getProjectCardSizes } from '$lib/utils/projectCards';
 import { createShelfManufacturing, shelfManufacturingSets } from '$lib/models/shelfManufacturing';
@@ -12,6 +12,17 @@ import jscad from '@jscad/modeling';
 import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
 
 describe('project types', () => {
+  it('enables divider slots for new and reset drawers while preserving saved opt-outs', () => {
+    createNewProject('shelf-storage', 'Divider slots', true);
+    const first = getProject().shelfModules![0];
+    expect(first.params).toMatchObject({ slottedDividerSlots: true });
+    updateShelfModule(first.id, { slottedDividerSlots: false });
+    expect(addShelfModule(2)?.params).toMatchObject({ slottedDividerSlots: true });
+    importProject(importProjectFromJson(exportProjectToJson(getProject())));
+    expect(getProject().shelfModules!.find(module => module.id === first.id)?.params).toMatchObject({ slottedDividerSlots: false });
+    expect(resetShelfDefaults(first.id)).toBe('');
+    expect(getProject().shelfModules!.find(module => module.id === first.id)?.params).toMatchObject({ slottedDividerSlots: true });
+  });
   it('merges a double with both drawers directly above only when the full width is compatible', () => {
     createNewProject('shelf-storage', 'Vertical merge', true);
     const [left, right] = getProject().shelfModules!;
@@ -54,7 +65,10 @@ describe('project types', () => {
   it('can merge a reset single-row drawer with a neighbour that omits its default row count', () => {
     createNewProject('shelf-storage', 'Reset drawer', true);
     const [first, neighbour] = getProject().shelfModules!;
+    expect(updateShelfPrintVolume({ buildHeight: 245 })).toBe('');
     expect(resetShelfDefaults(first.id)).toBe('');
+    expect(getProject().shelfPrintVolume?.buildHeight).toBe(245);
+    expect(getProject().shelfModules![0].params).toMatchObject({ manufacturing: { buildHeight: 245 } });
     expect(shelfMergeCandidates(first.id)).toContainEqual(expect.objectContaining({ id: neighbour.id }));
 
     // Older resets stored the explicit row count in their JSON.
@@ -118,7 +132,7 @@ describe('project types', () => {
     expect(shelfManufacturingSets(createShelfManufacturing(triple.params, cards)).every(set => set.fits)).toBe(true);
     expect(triple.name).toMatch(/^Drawer 3 × 1 · /);
     expect(triple.params).toMatchObject({ columns: 3, centerDivider: false, wideHandle: true, bottomTracks: false,
-      manufacturing: { margin: 2, jointStyle: 'lap-keys' } });
+      manufacturing: { margin: 2, jointStyle: 'seated-keys' } });
     for (const module of project.shelfModules!) if (module.type === 'card-drawer') expect(module.params.manufacturing?.margin).toBe(2);
     const layout = layoutShelfOpening(project.shelfModules!, cards);
     expect(layout.unplaced).toEqual([]);
@@ -511,18 +525,40 @@ describe('project types', () => {
       expect(model.items.filter(item => item.part !== 'sample').every(item => item.fits)).toBe(true);
     }
   });
-  it('persists printer volume and split settings without resizing frame snapshots', () => {
+  it('shares and persists the print volume while retaining drawer split settings and frame snapshots', () => {
     createNewProject('shelf-storage');
     const drawer = addShelfModule()!;
+    const other = addShelfModule()!;
     addShelfFrame();
     const before = structuredClone($state.snapshot(getProject().shelfModules!.find(m => m.type === 'open-frame')!.params));
-    updateShelfModule(drawer.id, { manufacturing: { split: true, bedWidth: 250, bedDepth: 220,
-      buildHeight: 240, margin: 5, jointClearance: 0.15 } });
+    const volume = { bedWidth: 250, bedDepth: 220, buildHeight: 240, margin: 4 };
+    expect(updateShelfPrintVolume(volume)).toBe('');
+    expect(updateShelfPrintVolume({ bedDepth: 20 })).toContain('Bed depth');
+    updateShelfModule(drawer.id, { manufacturing: { ...volume, split: true, jointClearance: 0.15 } });
+    selectShelfModule(drawer.id);
+    selectShelfModule(other.id);
+    const third = addShelfModule()!;
+    expect(third.params.manufacturing).toMatchObject(volume);
     importProject(importProjectFromJson(exportProjectToJson(getProject())));
-    const restored = getProject().shelfModules!.find(m => m.id === drawer.id)!;
-    expect(restored.type === 'card-drawer' && restored.params.manufacturing).toEqual({ split: true,
-      bedWidth: 250, bedDepth: 220, buildHeight: 240, margin: 5, jointClearance: 0.15 });
+    expect(getProject().shelfPrintVolume).toEqual(volume);
+    for (const module of getProject().shelfModules!) {
+      if (module.type === 'card-drawer') {
+        expect(module.params.manufacturing).toMatchObject({ ...volume, split: module.id === drawer.id });
+      }
+    }
     expect(getProject().shelfModules!.find(m => m.type === 'open-frame')!.params).toEqual(before);
+  });
+  it('migrates the first legacy drawer volume regardless of the saved selection', () => {
+    const legacy = JSON.parse(referenceProject);
+    const [first, second] = legacy.shelfModules.filter((module: { type: string }) => module.type === 'card-drawer');
+    first.params.manufacturing.bedWidth = 256;
+    second.params.manufacturing.bedWidth = 200;
+    legacy.selectedShelfModuleId = second.id;
+    importProject(legacy);
+    expect(getProject().shelfPrintVolume?.bedWidth).toBe(256);
+    expect(getProject().shelfModules?.find(module => module.id === second.id)?.params).toMatchObject({
+      manufacturing: { bedWidth: 256, jointStyle: second.params.manufacturing.jointStyle }
+    });
   });
   it('explicitly updates all frame snapshots to the trial unit without losing structure or selection', () => {
     createNewProject('shelf-storage');

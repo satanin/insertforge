@@ -1,5 +1,13 @@
 # InsertForge Handoff
 
+- El volumen y el margen de impresión KALLAX se guardan en el proyecto. Los archivos antiguos toman los valores del primer cajón. Partir piezas y ajustar uniones sigue siendo propio de cada módulo. Pendiente valoración del usuario.
+
+- Inspector KALLAX compacto: Print Setup, Project y Selected module arrancan plegados. Seleccionar un módulo abre su inspector y pliega los otros dos. Los archivos están en Project y los detalles de unión en Selected module. Pendiente valoración visual del usuario.
+
+- Lap and Keys retirado de los selectores y de los presets nuevos. Los proyectos guardados conservan su geometría de unión y muestran la opción como heredada.
+
+- El proceso 3MF de cajones KALLAX genera soportes de árbol automáticos sólo desde la cama para los alojamientos de las llaves. Pendiente comprobar cobertura en Bambu Studio y validar con impresión.
+
 - Keys only reparte dos llaves de suelo por celda de ancho: 2/4/6 en simple/doble/triple. Preview, alojamientos y export usan la misma cantidad. Pendiente prueba impresa.
 - 2026-12-10: monedas Loose Tray6: proyecto32mm con segunda capa20,2 deja11,8mm; tres grupos×10 se dividen en9pilas y46mm de fondo fuerza fila311,24mm. El error de cama ahora conserva explicación del reparto por altura y alternativas. Regresión reproduce cálculo, sin cambiar medidas ni proyecto del usuario. Pendiente valoración.
 

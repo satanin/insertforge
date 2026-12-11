@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte';
+  import { tick, untrack, type Snippet } from 'svelte';
   import { PaneGroup, Pane, PaneResizer } from 'paneforge';
   import { ConfirmActionButton } from '@tableslayer/ui';
-  import { getProject, addShelfModule, canAddShelfModule, addShelfFrame, selectShelfModule, removeShelfModule, updateShelfModule as saveShelfModule, resetShelfDefaults, restoreShelfDrawerSystem, syncShelfFrames, setShelfDrawerCustomSetting as saveDrawerOverride } from '$lib/stores/project.svelte';
+  import { getProject, addShelfModule, canAddShelfModule, addShelfFrame, selectShelfModule, removeShelfModule, updateShelfModule as saveShelfModule, updateShelfPrintVolume, resetShelfDefaults, restoreShelfDrawerSystem, syncShelfFrames, setShelfDrawerCustomSetting as saveDrawerOverride } from '$lib/stores/project.svelte';
   import { layoutShelfOpening } from '$lib/models/shelfLayout';
   import { SHELF_DRAWER_COLUMNS, SHELF_DRAWER_ROWS, shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
   import { getProjectCardSizes } from '$lib/utils/projectCards';
@@ -20,7 +20,7 @@
   import ShelfFrameEditor from './ShelfFrameEditor.svelte';
   import ShelfManufacturingEditor from './ShelfManufacturingEditor.svelte';
   import ShelfJointDesignPicker from './ShelfJointDesignPicker.svelte';
-  import { createShelfManufacturing, defaultShelfManufacturing, resolveShelfManufacturing, shelfJointPreview, shelfManufacturingSets, shelfCardSpans, type ShelfManufacturingSettings } from '$lib/models/shelfManufacturing';
+  import { createShelfManufacturing, defaultShelfManufacturing, getShelfPrintVolume, resolveShelfManufacturing, shelfPrintVolumeFields, shelfJointPreview, shelfManufacturingSets, shelfCardSpans, type ShelfManufacturingSettings } from '$lib/models/shelfManufacturing';
   import { createShelfFrame, resolveShelfFrame } from '$lib/models/shelfFrame';
   import type { BufferGeometry } from 'three';
   import './shelfControls.css';
@@ -42,6 +42,11 @@
     showProjectPreview = false;
     print = false;
     jointPreview = false;
+  }
+
+  function inspectSelectedModule() {
+    showSelectedModule();
+    openSelectedModuleInspector();
   }
 
   function updateShelfModule(id: string, params: Partial<ShelfDrawerParams>, name?: string) {
@@ -179,8 +184,8 @@
   let exportError = $state('');
   let projectExportMessage = $state('');
   let projectExportWarnings = $state<string[]>([]);
-  const printerReference = $derived(selected?.type === 'card-drawer' ? selected : modules.find(module => module.type === 'card-drawer'));
-  const projectPrintSettings = $derived({ ...defaultShelfManufacturing, ...printerReference?.params.manufacturing });
+  const projectPrintSettings = $derived({ ...defaultShelfManufacturing, ...getShelfPrintVolume(project) });
+  let printVolumeError = $state('');
   let showProjectPreview = $state(false);
   let platePreviewScope = $state<'module' | 'project'>('project');
   const projectPreview = $derived.by(() => {
@@ -195,21 +200,37 @@
     const moduleId = selected?.id;
     untrack(() => { if (unlockedModuleId !== moduleId) unlockedModuleId = null; });
   });
-  let selectedModuleOpen = $state(true);
-  function revealInspectorSection(id: string) {
+  let printSetupOpen = $state(false);
+  let projectOptionsOpen = $state(false);
+  let selectedModuleOpen = $state(false);
+  let previousModuleId: string | null | undefined;
+  $effect(() => {
+    const moduleId = selected?.id ?? null;
+    if (previousModuleId !== undefined && moduleId && moduleId !== previousModuleId) {
+      openSelectedModuleInspector();
+    }
+    previousModuleId = moduleId;
+  });
+  function openSelectedModuleInspector() {
+    printSetupOpen = false;
+    projectOptionsOpen = false;
+    void revealInspectorSection('shelf-selected-module');
+  }
+  function selectModule(id: string) {
+    if (id === selected?.id) openSelectedModuleInspector();
+    selectShelfModule(id);
+  }
+  async function revealInspectorSection(id: string) {
+    if (id === 'shelf-print-setup') printSetupOpen = true;
+    if (id === 'shelf-project-options') projectOptionsOpen = true;
     if (id === 'shelf-selected-module') selectedModuleOpen = true;
-    const element = document.getElementById(id);
-    if (element instanceof HTMLDetailsElement) element.open = true;
-    element?.scrollIntoView({ block: 'start' });
+    await tick();
+    document.getElementById(id)?.querySelector('summary')?.scrollIntoView({ block: 'nearest' });
   }
 
   let cardsAndLabelOpen = $state(false);
   $effect(() => {
-    // Reset defaults only when selecting a module or changing prototype mode.
-    // Geometry updates must not overwrite the user's disclosure state.
-    const moduleId = selected?.id;
-    const editing = systemEditing;
-    cardsAndLabelOpen = !!moduleId && (editing || untrack(() => (resolved?.columns ?? 1) > 1));
+    if (selected?.id) cardsAndLabelOpen = false;
   });
   let geometry = $state<BufferGeometry | null>(null);
   let cotes = $state<ShelfPreviewCote[]>([]);
@@ -306,7 +327,6 @@
       <summary>Advanced system settings</summary>
       <section>
         <HelpRow><strong>System dimensions {systemEditing ? 'unlocked' : 'locked'}</strong><HelpTip label="About system compatibility">Allows changing labels, walls, clearances and structural sizing for this module. Card format, sleeve and orientation are content settings and preserve the existing system size. Structural edits may break compatibility with printed parts or frame snapshots. Selecting another module locks its settings.</HelpTip></HelpRow>
-        <output>Selected module · {selected.name}</output>
         <button onclick={() => unlockedModuleId = systemEditing ? null : selected.id}>{systemEditing ? 'Lock system dimensions' : 'Edit system dimensions'}</button>
         {#if systemEditing}<output class="printReview">Changes can affect compatibility with printed parts.</output>{/if}
       </section>
@@ -315,11 +335,10 @@
 {/snippet}
 
 {#snippet moduleExportPanel()}
-  <details open>
-    <summary>Module plates · {selected?.name ?? 'Selected module'}</summary>
+  <details>
+    <summary>Module plates</summary>
     <section>
       <button disabled={busy || !selected} onclick={() => { openingView = false; platePreviewScope = 'module'; showProjectPreview = true; shelfFit = false; }}>Preview module plates</button>
-      <HelpRow><span>Selected module only</span><HelpTip label="About module plates">Shows all printable parts of the selected module together, including shell, drawer, handle and joining keys, distributed across the required plates.</HelpTip></HelpRow>
       {#if platePreviewScope === 'module'}
         {#if projectPreview?.error}<p role="alert">{projectPreview.error}</p>{/if}
         {#each projectPreview?.plan?.warnings ?? [] as warning}<output class="printReview">{warning}</output>{/each}
@@ -329,17 +348,17 @@
 {/snippet}
 
 {#snippet projectExportPanel()}
-  <details open>
+  <details>
     <summary>Print plates</summary>
     <section>
-      <div class="actions">
-        <button disabled={busy || !modules.length} onclick={() => { openingView = false; platePreviewScope = 'project'; showProjectPreview = true; shelfFit = false; }}>Preview complete project plates</button>
-        <button class="shelfPrimary" disabled={busy || !modules.length} onclick={downloadProject}>{busy ? 'Preparing export…' : 'Download project · 3MF'}</button>
+      <div class="actions" data-ui-actions>
+        <button disabled={busy || !modules.length} onclick={() => { openingView = false; platePreviewScope = 'project'; showProjectPreview = true; shelfFit = false; }}>Preview plates</button>
+        <button class="shelfPrimary" disabled={busy || !modules.length} onclick={downloadProject}>{busy ? 'Preparing export…' : 'Download 3MF'}</button>
       </div>
-      <div class="dimensionSummary"><HelpRow><DimensionReadout label="Print volume · width × depth × height" size={[projectPrintSettings.bedWidth, projectPrintSettings.bedDepth, projectPrintSettings.buildHeight]} /><HelpTip label="About project plates">Identical printable sets share plates. Print each plate xN times as indicated in its name to produce the complete project, including handles and joining keys. Drawer and handle share a plate when they fit. Different dimensions, window geometry or manufacturing joints stay separate. Uses the printer volume from {printerReference?.name ?? 'the default configuration'}. Open as a project in Bambu Studio and select your actual printer and filament before slicing.</HelpTip></HelpRow></div>
       {#if platePreviewScope === 'project' && projectPreview?.error}<p role="alert">{projectPreview.error}</p>{/if}
       {#if projectPreview?.plan && platePreviewScope === 'project'}
-        <details open><summary>{projectPreview.plan.plates.length} unique plates · {projectPreview.plan.plates.reduce((total, plate) => total + (plate.quantity ?? 1), 0)} print runs</summary><section>
+        <details class="shelfNestedDisclosure"><summary>{projectPreview.plan.plates.length} unique plates · {projectPreview.plan.plates.reduce((total, plate) => total + (plate.quantity ?? 1), 0)} print runs</summary><section>
+          <small>Print each plate as many times as its ×N label indicates.</small>
           {#each projectPreview.plan.plates as plate, index}<output>{index + 1}. {plate.name} · {plate.pieces.length} parts</output>{/each}
         </section></details>
         {#each projectPreview.plan.warnings as warning}<output class="printReview">{warning}</output>{/each}
@@ -356,18 +375,18 @@
     <main class="shelfView">
       <nav class="viewNavigation" aria-label="Shelf workspace view">
         <button aria-pressed={openingView} onclick={() => { openingView = true; shelfFit = false; }}>KALLAX overview</button>
-        <button aria-pressed={!openingView} disabled={!selected} title="Inspect selected module" onclick={showSelectedModule}>{selected?.name ?? 'Selected module'}</button>
+        <button aria-pressed={!openingView} disabled={!selected} title="Inspect selected module" onclick={inspectSelectedModule}>{selected?.name ?? 'Selected module'}</button>
       </nav>
       <div class="viewerBody">
       {#if openingView}
-        <ShelfOpeningView onOpenModule={showSelectedModule} />
+        <ShelfOpeningView onOpenModule={inspectSelectedModule} onSelectModule={selectModule} />
       {/if}
       <div class="moduleView" class:overviewHidden={openingView} inert={openingView}>
       <nav aria-label="Shelf modules" class="moduleList">
         <strong>Modules</strong>
         {#each modules as module (module.id)}
           <div class="moduleRow">
-            <button class="moduleName" class:active={module.id === selected?.id} onclick={() => { removing = null; unlockedModuleId = null; selectShelfModule(module.id); }}>{module.name}</button>
+            <button class="moduleName" class:active={module.id === selected?.id} onclick={() => { removing = null; unlockedModuleId = null; selectModule(module.id); }}>{module.name}</button>
             <button aria-label={`Remove ${module.name}`} title={`Remove ${module.name}`} onclick={() => removing = module.id}>×</button>
           </div>
           {#if removing === module.id}
@@ -467,18 +486,34 @@
           <HelpRow><small>Reference opening · {KALLAX_REFERENCE.width} × {openingLayout.openingHeight} × {KALLAX_REFERENCE.depth} mm</small><HelpTip label="About the KALLAX reference">Width × height × depth. The fitted preset needs at least 336.05 mm of clear height for three rows including the upper dovetail. Measure your own opening before printing. Module dimensions and exports use each piece's saved settings.</HelpTip></HelpRow>
         </div>
       </header>
-      {#if projectFiles}<div class="shelfProjectFiles">{@render projectFiles()}</div>{/if}
       <nav class="inspectorShortcuts" aria-label="Inspector sections">
-        <button disabled={!printerReference} onclick={() => revealInspectorSection('shelf-print-setup')}>Print</button>
-        <button onclick={() => revealInspectorSection('shelf-project-options')}>Project</button>
-        <button disabled={!selected} onclick={() => revealInspectorSection('shelf-selected-module')}>Module</button>
+        <button aria-controls="shelf-print-setup" aria-expanded={printSetupOpen} onclick={() => revealInspectorSection('shelf-print-setup')}>Print</button>
+        <button aria-controls="shelf-project-options" aria-expanded={projectOptionsOpen} onclick={() => revealInspectorSection('shelf-project-options')}>Project</button>
+        <button disabled={!selected} aria-controls="shelf-selected-module" aria-expanded={selectedModuleOpen} onclick={() => revealInspectorSection('shelf-selected-module')}>Module</button>
       </nav>
-      {#if printerReference}<ShelfManufacturingEditor module={printerReference} {cards} mode="setup" onedit={id => { if (id === selected?.id) showSelectedModule(); }} />{/if}
-      <ShelfProjectOptions projectExport={projectExportPanel} />
+      <details bind:open={printSetupOpen} class="shelfInspectorGroup" id="shelf-print-setup">
+        <summary class="shelfGroupHeading">Print setup <span class="shelfScope">Entire project</span></summary>
+        <section>
+          <div class="fieldGrid">
+            {#each shelfPrintVolumeFields as { key, label, min, max }}
+              <label>{label} (mm)
+                <input type="number" {min} {max} step="any" value={projectPrintSettings[key]} onchange={event => {
+                  const input = event.currentTarget;
+                  printVolumeError = updateShelfPrintVolume({ [key]: input.valueAsNumber });
+                  if (printVolumeError) input.value = String(projectPrintSettings[key]);
+                }} />
+              </label>
+            {/each}
+          </div>
+          {#if printVolumeError}<p role="alert">{printVolumeError}</p>{/if}
+        </section>
+      </details>
+      <ShelfProjectOptions projectExport={projectExportPanel} {projectFiles} bind:open={projectOptionsOpen} />
       {#if selected}
       <details bind:open={selectedModuleOpen} class="shelfInspectorGroup" id="shelf-selected-module">
-        <summary class="shelfGroupHeading shelfModuleHeading">Selected module <span class="shelfScope">{selected.type === 'card-drawer' ? 'Drawer' : 'Frame'}</span></summary>
-      <section>
+        <summary class="shelfGroupHeading shelfModuleHeading">Selected module <span class="shelfScope">{selected.type === 'card-drawer' ? shelfDrawerFootprint(selected.params.columns ?? 1, selected.params.rows ?? 1) : 'Open frame'}</span></summary>
+      {#snippet resetModule()}
+      <details><summary>Reset module</summary><section>
         {#key `${selected.id}:${resetModuleRevision}`}
           <ConfirmActionButton action={() => {
             resetError = resetShelfDefaults(selected.id);
@@ -496,11 +531,20 @@
           </ConfirmActionButton>
         {/key}
         {#if resetError}<p role="alert">{resetError}</p>{/if}
-      </section>
+      </section></details>
+      {/snippet}
       {#if selected?.type === 'open-frame'}
         <ShelfFrameEditor module={selected} onedit={showSelectedModule} />
         {@render moduleExportPanel()}
       {:else if selected?.type === 'card-drawer' && resolved}
+        {#snippet drawerColours(editingUpper: boolean)}
+          {@const drawerParams = resolved.mixedRows ? mixedShelfDrawerRowParams(selected.params, editingUpper ? 1 : 0)
+            : editingUpper ? upperShelfDrawerParams(selected.params) : selected.params}
+          <div class="fieldGrid">
+            <label>Drawer colour <input type="color" value={drawerParams.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR} onchange={e => updateDrawerTier(editingUpper, { drawerColor: e.currentTarget.value })} /></label>
+            <label>Handle colour <input type="color" value={drawerParams.handleColor ?? '#df9756'} onchange={e => updateDrawerTier(editingUpper, { handleColor: e.currentTarget.value })} /></label>
+          </div>
+        {/snippet}
         <section aria-label="Selected module configuration">
           <label>Name <input value={selected.name} onchange={e => updateShelfModule(selected.id, {}, e.currentTarget.value)} /></label>
             <label>Drawer configuration
@@ -552,7 +596,7 @@
             {@const customWindow = (editingUpper ? selected.params.upperDrawer?.customWindow ?? selected.customSettings?.labelWindow : selected.customSettings?.labelWindow)
               || (drawerParams.labelWindow !== false) !== project.shelfOptions?.labelWindow}
             <div class="jointDesignField">
-              <HelpRow><span>Drawer joint design</span><HelpTip label="About drawer joint design">Used when the drawer must split to fit the printer. Dovetail adds a fixed divider across the drawer. Lap and keys joins overlapping floor sections with printed keys.</HelpTip></HelpRow>
+              <HelpRow><span>Drawer joint design</span><HelpTip label="About drawer joint design">Used when the drawer must split to fit the printer. Dovetail adds a fixed divider across the drawer. Keys only joins the sections with printed keys.</HelpTip></HelpRow>
               <ShelfJointDesignPicker value={drawerParams.manufacturing?.jointStyle ?? 'divider-dovetail'} onchange={style => setDrawerJoint(editingUpper, style)} />
             </div>
             {@const minimumWall = minimumShelfDrawerWallOverride(drawerParams.manufacturing?.jointStyle)}
@@ -563,7 +607,7 @@
               }} />
             </label>
             {#if minimumWall === 2}
-              <small id={`lap-wall-minimum-${editingUpper ? 'upper' : 'lower'}`}>Lap and Keys needs at least 2 mm of wall thickness around the key seats.</small>
+              <small id={`lap-wall-minimum-${editingUpper ? 'upper' : 'lower'}`}>The key seats need at least 2 mm of wall thickness.</small>
             {/if}
             {#if drawerParams.drawerWallOverride !== undefined}
               <button onclick={() => setDrawerWallThickness(editingUpper, drawerParams, undefined)}>Use default wall thickness</button>
@@ -580,7 +624,7 @@
               }
             }} /> Card divider slots</label><HelpTip label="About card divider slots">Adds notches to the drawer walls. Set the number of slotted dividers to zero to print just the drawer and add dividers later.</HelpTip></HelpRow>
             {#if slotsEnabled}
-            <HelpRow><label>Slotted card dividers
+            <HelpRow><label><span>Slotted card dividers</span>
               <select value={slottedCount} onchange={event => {
                 const count = Number(event.currentTarget.value);
                 const plan = resolveShelfManufacturing({ ...drawerParams, slottedCardDividers: count }, cards);
@@ -603,7 +647,7 @@
               </label>
             {/each}
             {/if}
-            <HelpRow><label>Removable card dividers
+            <HelpRow><label><span>Removable card dividers</span>
               <select value={drawerParams.looseCardDividers ?? 0} onchange={event => {
                 updateDrawerTier(editingUpper, { looseCardDividers: Number(event.currentTarget.value) || undefined });
               }}>
@@ -611,7 +655,7 @@
               </select>
             </label><HelpTip label="About removable card dividers">Separate tabbed plates that sit between cards. Download them in Export parts or with the project plates.</HelpTip></HelpRow>
             {#if !drawerResolved.compactPair}
-            <HelpRow><label>Drawer wall profile
+            <HelpRow><label><span>Drawer wall profile</span>
               <select value={drawerResolved?.fullHeightWalls ? 'full' : 'rebated'} onchange={event => updateDrawerTier(editingUpper, { fullHeightWalls: event.currentTarget.value === 'full' })}>
                 <option value="rebated">Rebated sides · standard</option>
                 <option value="full">Full-height walls</option>
@@ -619,7 +663,7 @@
             </label><HelpTip label="About drawer wall profiles">Full-height sides and back reach the height of the front. The matching shell omits the internal guide lips. Print the matching shell and support the drawer as you pull it out.</HelpTip></HelpRow>
             {/if}
             {#if resolved.columns > 1}
-              <HelpRow><label>Drawer interior<select value={String(drawerResolved?.compartments)} onchange={e => {
+              <HelpRow><label><span>Drawer interior</span><select value={String(drawerResolved?.compartments)} onchange={e => {
                 const count = Number(e.currentTarget.value) as 1 | 2 | 3;
                 const centerDivider = count > 1;
                 if (resolved.rows === 1) cardPreviewByModule[selected.id] = centerDivider;
@@ -630,7 +674,7 @@
                 <option value="1">Open · no longitudinal dividers</option>
                 <option value="2">Two compartments · centre divider</option>
                 {#if resolved.columns === 3}<option value="3">Three compartments · two dividers</option>{/if}
-              </select></label><HelpTip label="About drawer interiors">Compartments have equal widths; their longitudinal dividers do not change the shell or the module's cells in the shelf. The Dovetail depth joint also creates a fixed transverse divider. Choose Lap and keys to avoid that transverse divider.</HelpTip></HelpRow>
+              </select></label><HelpTip label="About drawer interiors">Compartments have equal widths; their longitudinal dividers do not change the shell or the module's cells in the shelf. The Dovetail depth joint also creates a fixed transverse divider. Choose Keys only for an open joint.</HelpTip></HelpRow>
             {/if}
             {#if !drawerResolved.compactPair}
             {#if project.shelfOptions}
@@ -644,16 +688,11 @@
                   <option value="1">One central window</option><option value={String(drawerResolved.compartments)}>{drawerResolved.compartments === 3 ? 'Three' : 'Two'} windows · one per compartment</option>
                 </select></label>
               {/if}
-              <HelpRow><label>Handle width<select value={drawerResolved?.wideHandle ? 'wide' : 'standard'} onchange={e => updateDrawerTier(editingUpper, { wideHandle: e.currentTarget.value === 'wide' })}>
+              <HelpRow><label><span>Handle width</span><select value={drawerResolved?.wideHandle ? 'wide' : 'standard'} onchange={e => updateDrawerTier(editingUpper, { wideHandle: e.currentTarget.value === 'wide' })}>
                 <option value="standard">Standard</option><option value="wide">Wide · full drawer width</option>
               </select></label><HelpTip label="About wide handles">One continuous wider handle. Its front tongues follow the identification sockets; the rear leg and upper bridge remain continuous. Shell size is unchanged. Print the matching drawer and handle together when changing these options.</HelpTip></HelpRow>
             {/if}
-            <div class="appearanceColours drawerColours">
-              <label>Drawer colour <input type="color" value={drawerParams?.drawerColor ?? DEFAULT_SHELF_DRAWER_COLOR} onchange={e => updateDrawerTier(editingUpper, { drawerColor: e.currentTarget.value })} /></label>
-              <label>Handle colour <input type="color" value={drawerParams?.handleColor ?? '#df9756'} onchange={e => updateDrawerTier(editingUpper, { handleColor: e.currentTarget.value })} /></label>
-            </div>
           {/snippet}
-          <label>Shell colour <input type="color" value={selected.params.shellColor ?? DEFAULT_SHELF_SHELL_COLOR} onchange={e => updateShelfModule(selected.id, { shellColor: e.currentTarget.value })} /></label>
           <HelpRow><label class="checkField"><input type="checkbox" checked={selected.params.openShellBack === true} onchange={e => updateShelfModule(selected.id, { openShellBack: e.currentTarget.checked || undefined })} /> Open shell back</label><HelpTip label="About shell back access">Leaves a rim to stop the drawer. Remove a drawer to reach through its shell. Check access and grip on an unloaded assembly first.</HelpTip></HelpRow>
           {#if resolved.drawerUnits > 1}
             <label class="checkField"><input type="checkbox" checked={separateDrawers} onchange={e => {
@@ -664,10 +703,10 @@
             }} /> {resolved.drawerUnits === 4 ? 'Customize lower and upper drawers in each pair' : 'Customize drawers separately'}</label>
           {/if}
           {#if separateDrawers}
-            <details open class="shelfNestedDisclosure"><summary>{resolved.mixedRows ? 'Lower row settings' : resolved.drawerUnits === 4 ? 'Lower drawer in each pair' : 'Lower drawer'}</summary><section>
+            <details><summary>{resolved.mixedRows ? 'Lower row settings' : resolved.drawerUnits === 4 ? 'Lower drawer in each pair' : 'Lower drawer'}</summary><section>
               {@render drawerOptions(false)}
             </section></details>
-            <details open class="shelfNestedDisclosure"><summary>{resolved.mixedRows ? 'Upper row settings' : resolved.drawerUnits === 4 ? 'Upper drawer in each pair' : 'Upper drawer'}</summary><section>
+            <details><summary>{resolved.mixedRows ? 'Upper row settings' : resolved.drawerUnits === 4 ? 'Upper drawer in each pair' : 'Upper drawer'}</summary><section>
               {@render drawerOptions(true)}
             </section></details>
           {:else}
@@ -691,7 +730,16 @@
           {/if}
           {#if contentError}<p role="alert">{contentError}</p>{/if}
         </section>
-        <details open><summary>Dimensions</summary><section>
+        <details><summary>Module colours</summary><section>
+            <label>Shell colour <input type="color" value={selected.params.shellColor ?? DEFAULT_SHELF_SHELL_COLOR} onchange={e => updateShelfModule(selected.id, { shellColor: e.currentTarget.value })} /></label>
+            {#if separateDrawers}<strong>{resolved.mixedRows ? 'Lower row' : 'Lower drawer'}</strong>{/if}
+            {@render drawerColours(false)}
+            {#if separateDrawers}
+              <strong>{resolved.mixedRows ? 'Upper row' : 'Upper drawer'}</strong>
+              {@render drawerColours(true)}
+            {/if}
+        </section></details>
+        <details open={systemEditing}><summary>Dimensions</summary><section>
           {#if systemEditing}
           <HelpRow><button onclick={() => updateShelfModule(selected.id, { shellThickness: 2, roofThickness: 2, socketWebThickness: 1.2, handleClearance: 0.25, handleRetention: false, drawerFloor: 1.2, bottomTracks: true, drawerWall: 2, slidingClearance: 0.5, cardClearance: 1, headroom: 1 })}>Compact for Kallax</button><HelpTip label="About compact preset">Restores the earlier compact trial: shell skin/roof 2 mm, socket backing 1.2 mm, handle clearance 0.25 mm without clip, drawer floor 1.2 mm, drawer walls 2 mm, sliding clearance 0.5 mm, card clearance 1 mm and headroom 1 mm. Bottom/left keep at least 3.8 mm for the tested dovetail sockets. The 8 mm handle leaves the entire Premium label clear. Changes module pitch; existing printed shells and frame snapshots use the previous dimensions. This is a trial configuration, not a load rating.</HelpTip></HelpRow>
           {/if}
@@ -720,14 +768,14 @@
           {/if}
         </section></details>
         {#if !resolved.compactPair && !resolved.mixedRows}<details bind:open={cardsAndLabelOpen}><summary>Preview options</summary><section>
-          <HelpRow><label>Card format <select value={selected.params.cardSizeId} onchange={e => changeContent('cardSizeId', e.currentTarget)}>
+          <HelpRow><label><span>Card format</span><select value={selected.params.cardSizeId} onchange={e => changeContent('cardSizeId', e.currentTarget)}>
             {#each project.cardSizes as card}<option value={card.id}>{card.name} · {card.width} × {card.length} mm</option>{/each}
           </select></label><HelpTip label="About drawer content sizing">Card format, sleeve and orientation change the contents while keeping the shell, drawer envelope and mating rails unchanged. A format that exceeds the available space is rejected. Smaller cards leave spare space; no reducing inserts are added automatically.</HelpTip></HelpRow>
           <label>Orientation <select value={selected.params.orientation} onchange={e => changeContent('orientation', e.currentTarget)}>
             <option value="vertical">Portrait</option><option value="horizontal">Landscape</option>
           </select></label>
           <div class="fieldGrid sleeveCapacity">
-            <HelpRow><label>Sleeve <select value={selected.params.sleeve} onchange={e => changeContent('sleeve', e.currentTarget)}>
+            <HelpRow><label><span>Sleeve</span><select value={selected.params.sleeve} onchange={e => changeContent('sleeve', e.currentTarget)}>
                 <option value="none">None</option><option value="normal">Normal</option><option value="premium">Premium</option>
               </select></label><HelpTip label="About sleeve capacity">Only changes the card thickness used to estimate how many cards fit. Card width, height, drawer dimensions and connections stay the same. Identification-label allowances are separate.</HelpTip></HelpRow>
             <div class="capacityReadout">
@@ -738,6 +786,7 @@
         </section></details>{/if}
         {#if !resolved.valid}<section role="alert">{#each resolved.errors as error}<p>{error}</p>{/each}</section>{/if}
         {@render advancedSystemSettings()}
+        <ShelfManufacturingEditor module={selected} {cards} mode="joints" onedit={showSelectedModule} />
         <details open={systemEditing}><summary>Construction details</summary><section>
           {#if systemEditing}
           <div class="fieldGrid">
@@ -805,7 +854,7 @@
         {@render moduleExportPanel()}
         <ShelfManufacturingEditor module={selected} {cards} model={manufacturingModel} mode="exports" onpreview={id => { openingView = false; showProjectPreview = false; manufacturingPart = id; print = true; shelfFit = false; }} />
         {#if !manufacturingModel && !selected.params.manufacturing?.split}
-        <details open><summary>Export parts</summary><section>
+        <details><summary>Export parts</summary><section>
           <div class="fieldGrid">
             {#each ['shell', 'drawer', 'handle'] as part}
               <div class="partExport"><strong>{part === 'shell' ? 'Shell' : part === 'drawer' ? 'Drawer' : 'Handle'}</strong><div>
@@ -815,11 +864,11 @@
             {/each}
           </div>
           <HelpRow><span>Print orientation</span><HelpTip label="About print orientation">Shell: rear face down, opening up; lips and rails grow from the rear wall. Drawer: flat floor down, wide frontal base on the bed, card slot and handle seat open upwards. Handle: flat upper face down, U legs and finger lip growing from the bed without a suspended bridge. Preview and exports share transforms and Z=0. Parts are separated, not packed onto a specific printer bed. Slicing and physical validation remain required.</HelpTip></HelpRow>
-          <p class="prototypeStatus">Prototype: fit, printability and load capacity unvalidated. No drawer extraction stop yet.</p>
           {#if exportError}<p role="alert">{exportError}</p>{/if}
         </section></details>
         {/if}
       {/if}
+      {@render resetModule()}
       </details>
       {/if}
     </aside>
@@ -827,7 +876,6 @@
 </PaneGroup>
 
 <style>
-  .shelfProjectFiles { padding: var(--ui-gap, 0.75rem); }
   .moduleView { height: 100%; }
   .overviewHidden { visibility: hidden; }
   .shelfReference { margin-top: 0.5rem; min-width: 0; font-size: 0.8rem; }
@@ -853,7 +901,7 @@
   .viewNavigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; width: min(30rem, 100%); box-sizing: border-box; padding: 0.5rem 1rem; flex-shrink: 0; }
   .viewNavigation button { min-width: 0; overflow-wrap: anywhere; }
   h2 { font-size: 1.35rem; line-height: 1.2; margin: 0.35rem 0 0; }
-  small, .prototypeStatus { color: var(--fgMuted); }
+  small { color: var(--fgMuted); }
   section { padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.8rem; }
   details { border-bottom: var(--borderThin); }
   .shelfEditor :global(summary) { display: list-item; list-style: disclosure-closed inside; padding: 0.8rem 1rem; font-weight: 650; cursor: pointer; background: var(--contrastLow); }
@@ -867,9 +915,6 @@
   select { appearance: auto; cursor: pointer; }
   .shelfEditor input[type='color'] { height: var(--ui-control, 2.5rem); min-height: var(--ui-control, 2.5rem); padding: 0.15rem; }
   .fieldGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
-  .appearanceColours { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ui-gap, 0.75rem); }
-  .appearanceColours label { justify-content: space-between; }
-  .drawerColours { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .jointDesignField { display: grid; gap: 0.35rem; }
   .sleeveCapacity { align-items: end; padding: 0.75rem; border: var(--borderThin); border-radius: var(--ui-radius, 0.4rem); }
   .capacityReadout { display: flex; flex-direction: column; justify-content: space-between; align-self: stretch; gap: 0.35rem; min-width: 0; text-align: center; }
@@ -880,7 +925,6 @@
   .emptyState { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .partExport { display: flex; flex-direction: column; gap: 0.5rem; }
   .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-  .prototypeStatus { font-size: 0.75rem; margin: 0; }
   .printReview { font-size: 0.75rem; margin: 0; color: #edc68c; line-height: 1.5; }
   [role='alert'] { color: #ef987d; }
 </style>

@@ -10,7 +10,7 @@
   import ShelfJointDesignPicker from './ShelfJointDesignPicker.svelte';
   import { SHELF_DRAWER_COLUMNS, SHELF_DRAWER_ROWS, shelfDrawerFootprint } from '$lib/models/shelfDrawerNames';
   import { upperShelfDrawerParams } from '$lib/models/shelfStorage';
-  let { projectExport }: { projectExport?: Snippet } = $props();
+  let { projectExport, projectFiles, open = $bindable(false) }: { projectExport?: Snippet; projectFiles?: Snippet; open?: boolean } = $props();
   const project = $derived(getProject());
   const drawers = $derived((project.shelfModules ?? []).filter(module => module.type === 'card-drawer'));
   const depth = $derived(project.shelfOptions?.depth ?? drawers[0]?.params.depth ?? defaultShelfDrawerParams.depth);
@@ -41,8 +41,8 @@
   }
 </script>
 
-<details open class="projectOptions shelfInspectorGroup" id="shelf-project-options">
-  <summary class="shelfGroupHeading">Project <span class="shelfScope">Configuration & files</span></summary>
+<details bind:open class="projectOptions shelfInspectorGroup" id="shelf-project-options">
+  <summary class="shelfGroupHeading">Project</summary>
   <div class="optionsBody">
     <div class="shelfLengthField">
       <div class="shelfLengthHeader">
@@ -61,7 +61,8 @@
       {/each}
     </div>
   </div>
-  <details open>
+  {@render projectExport?.()}
+  <details>
     <summary>Options</summary>
     <div class="optionsBody">
     {#key resetProjectRevision}
@@ -103,7 +104,9 @@
     {#if message}<output>{message}</output>{/if}
   </div>
   </details>
-  {@render projectExport?.()}
+  {#if projectFiles}
+    <details><summary>Project files</summary><div class="optionsBody">{@render projectFiles()}</div></details>
+  {/if}
 </details>
 
 <style>

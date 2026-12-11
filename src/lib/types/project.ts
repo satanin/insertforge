@@ -6,6 +6,7 @@ import type { CounterTrayParams } from '$lib/models/counterTray';
 import type { CupTrayParams } from '$lib/models/cupTray';
 import type { MiniatureRackParams } from '$lib/models/miniatureRack';
 import type { TileTrayParams } from '$lib/models/tileTray';
+import type { ShelfPrintVolume } from '$lib/models/shelfManufacturing';
 
 // Base shape types for counter shapes
 export type CounterBaseShape = 'rectangle' | 'roundedRectangle' | 'square' | 'circle' | 'hex' | 'triangle';
@@ -313,6 +314,7 @@ export interface ShelfProjectOptions { depth: number; labelWindow: boolean; open
 
 export interface Project {
   shelfOptions?: ShelfProjectOptions;
+  shelfPrintVolume?: ShelfPrintVolume;
   shelfExportProcess?: 'standard' | 'draft';
   shelfModules?: import('$lib/models/shelfStorage').ShelfModule[];
   selectedShelfModuleId?: string | null;

@@ -4,7 +4,7 @@ import defaultProjectJson from '$lib/data/defaultProject.json';
 import { defaultShelfDrawerParams, resolveShelfDrawer, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfDrawerModule, type ShelfFrameParams } from '$lib/models/shelfStorage';
 import { isAutomaticShelfDrawerName, mergedShelfDrawerName, renumberShelfDrawerNames, shelfDrawerBaseName } from '$lib/models/shelfDrawerNames';
 import { layoutShelfOpening } from '$lib/models/shelfLayout';
-import { defaultShelfManufacturing, resolveShelfManufacturing } from '$lib/models/shelfManufacturing';
+import { applyShelfPrintVolume, defaultShelfManufacturing, getShelfPrintVolume, resolveShelfManufacturing, shelfPrintVolumeOf, validateShelfPrintVolume, type ShelfPrintVolume } from '$lib/models/shelfManufacturing';
 import { APP_VERSION } from '$lib/appInfo';
 import { defaultCardDividerTrayParams, sanitizeCardDividerTrayParams, type CardDividerTrayParams } from '$lib/models/cardDividerTray';
 import { defaultCardStorageParams, type CardStorageParams } from '$lib/models/cardStorageTray';
@@ -3719,6 +3719,7 @@ export function createNewProject(projectType: import('$lib/types/project').Proje
 // Explicit preset: never replace or resize modules in an existing project.
 export function populateKallaxOpening(): void {
   if (project.projectType !== 'shelf-storage' || project.shelfModules?.length) return;
+  project.shelfPrintVolume ??= { bedWidth: 256, bedDepth: 256, buildHeight: 256, margin: 2 };
   for (let index = 0; index < 11; index++) {
     const module = addShelfModule(index === 10 ? 2 : 1)!;
     updateShelfModule(module.id, {
@@ -3727,8 +3728,7 @@ export function populateKallaxOpening(): void {
       extraCavityWidth: KALLAX_MODULAR_EXTRA_CAVITY_WIDTH,
       extraCavityHeight: KALLAX_MODULAR_EXTRA_CAVITY_HEIGHT,
       handleClearance: 0.12, handleRetention: true,
-      manufacturing: { split: true, bedWidth: 256, bedDepth: 256, buildHeight: 256,
-        margin: 2, jointClearance: 0.15, jointStyle: project.shelfOptions?.jointStyle ?? 'divider-dovetail' }
+      manufacturing: { ...defaultShelfManufacturing, split: true, jointStyle: module.params.manufacturing?.jointStyle ?? 'divider-dovetail' }
     });
   }
   project.selectedShelfModuleId = project.shelfModules![0].id;
@@ -3755,6 +3755,7 @@ function newShelfDrawerParams(columns: 1 | 2 | 3, rows: 1 | 2): ShelfDrawerParam
   params.lowDrawerRows = undefined;
   params.upperDrawer = undefined;
   params.separateDrawerSettings = undefined;
+  params.slottedDividerSlots = true;
   params.openShellBack = project.shelfOptions?.openShellBack;
   params.fullHeightWalls = undefined;
   params.centerDivider = columns === 2;
@@ -3790,26 +3791,31 @@ function newShelfDrawerParams(columns: 1 | 2 | 3, rows: 1 | 2): ShelfDrawerParam
   if (project.shelfOptions) {
     const { trimColor, jointStyle, ...drawerOptions } = project.shelfOptions;
     Object.assign(params, drawerOptions);
-    if (jointStyle) params.manufacturing = { ...defaultShelfManufacturing, ...params.manufacturing, jointStyle };
+    if (jointStyle) params.manufacturing = { ...defaultShelfManufacturing, ...params.manufacturing,
+      jointStyle: jointStyle === 'lap-keys' ? 'seated-keys' : jointStyle };
   }
+  if (project.shelfPrintVolume) params.manufacturing = {
+    ...defaultShelfManufacturing, ...params.manufacturing, ...project.shelfPrintVolume
+  };
   return params;
 }
 
-/** Triple preset: open interior, no transverse divider, 3 mm bed margin. */
+/** Triple preset: open interior, no transverse divider, brim limited to available margin. */
 function tripleShelfSettings(params: ShelfDrawerParams): Partial<ShelfDrawerParams> {
-  const margin = Math.min(params.manufacturing?.margin ?? defaultShelfManufacturing.margin, 3);
+  const margin = project.shelfPrintVolume?.margin ?? Math.min(params.manufacturing?.margin ?? defaultShelfManufacturing.margin, 3);
   return { centerDivider: false, wideHandle: true, labelWindows: 1, bottomTracks: false,
-    manufacturing: { ...defaultShelfManufacturing, ...params.manufacturing, split: true, jointStyle: 'lap-keys',
+    manufacturing: { ...defaultShelfManufacturing, ...params.manufacturing, split: true, jointStyle: 'seated-keys',
       margin, bambuBrimWidth: Math.min(params.manufacturing?.bambuBrimWidth ?? 2.8, Math.max(0, margin - 0.2)) } };
 }
 
-function accommodateTripleShelfMargin(): void {
-  // Project exports share the reference printer volume; keep that margin consistent.
-  for (const module of project.shelfModules ?? []) if (module.type === 'card-drawer') {
-    const margin = Math.min(module.params.manufacturing?.margin ?? defaultShelfManufacturing.margin, 3);
-    module.params.manufacturing = { ...defaultShelfManufacturing, ...module.params.manufacturing,
-      margin, bambuBrimWidth: Math.min(module.params.manufacturing?.bambuBrimWidth ?? 2.8, Math.max(0, margin - 0.2)) };
-  }
+export function updateShelfPrintVolume(changes: Partial<ShelfPrintVolume>): string {
+  if (project.projectType !== 'shelf-storage') return 'Open a shelf storage project.';
+  const volume = { ...getShelfPrintVolume(project), ...changes };
+  const errors = validateShelfPrintVolume(volume);
+  if (errors.length) return errors.join(' ');
+  applyShelfPrintVolume(project, volume);
+  autosave();
+  return '';
 }
 
 export function setShelfExportProcess(process: 'standard' | 'draft'): void {
@@ -3830,11 +3836,11 @@ export function resetShelfDefaults(moduleId?: string): string {
   const widerDrawers = drawers[0]?.params.drawerWall === KALLAX_MODULAR_DRAWER_WALL;
   const extraCavityWidth = drawers[0]?.params.extraCavityWidth;
   const extraCavityHeight = drawers[0]?.params.extraCavityHeight;
-  const bed = extraCavityWidth !== undefined || widerDrawers || drawers.some(module => module.params.rows === 2) ? 256 : 250;
-  const margin = extraCavityWidth !== undefined ? 2 : widerDrawers || (bed === 250 && drawers.some(module => module.params.columns === 3)) ? 3 : 5;
+  const volume = getShelfPrintVolume(project);
   const defaults = (columns: 1 | 2 | 3 = 1, rows: 1 | 2 = 1): ShelfDrawerParams => ({
     ...defaultShelfDrawerParams,
     cardSizeId: standard?.id ?? getProjectDefaultCardSizeId(),
+    slottedDividerSlots: true,
     sleeve: 'premium',
     columns, rows: rows === 2 ? 2 : undefined,
     centerDivider: columns === 2 && rows === 1,
@@ -3852,8 +3858,9 @@ export function resetShelfDefaults(moduleId?: string): string {
     ...(overrides?.shellColor ? { shellColor: overrides.shellColor } : {}),
     ...(overrides?.handleColor ? { handleColor: overrides.handleColor } : {}),
     manufacturing: {
-      ...defaultShelfManufacturing, split: true, bedWidth: bed, bedDepth: bed, buildHeight: bed, margin,
-      jointStyle: overrides?.jointStyle ?? (columns === 3 || rows === 2 ? 'lap-keys' : 'divider-dovetail'),
+      ...defaultShelfManufacturing, ...volume, split: true,
+      jointStyle: overrides?.jointStyle === 'lap-keys' ? 'seated-keys'
+        : overrides?.jointStyle ?? (columns === 3 || rows === 2 ? 'seated-keys' : 'divider-dovetail'),
       ...(columns === 3 || rows === 2 ? { bambuBrimWidth: 2.8 } : {})
     }
   });
@@ -3958,7 +3965,7 @@ export function addShelfModule(columns: 1 | 2 | 3 = 1, requireOpeningSpace = fal
     name: shelfDrawerBaseName(columns, project.shelfModules.filter(module => module.type === 'card-drawer').length + 1, rows), nameMode: 'auto',
     params };
   project.shelfModules.push(module);
-  if (columns === 3 && rows === 1) accommodateTripleShelfMargin();
+  if (!project.shelfPrintVolume) applyShelfPrintVolume(project, shelfPrintVolumeOf(params.manufacturing));
   refreshShelfDrawerNames();
   project.selectedShelfModuleId = module.id;
   autosave();
@@ -4114,7 +4121,6 @@ export function convertShelfDrawers(id: string, neighbourId?: string): boolean {
         ...(columns === 3 ? tripleShelfSettings(params) : {}) } };
     modules.splice(index, 1, merged);
     modules.splice(modules.findIndex(module => module.id === neighbourId), 1);
-    if (columns === 3) accommodateTripleShelfMargin();
   }
   project.selectedShelfModuleId = source.id;
   refreshShelfDrawerNames();
@@ -4139,6 +4145,9 @@ export function updateShelfModule(id: string, params: Partial<ShelfDrawerParams>
   const module = project.shelfModules?.find(m => m.id === id);
   if (!module || module.type !== 'card-drawer') return '';
   const candidate = { ...module.params, ...params };
+  if (params.manufacturing && project.shelfPrintVolume) candidate.manufacturing = {
+    ...defaultShelfManufacturing, ...candidate.manufacturing, ...project.shelfPrintVolume
+  };
   const contentKeys = ['cardSizeId', 'sleeve', 'orientation'];
   const structuralKeys = ['shellThickness', 'drawerWall', 'drawerFloor', 'slidingClearance', 'cardClearance', 'headroom',
     'stackingEnabled', 'labelWidth', 'labelHeight', 'roofThickness', 'socketWebThickness', 'bottomTracks', 'systemCardEnvelope'];

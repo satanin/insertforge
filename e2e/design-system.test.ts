@@ -17,17 +17,19 @@ test('complete project previews and downloads unique plates with repeat counts a
   await page.goto('/');
   const editor = page.getByRole('complementary', { name: 'Shelf module editor' });
   const start = Date.now();
-  await editor.getByRole('button', { name: 'Preview complete project plates', exact: true }).click();
+  await editor.getByRole('button', { name: 'Project', exact: true }).click();
+  await editor.getByText('Print plates', { exact: true }).click();
+  await editor.getByRole('button', { name: 'Preview plates', exact: true }).click();
   await expect(page.locator('.previewControls output')).toHaveText('Complete project preview · 5 unique plates');
   console.log(`Unique project preview ready in ${Date.now() - start} ms`);
-  await expect(editor.getByText('5 unique plates · 23 print runs', { exact: true })).toBeVisible();
+  await editor.getByText('5 unique plates · 23 print runs', { exact: true }).click();
   await expect(editor.getByText(/x10 · 1 × 1 Shell/)).toBeVisible();
   await expect(editor.getByText(/x1 · 2 × 1 Shell/)).toContainText('14 parts');
   await page.locator('.moduleView').getByRole('button', { name: 'Top', exact: true }).click();
   await page.waitForTimeout(900); // Let the camera transition settle for visual inspection.
   await page.screenshot({ path: '/tmp/insertforge-unique-project-plates.png' });
   const download = page.waitForEvent('download', { timeout: 30_000 });
-  await editor.getByRole('button', { name: 'Download project · 3MF', exact: true }).click();
+  await editor.getByRole('button', { name: 'Download 3MF', exact: true }).click();
   await (await download).saveAs('/tmp/kallax-unique-project-plates.3mf');
   await expect(editor.getByText(/5 plates|5 unique plates/).filter({ hasText: /Repeat each plate/ })).toContainText('23 print runs');
 });
@@ -43,6 +45,14 @@ test('merging automatic drawers renumbers their names and retains a customised d
   }, reference);
   await page.goto('/');
   const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  const inspector = page.getByRole('navigation', { name: 'Inspector sections' });
+  const printSection = page.locator('#shelf-print-setup');
+  const projectSection = page.locator('#shelf-project-options');
+  const moduleSection = page.locator('#shelf-selected-module');
+  for (const section of [printSection, projectSection, moduleSection]) {
+    await expect(section).toHaveJSProperty('open', false);
+  }
+  await inspector.getByRole('button', { name: 'Module', exact: true }).click();
   await name.fill('Cartas Magic');
   await name.press('Tab');
   const views = page.getByRole('navigation', { name: 'Shelf workspace view' });
@@ -50,7 +60,17 @@ test('merging automatic drawers renumbers their names and retains a customised d
   await views.getByRole('button', { name: 'KALLAX overview', exact: true }).click();
   const layout = page.getByRole('group', { name: 'Front view of the KALLAX opening' });
   await page.getByRole('button', { name: '2D layout', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Print', exact: true }).click();
+  const bedWidth = printSection.getByRole('spinbutton', { name: 'Bed width (mm)', exact: true });
+  await bedWidth.fill('255');
+  await bedWidth.press('Tab');
+  await inspector.getByRole('button', { name: 'Project', exact: true }).click();
   await layout.getByRole('button', { name: 'Select Drawer 1 × 1 · 3', exact: true }).click();
+  await expect(printSection).toHaveJSProperty('open', false);
+  await expect(projectSection).toHaveJSProperty('open', false);
+  await expect(moduleSection).toHaveJSProperty('open', true);
+  await inspector.getByRole('button', { name: 'Print', exact: true }).click();
+  await expect(bedWidth).toHaveValue('255');
   await page.getByRole('button', { name: 'Merge with Drawer 1 × 1 · 4', exact: true }).click();
   await expect(layout.getByRole('button', { name: 'Select Drawer 2 × 1 · 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(name).toHaveValue('Drawer 2 × 1 · 3');
@@ -58,6 +78,11 @@ test('merging automatic drawers renumbers their names and retains a customised d
     ...Array.from({ length: 7 }, (_, index) => `Drawer 1 × 1 · ${index + 4}`), 'Cartas Magic'];
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules.map((module: { name: string }) => module.name))).toEqual(expected);
   await page.reload();
+  for (const section of [printSection, projectSection, moduleSection]) {
+    await expect(section).toHaveJSProperty('open', false);
+  }
+  await inspector.getByRole('button', { name: 'Print', exact: true }).click();
+  await expect(bedWidth).toHaveValue('255');
   await page.getByRole('button', { name: '2D layout', exact: true }).click();
   await expect(layout.getByRole('button', { name: 'Select Cartas Magic', exact: true })).toBeVisible();
   await expect(layout.getByRole('button', { name: 'Select Drawer 2 × 1 · 3', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -81,6 +106,8 @@ test('card content preserves a full KALLAX opening and rejects a format that doe
   const opening = page.getByRole('region', { name: 'KALLAX opening layout' });
   await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
   await expect(page.locator('#shelf-project-options').getByText('Advanced system settings', { exact: true })).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Module', exact: true }).click();
+  await editor.getByText('Preview options', { exact: true }).click();
   await format.selectOption('fit-mini');
   await page.getByRole('button', { name: 'KALLAX overview', exact: true }).click();
   await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
@@ -92,6 +119,8 @@ test('card content preserves a full KALLAX opening and rejects a format that doe
   await expect(opening).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('counter-tray-project')!).shelfModules)).toEqual(accepted);
   await page.reload();
+  await editor.getByRole('button', { name: 'Module', exact: true }).click();
+  await editor.getByText('Preview options', { exact: true }).click();
   await expect(format).toHaveValue('fit-mini');
   await expect(opening.getByText(/11 drawers in opening/)).toBeVisible();
 });
@@ -109,6 +138,9 @@ test('editing one of several drawers switches the viewer and focuses that drawer
   await page.goto('/');
   const views = page.locator('main').getByRole('navigation', { name: 'Shelf workspace view' });
   await expect(views.getByRole('button', { name: 'KALLAX overview' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('navigation', { name: 'Inspector sections' }).getByRole('button', { name: 'Module' }).click();
+  await page.locator('#shelf-selected-module summary').filter({ hasText: /^Lower drawer$/ }).click();
+  await page.locator('#shelf-selected-module summary').filter({ hasText: /^Upper drawer$/ }).click();
   const profiles = page.getByRole('combobox', { name: 'Drawer wall profile' });
   const focus = page.getByRole('combobox', { name: 'Focus drawer' });
   await profiles.nth(1).selectOption('full');
@@ -255,6 +287,9 @@ for (const theme of ['light', 'dark']) for (const density of ['balanced', 'compa
     await expect(editor.getByRole('heading', { name: 'KALLAX Modular Drawers', exact: true })).toBeVisible();
     await expect(page.locator('.appContainer')).toHaveClass(new RegExp(theme));
     await expect(page.locator('.appContainer')).toHaveAttribute('data-density', density);
+    await editor.getByRole('button', { name: 'Project', exact: true }).click();
+    await editor.getByRole('button', { name: 'Module', exact: true }).click();
+    await editor.getByText('Export parts', { exact: true }).click();
     const projectLength = editor.getByLabel('Module length · without handle (mm)', { exact: true });
     const name = editor.getByLabel('Name', { exact: true });
     const depth = editor.getByLabel('Exterior depth (mm)', { exact: true });
@@ -274,7 +309,7 @@ for (const theme of ['light', 'dark']) for (const density of ['balanced', 'compa
     const second = await actions.getByRole('button').nth(1).boundingBox();
     expect(Math.abs(first!.width - second!.width)).toBeLessThan(1);
     expect(Math.abs(first!.height - second!.height)).toBeLessThan(1);
-    for (const measure of await editor.locator('[data-ui-measure]').all()) {
+    for (const measure of await editor.locator('[data-ui-measure]:visible').all()) {
       expect(await measure.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
     }
     const sample = editor.getByRole('button', { name: 'Closed front fit test · 3MF', exact: true });

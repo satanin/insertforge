@@ -39,7 +39,7 @@
 
 /* Scope is communicated by group headers, never by changing field backgrounds. */
 .shelfPanes .shelfEditor .shelfInspectorGroup {
-  margin: 0.85rem 0;
+  margin: var(--ui-gap, 0.75rem) 0;
   border: 1px solid var(--shelf-control-border);
   border-inline: 0;
   overflow: clip;
@@ -48,7 +48,7 @@
 .shelfPanes .shelfEditor .shelfGroupHeading,
 .shelfPanes .shelfEditor .shelfInspectorGroup > .shelfGroupHeading {
   margin: 0;
-  padding: 0.85rem 1rem;
+  padding: 0.6rem 1rem;
   font-size: 1rem;
   font-weight: 650;
   line-height: 1.45;
@@ -56,10 +56,10 @@
   background: color-mix(in srgb, var(--shelf-accent) 14%, var(--bg));
   border-bottom: 1px solid var(--shelf-control-border);
   border-inline-start: 4px solid var(--shelf-accent);
+  scroll-margin-top: 4rem;
 }
 .shelfPanes .shelfEditor .shelfScope {
-  display: block;
-  margin-top: 0.2rem;
+  margin-inline-start: 0.5rem;
   font-size: var(--ui-meta, 0.85rem);
   font-weight: 400;
   color: var(--fgMuted);
@@ -85,7 +85,23 @@
 .shelfPanes .shelfEditor .inspectorShortcuts button { width: 100%; }
 .shelfPanes .shelfLengthField { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
 .shelfPanes .shelfLengthHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; }
-.shelfPanes .shelfEditor .dimensionSummary { display: grid; gap: 0.35rem; padding: 0.7rem; background: var(--contrastLow); border-radius: 0.4rem; font-variant-numeric: tabular-nums; }
+.shelfPanes .shelfEditor .dimensionSummary {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--ui-gap, 0.75rem);
+  padding: 0.7rem;
+  background: var(--contrastLow);
+  border-radius: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.shelfPanes .shelfEditor .dimensionSummary > :is(strong, .helpRow, :only-child) { grid-column: 1 / -1; }
+@container (max-width: 20rem) {
+  .shelfPanes .shelfEditor .dimensionSummary > .uiDimensionReadout:has(.uiDimensionMeasure > span:nth-child(3)) {
+    grid-column: 1 / -1;
+  }
+}
 .shelfPanes .shelfEditor .helpRow > .uiDimensionReadout { flex: 1; }
 /* Inset frames indicate a disclosure nested inside a subsection. */
 .shelfPanes .shelfEditor .shelfNestedDisclosure { border: var(--borderThin); border-radius: 0.4rem; overflow: clip; }

@@ -6,13 +6,12 @@
   let open = $state(false);
   const choices = [
     { id: 'divider-dovetail', name: 'Dovetail', description: 'Slides vertically into a fixed divider. No separate drawer keys.' },
-    { id: 'lap-keys', name: 'Lap and keys', description: 'Overlapping floor with separate keys joining the side walls.' },
     { id: 'seated-keys', name: 'Keys only', description: 'Seated wall and floor keys. Both sections print floor down.' }
   ] as const;
 </script>
 
 <details class="jointPicker" bind:open>
-  <summary class="jointDesignTrigger select__button" aria-label="Drawer joint design">{choices.find(choice => choice.id === value)?.name ?? 'Joining keys'}</summary>
+  <summary class="jointDesignTrigger select__button" aria-label="Drawer joint design">{value === 'lap-keys' ? 'Lap and Keys (legacy)' : choices.find(choice => choice.id === value)?.name ?? 'Joining keys'}</summary>
   {#if open}
     <div class="choices" role="group" aria-label="Choose drawer joint design">
       {#each choices as choice}

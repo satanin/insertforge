@@ -1,7 +1,7 @@
 import jscad from '@jscad/modeling';
 import { packShelfPrintPieces } from './shelfPlatePacking';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
-import type { CardSize } from '$lib/types/project';
+import type { CardSize, Project } from '$lib/types/project';
 import { createShelfDrawerParts, hasShelfDividerSlots, mixedShelfDrawerRowParams, resolveShelfDrawer, shelfDividerSideClearance, shelfDividerSlotDimensions, shelfPrintGeometry, upperShelfDrawerParams, type ShelfDrawerParams, type ShelfPartId, type ShelfPreviewCote } from './shelfStorage';
 import { createDividerTextGeometry, CARD_STORAGE_DIVIDER_TEXT_DEPTH, CARD_STORAGE_DIVIDER_TEXT_STROKE } from './cardStorageTray';
 
@@ -24,6 +24,41 @@ export const defaultShelfManufacturing: ShelfManufacturingSettings = {
   split: false, bedWidth: 250, bedDepth: 250, buildHeight: 250, margin: 5, jointClearance: 0.15,
   jointStyle: 'divider-dovetail'
 };
+export const shelfPrintVolumeFields = [
+  { key: 'bedWidth', label: 'Bed width', min: 50, max: 2000 },
+  { key: 'bedDepth', label: 'Bed depth', min: 50, max: 2000 },
+  { key: 'buildHeight', label: 'Build height', min: 40, max: 2000 },
+  { key: 'margin', label: 'Bed margin per edge', min: 0, max: 30 }
+] as const;
+export type ShelfPrintVolume = Pick<ShelfManufacturingSettings, typeof shelfPrintVolumeFields[number]['key']>;
+
+export function shelfPrintVolumeOf(settings?: Partial<ShelfPrintVolume>): ShelfPrintVolume {
+  const { bedWidth, bedDepth, buildHeight, margin } = { ...defaultShelfManufacturing, ...settings };
+  return { bedWidth, bedDepth, buildHeight, margin };
+}
+
+export function validateShelfPrintVolume(volume: ShelfPrintVolume): string[] {
+  const errors = shelfPrintVolumeFields.flatMap(({ key, label, min, max }) =>
+    Number.isFinite(volume[key]) && volume[key] >= min && volume[key] <= max ? [] : [`${label}: choose ${min}–${max} mm.`]);
+  if (volume.bedWidth <= 2 * volume.margin || volume.bedDepth <= 2 * volume.margin)
+    errors.push('The bed margin must leave room on both bed axes.');
+  return errors;
+}
+
+export function getShelfPrintVolume(project: Project): ShelfPrintVolume {
+  const reference = project.shelfModules?.find(module => module.type === 'card-drawer');
+  const volume = shelfPrintVolumeOf(project.shelfPrintVolume ?? reference?.params.manufacturing);
+  return validateShelfPrintVolume(volume).length ? shelfPrintVolumeOf() : volume;
+}
+
+/** Keep module snapshots usable by standalone manufacturing previews and exports. */
+export function applyShelfPrintVolume(project: Project, volume: ShelfPrintVolume): void {
+  project.shelfPrintVolume = volume;
+  for (const module of project.shelfModules ?? []) {
+    if (module.type !== 'card-drawer') continue;
+    module.params.manufacturing = { ...defaultShelfManufacturing, ...module.params.manufacturing, ...volume };
+  }
+}
 export interface ShelfManufacturingItem {
   id: string; name: string; part: ShelfPartId | 'divider' | 'key' | 'sample'; quantity: number;
   geometry: Geom3; printGeometry: Geom3; assembledSize: [number, number, number]; size: [number, number, number]; fits: boolean;
@@ -77,13 +112,9 @@ function balancedCuts(length: number, limit: number, firstMinimum: number, stagg
 export function resolveShelfManufacturing(p: ShelfDrawerParams, cards: CardSize[], tier: 'lower' | 'upper' = 'lower') {
   const settings = { ...defaultShelfManufacturing, ...p.manufacturing };
   const r = resolveShelfDrawer(p, cards, tier), errors: string[] = [...r.errors];
-  for (const [label, value, min, max] of [
-    ['Bed width', settings.bedWidth, 50, 2000], ['Bed depth', settings.bedDepth, 50, 2000],
-    ['Build height', settings.buildHeight, 40, 2000], ['Bed margin', settings.margin, 0, 30],
-    ['Joint clearance', settings.jointClearance, 0.08, 0.3]
-  ] as [string, number, number, number][]) {
-    if (!Number.isFinite(value) || value < min || value > max) errors.push(`${label}: choose ${min}–${max} mm.`);
-  }
+  errors.push(...validateShelfPrintVolume(settings));
+  if (!Number.isFinite(settings.jointClearance) || settings.jointClearance < 0.08 || settings.jointClearance > 0.3)
+    errors.push('Joint clearance: choose 0.08–0.3 mm.');
   const usableX = settings.bedWidth - 2 * settings.margin, usableY = settings.bedDepth - 2 * settings.margin;
   const crossFits = (w: number, d: number) => (w <= usableX && d <= usableY) || (d <= usableX && w <= usableY);
   if (!crossFits(r.width, r.height)) errors.push('Shell cross-section exceeds the bed. Depth splitting cannot reduce its width or height.');

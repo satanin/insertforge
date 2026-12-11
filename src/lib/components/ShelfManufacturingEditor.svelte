@@ -1,14 +1,14 @@
 <script lang="ts">
   import type { CardSize } from '$lib/types/project';
   import { upperShelfDrawerParams, type ShelfDrawerModule } from '$lib/models/shelfStorage';
-  import { defaultShelfManufacturing, resolveShelfManufacturing, shelfManufacturingSets, type ShelfManufacturingSettings, type createShelfManufacturing } from '$lib/models/shelfManufacturing';
+  import { resolveShelfManufacturing, shelfManufacturingSets, type ShelfManufacturingSettings, type createShelfManufacturing } from '$lib/models/shelfManufacturing';
   import { updateShelfModule } from '$lib/stores/project.svelte';
   import { exportShelfManufacturing } from '$lib/utils/exportShelfModule';
   import HelpRow from './HelpRow.svelte';
   import HelpTip from './HelpTip.svelte';
   import DimensionReadout from './DimensionReadout.svelte';
   let { module, cards, model = null, onpreview = () => {}, onedit, mode = 'exports' }: { module: ShelfDrawerModule; cards: CardSize[]; onedit?: (id: string) => void;
-    model?: ReturnType<typeof createShelfManufacturing> | null; onpreview?: (id: string) => void; mode?: 'setup' | 'exports' } = $props();
+    model?: ReturnType<typeof createShelfManufacturing> | null; onpreview?: (id: string) => void; mode?: 'joints' | 'exports' } = $props();
   const plan = $derived(resolveShelfManufacturing(module.params, cards));
   const upperPlan = $derived(plan.resolved.drawerUnits > 1 && module.params.upperDrawer && module.params.separateDrawerSettings !== false
     ? resolveShelfManufacturing(upperShelfDrawerParams(module.params), cards) : null);
@@ -27,25 +27,15 @@
   }
 </script>
 
-{#if mode === 'setup'}
-<details open class="shelfInspectorGroup" id="shelf-print-setup">
-  <summary class="shelfGroupHeading">Print setup <span class="shelfScope">{module.name}</span></summary>
-  <section>
-    <HelpRow><label class="check"><input type="checkbox" checked={settings.split} onchange={e => update('split', e.currentTarget.checked)} /> Split to print volume</label><HelpTip label="About depth splitting">Splits the parts to fit the configured print volume. The assembled exterior stays the same. Sections export separately. The bed margin leaves room for a brim.</HelpTip></HelpRow>
-    <div class="grid">
-      {#each [{ key: 'bedWidth', label: 'Bed width', min: 50, max: 2000 }, { key: 'bedDepth', label: 'Bed depth', min: 50, max: 2000 }, { key: 'buildHeight', label: 'Usable build height', min: 40, max: 2000 }, { key: 'margin', label: 'Bed margin / edge', min: 0, max: 30 }] as field}
-        <label>{field.label} (mm)<input type="number" min={field.min} max={field.max} value={settings[field.key as keyof typeof defaultShelfManufacturing]} onchange={e => update(field.key as keyof ShelfManufacturingSettings, e.currentTarget.valueAsNumber)} /></label>
-      {/each}
-    </div>
-  </section>
+{#if mode === 'joints'}
+  <details><summary>Module print settings</summary><section>
+    <HelpRow><label class="check"><input type="checkbox" checked={settings.split} onchange={e => update('split', e.currentTarget.checked)} /> Split to print volume</label><HelpTip label="About depth splitting">Splits this module to fit the project's print volume. The assembled exterior stays the same.</HelpTip></HelpRow>
     {#if settings.split}
-    <section>
       <div class="dimensionSummary">
         <DimensionReadout label="Shell sections" value={String(plan.shellCount)} />
         <DimensionReadout label="Drawer sections" value={String(upperPlan ? (plan.drawerCuts.length + upperPlan.drawerCuts.length + 2) * plan.resolved.drawerUnits / 2 : plan.drawerCount)} />
       </div>
-    </section>
-      <details><summary>Drawer joint details</summary><section>
+      <details class="shelfNestedDisclosure"><summary>Drawer joint details</summary><section>
       {#if plan.floorKeys || upperPlan?.floorKeys}
         <HelpRow><strong>Floor keys</strong><HelpTip label="About floor joining keys">Insert the keys downward from inside the drawer. Keys only uses two floor keys per cell of width and prints both sections floor down. Lap and keys uses two floor keys per joint and adds an overlap. The heads sit 0.1 mm below the interior floor.</HelpTip></HelpRow>
         <div class="dimensionSummary">
@@ -70,14 +60,18 @@
         <DimensionReadout label="Joint overlap" size={[plan.lapLength]} />
         <DimensionReadout label="Key seat depth" size={[plan.keySeatDepth]} />
       </div>{/if}
-      <HelpRow><span>Assembly</span><HelpTip label="About assembling split parts">Press the shell keys into place before connecting neighbouring modules. The tested shells hold firmly without glue. Drawer keys can take more effort to seat. For Lap and keys, glue the drawer sections as in the tested assembly. Keys only has passed an initial print test; loaded flex and retention still need checking.</HelpTip></HelpRow>
+      <HelpRow><span>Assembly</span><HelpTip label="About assembling split parts">Press the shell keys into place before connecting neighbouring modules. The tested shells hold firmly without glue. Drawer keys can take more effort to seat. {#if plan.hybrid || upperPlan?.hybrid}Glue the Lap and Keys drawer sections as in the tested assembly.{:else if plan.keysOnly || upperPlan?.keysOnly}Loaded flex and retention still need checking.{/if}</HelpTip></HelpRow>
       </section></details>
     {/if}
-    {#if plan.errors.length}<section>{#each plan.errors as message}<p role="alert">{message}</p>{/each}</section>{/if}
-    {#if upperPlan?.errors.length}<section>{#each upperPlan.errors as message}<p role="alert">Upper drawer: {message}</p>{/each}</section>{/if}
-</details>
+  </section></details>
+  {#if plan.errors.length || upperPlan?.errors.length}
+    <section>
+      {#each plan.errors as message}<p role="alert">{message}</p>{/each}
+      {#each upperPlan?.errors ?? [] as message}<p role="alert">Upper drawer: {message}</p>{/each}
+    </section>
+  {/if}
 {:else if model}
-  <details open>
+  <details>
     <summary>Export parts</summary>
     <section>
       {#each exportSets as set (set.id)}
@@ -93,7 +87,7 @@
             {#if set.plates > 1}<DimensionReadout label="Plate arrangement" value={`${set.plates} plates in the slicer`} />{/if}
           </div>
           {#if !set.fits}<output class="oversize">Exceeds print volume</output>{/if}
-          <div class="actions">
+          <div class="actions" data-ui-actions>
             <button onclick={() => onpreview(set.id)}>View set</button>
             <button disabled={!set.fits || busy} onclick={() => download(set.id, '3mf')}>Download 3MF</button>
           </div>
@@ -116,7 +110,6 @@
 <style>
   details { border-bottom: var(--borderThin); }
   section { padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.8rem; }
-  .grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0.75rem; }
   label { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
   .check { flex-direction: row; align-items: center; }
   .check input { appearance: auto; position: static; opacity: 1; width: 1rem; height: 1rem; margin: 0; }

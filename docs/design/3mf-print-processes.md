@@ -20,6 +20,7 @@ El usuario pide separar shells/cajones y empezar las pruebas priorizando velocid
 | Exterior/interior |200/200mm/s|200/250mm/s|
 | Superficie superior |200mm/s|150mm/s|
 | Primera capa |50mm/s|50mm/s|
+| Soportes |Desactivados|De árbol automáticos, sólo desde la cama|
 
 Se conservan más capas en el suelo del cajón que en la shell. Esta base de ensayo requiere comprobar cierre de superficies, unión entre capas, ajuste de llaves y carga.
 

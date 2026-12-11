@@ -1,4 +1,5 @@
 import { migrateProjectCards } from '$lib/utils/projectCards';
+import { applyShelfPrintVolume, getShelfPrintVolume } from '$lib/models/shelfManufacturing';
 import {
   DEFAULT_CARD_SIZE_IDS,
   DEFAULT_SHAPE_IDS,
@@ -674,7 +675,7 @@ export function migrateProjectData(project: Project | LegacyProject): Project {
     };
   });
 
-  return migrateProjectCards({
+  const migrated = migrateProjectCards({
     ...project,
     projectType: project.projectType === 'shelf-storage' ? 'shelf-storage' : 'insert',
     version: undefined,
@@ -692,6 +693,8 @@ export function migrateProjectData(project: Project | LegacyProject): Project {
     selectedBoardId: project.selectedBoardId ?? null,
     globalSettings
   });
+  if (migrated.projectType === 'shelf-storage') applyShelfPrintVolume(migrated, getShelfPrintVolume(migrated));
+  return migrated;
 }
 
 export function loadProject(): Project | null {

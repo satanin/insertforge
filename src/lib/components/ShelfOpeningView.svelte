@@ -11,10 +11,10 @@
   import { BufferGeometry, Float32BufferAttribute, EdgesGeometry } from 'three';
   import ShelfTrimPrototype from './ShelfTrimPrototype.svelte';
   import { resolveShelfDrawer, DEFAULT_SHELF_TRIM_COLOR } from '$lib/models/shelfStorage';
-  import { defaultShelfManufacturing } from '$lib/models/shelfManufacturing';
+  import { defaultShelfManufacturing, getShelfPrintVolume } from '$lib/models/shelfManufacturing';
   import { planShelfTopTrims } from '$lib/models/shelfTopTrim';
   import { planShelfBottomSupports } from '$lib/models/shelfBottomSupport';
-  let { onOpenModule }: { onOpenModule: () => void } = $props();
+  let { onOpenModule, onSelectModule }: { onOpenModule: () => void; onSelectModule: (id: string) => void } = $props();
   const project = $derived(getProject());
   const trimColor = $derived(project.shelfOptions?.trimColor ?? DEFAULT_SHELF_TRIM_COLOR);
   const modules = $derived(project.shelfModules ?? []);
@@ -30,7 +30,7 @@
   const topRailClearance = $derived(layout.placed.length
     ? Math.min(...layout.placed.map(module => module.y)) - (referenceDimensions?.stackKeyHeight ?? 0)
     : undefined);
-  const trimPrintSettings = $derived({ ...defaultShelfManufacturing, ...(selected?.type === 'card-drawer' ? selected.params.manufacturing : undefined) });
+  const trimPrintSettings = $derived({ ...defaultShelfManufacturing, ...getShelfPrintVolume(project) });
   const mergeNeighbours = $derived(selected ? shelfMergeNeighbours(selected.id) : []);
   const mergeCandidates = $derived(mergeNeighbours.filter(item => !item.differences.length));
   const canMergeAbove = $derived(selected ? canMergeShelfDrawerAbove(selected.id) : false);
@@ -84,7 +84,7 @@
   });
   function selectFace(face: number) {
     const range = faceRanges.find(range => face >= range.start && face < range.end);
-    if (range) { removing = false; selectShelfModule(range.id); }
+    if (range) { removing = false; onSelectModule(range.id); }
   }
 </script>
 
@@ -139,8 +139,8 @@
       <rect width="335" height={layout.openingHeight} fill="var(--contrastLow)" />
       {#each layout.placed as module (module.id)}
         <g role="button" tabindex="0" aria-label={`Select ${module.name}`} aria-pressed={module.id === selected?.id}
-          onclick={() => { removing = false; selectShelfModule(module.id); }}
-          onkeydown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); removing = false; selectShelfModule(module.id); } }}
+          onclick={() => { removing = false; onSelectModule(module.id); }}
+          onkeydown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); removing = false; onSelectModule(module.id); } }}
           class:selected={module.id === selected?.id}>
           <title>{module.name} · {module.width.toFixed(1)} × {module.height.toFixed(1)} mm</title>
           <rect class="shell" x={module.x} y={module.y} width={module.width} height={module.height} fill={module.shellColor} stroke="#263744" stroke-width="1" />
@@ -237,7 +237,7 @@
         {#each layout.unplaced as module}
           <div class="unplaced">
             <div><strong>{module.name}</strong><span>{module.reason}</span></div>
-            <div class="actions"><button onclick={() => { selectShelfModule(module.id); removing = false; }}>Select</button><button class="shelfDanger" aria-label={`Delete ${module.name}`} onclick={() => { selectShelfModule(module.id); removing = true; }}>Delete</button></div>
+            <div class="actions"><button onclick={() => { onSelectModule(module.id); removing = false; }}>Select</button><button class="shelfDanger" aria-label={`Delete ${module.name}`} onclick={() => { selectShelfModule(module.id); removing = true; }}>Delete</button></div>
           </div>
         {/each}
       </section>
