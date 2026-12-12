@@ -96,10 +96,10 @@
       <button aria-pressed={view === '2d'} onclick={() => view = '2d'}>2D layout</button>
       <button aria-pressed={view === '3d'} onclick={() => view = '3d'}>3D opening</button>
     </div>
-    {#if view === '3d' && selectedPlaced}
+    {#if view === '3d'}
       <label class="drawerOpeningControl">Open drawer
-        <input type="range" aria-label="Open drawer" min="0" max="70" step="1" bind:value={drawerOpening} />
-        <output>{drawerOpening}%</output>
+        <input type="range" aria-label="Open drawer" min="0" max="70" step="1" bind:value={drawerOpening} disabled={!selectedPlaced} />
+        <output>{selectedPlaced ? drawerOpening : 0}%</output>
       </label>
     {/if}
     <details class="viewOptions">
@@ -246,11 +246,23 @@
 </section>
 
 <style>
-  .openingView { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; gap: 0.75rem; padding: 1.25rem; box-sizing: border-box; background: var(--bg); overflow: auto; }
+  .openingView {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    display: grid;
+    grid-template-rows: auto minmax(240px, 1fr) minmax(clamp(14rem, 42%, 28rem), max-content);
+    gap: 0.75rem;
+    padding: 1.25rem;
+    box-sizing: border-box;
+    background: var(--bg);
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
   header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
   h2 { margin: 0; font-size: 1.1rem; }
   header span, output { color: var(--fgMuted); font-size: 0.85rem; }
-  .drawing { position: relative; flex: 1; min-height: 240px; display: flex; justify-content: center; }
+  .drawing { position: relative; min-height: 240px; display: flex; justify-content: center; }
   .openingCanvas { position: absolute; inset: 0; }
   .hidden { visibility: hidden; }
   button[aria-pressed='true'] { border-color: var(--fgPrimary); }
@@ -261,8 +273,17 @@
   g.selected .shell { stroke: #0866e8; }
   .selectionOutline { fill: none; stroke: #0866e8; stroke-width: 4; vector-effect: non-scaling-stroke; pointer-events: none; }
   text { pointer-events: none; }
-  footer { display: flex; flex-direction: column; gap: 0.65rem; }
-  footer { padding: 0.85rem; border: 1px solid var(--shelf-control-border); border-radius: 0.5rem; background: var(--bg); }
+  footer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    box-sizing: border-box;
+    padding: 0.85rem;
+    border: 1px solid var(--shelf-control-border);
+    border-radius: 0.5rem;
+    background: var(--bg);
+  }
+  footer > :global(*) { flex-shrink: 0; }
   .selectedActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; border-top: var(--borderThin); padding-top: 0.65rem; }
   .actionLabel { font-size: 0.85rem; overflow-wrap: anywhere; }
   .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
