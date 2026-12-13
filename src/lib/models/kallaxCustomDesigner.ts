@@ -7,18 +7,299 @@ import {
   type Partition,
   type Rect
 } from '$lib/layout/partition';
+import { planRemovableDividers, REMOVABLE_DIVIDER } from './kallaxCustomRemovablePlan';
 import { KALLAX_REFERENCE } from './shelfReference';
 
 export const KALLAX_CUSTOM_WORKSPACE_NAME = 'Kallax Custom Designer';
 export interface KallaxCustomDesigner {
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  drawerFronts?: {
+    defaultMode: DrawerFrontMode;
+    overrides: { levelId: string; regionId: string; mode: DrawerFrontMode }[];
+  };
+  emptyShellIds?: string[];
+  manufacturing?: CustomPrintVolume;
   depth: number;
   wallThickness: number;
   layout: Partition;
   interiors?: { options: InteriorOptions; levels: InteriorLevel[] };
   overrides?: { shells: ShellOverride[]; drawers: DrawerOverride[] };
 }
+export interface CustomPrintVolume {
+  bedWidth: number;
+  bedDepth: number;
+  buildHeight: number;
+  margin: number;
+}
+export type DrawerFrontMode = 'plain' | 'finger-opening' | 'integrated-pull' | 'top-notch';
+export const CUSTOM_DRAWER_FRONT_PRESETS = {
+  plain: { width: 0, minWidth: 0, minHeight: 0, projection: 0 },
+  'finger-opening': { width: 42, minWidth: 58, minHeight: 26, projection: 0 },
+  'top-notch': { width: 42, minWidth: 58, minHeight: 24, projection: 0 },
+  'integrated-pull': { width: 34, minWidth: 58, minHeight: 32, projection: 12 }
+} as const;
+function parseDrawerFrontMode(value: unknown): DrawerFrontMode {
+  if (value !== 'plain' && value !== 'finger-opening' && value !== 'integrated-pull' && value !== 'top-notch')
+    throw new Error('Invalid drawer front mode.');
+  return value;
+}
+export function effectiveDrawerFrontMode(
+  data: KallaxCustomDesigner,
+  levelId?: string,
+  regionId?: string
+): DrawerFrontMode {
+  return (
+    data.drawerFronts?.overrides.find((r) => r.levelId === levelId && r.regionId === regionId)?.mode ??
+    data.drawerFronts?.defaultMode ??
+    'plain'
+  );
+}
+export function setDrawerFrontMode(
+  data: KallaxCustomDesigner,
+  mode: DrawerFrontMode | undefined,
+  target?: { levelId: string; regionId: string }
+): KallaxCustomDesigner {
+  const base = setCustomPrintVolume(data, data.manufacturing);
+  if (!target && mode === undefined) throw new Error('Choose a global drawer front mode.');
+  const fronts = data.drawerFronts ?? { defaultMode: 'plain' as const, overrides: [] };
+  return parseCustomDesigner({
+    ...base,
+    version: mode === 'top-notch' ? 9 : data.version >= 6 ? data.version : 6,
+    drawerFronts: target
+      ? {
+          ...fronts,
+          overrides: [
+            ...fronts.overrides.filter((r) => r.levelId !== target.levelId || r.regionId !== target.regionId),
+            ...(mode === undefined ? [] : [{ ...target, mode }])
+          ]
+        }
+      : { ...fronts, defaultMode: mode }
+  });
+}
+/** Explicit bulk fallback: preserve custom fronts and use plain exceptions only where the new default cannot fit. */
+export function setCompatibleDrawerFrontMode(data: KallaxCustomDesigner, mode: DrawerFrontMode) {
+  let next = setCustomPrintVolume(data, data.manufacturing);
+  const overrides = [...(data.drawerFronts?.overrides ?? [])];
+  const skipped: string[] = [];
+  for (const [shellIndex, shell] of data.layout.regions.entries()) {
+    if (data.emptyShellIds?.includes(shell.id)) continue;
+    let level = childLevel(next, null, shell.id);
+    const candidates = level ? level.layout.regions.filter((r) => !level!.openIds.includes(r.id)) : [shell];
+    for (const [drawerIndex, region] of candidates.entries()) {
+      if (level && overrides.some((o) => o.levelId === level!.id && o.regionId === region.id)) continue;
+      const options = level
+        ? effectiveDrawerOptions(next, level.id, region.id)
+        : (next.interiors?.options ?? defaultInteriorOptions);
+      const useful = usefulRect(region);
+      try {
+        validateDrawerFrontFit(
+          mode,
+          level ? useful.width + 2 * options.drawerWall : useful.width - 2 * options.clearance,
+          level ? useful.height + options.drawerFloor : useful.height - 2 * options.clearance,
+          options.drawerWall,
+          options.drawerFloor
+        );
+      } catch {
+        if (!level) {
+          let id = `front-exception-${shell.id}`;
+          while (next.interiors?.levels.some((l) => l.id === id)) id += '-1';
+          next = enterInterior(next, null, shell.id, id);
+          level = childLevel(next, null, shell.id)!;
+        }
+        overrides.push({
+          levelId: level.id,
+          regionId: candidates[0] === shell ? level.layout.regions[0].id : region.id,
+          mode: 'plain'
+        });
+        skipped.push(`Shell ${shellIndex + 1} · Drawer ${drawerIndex + 1}`);
+      }
+    }
+  }
+  return {
+    designer: parseCustomDesigner({
+      ...next,
+      version: mode === 'top-notch' ? 9 : Math.max(next.version, 6),
+      drawerFronts: { defaultMode: mode, overrides }
+    }),
+    skipped
+  };
+}
+
+/** Nominal prototype margins; rejects too-small fronts rather than shrinking the grip or content. */
+function validateDrawerFrontFit(mode: DrawerFrontMode, width: number, height: number, wall: number, floor: number) {
+  const preset = CUSTOM_DRAWER_FRONT_PRESETS[mode];
+  if (
+    mode !== 'plain' &&
+    (width < preset.minWidth - 1e-6 || height < preset.minHeight - 1e-6 || wall < 2 || floor < 1.6)
+  )
+    throw new Error(
+      `${mode}: drawer front needs at least ${preset.minWidth} × ${preset.minHeight} mm, walls 2 mm and floor 1.6 mm. Available ${width.toFixed(2)} × ${height.toFixed(2)} mm. Enlarge the drawer or choose Plain front.`
+    );
+}
+export function parseCustomPrintVolume(value: unknown): CustomPrintVolume {
+  const data = object(value);
+  const result = Object.fromEntries(
+    ['bedWidth', 'bedDepth', 'buildHeight', 'margin'].map((key) => [key, number(data[key])])
+  ) as unknown as CustomPrintVolume;
+  if (
+    Object.keys(data).some((key) => !['bedWidth', 'bedDepth', 'buildHeight', 'margin'].includes(key)) ||
+    [result.bedWidth, result.bedDepth, result.buildHeight].some((n) => n <= 0 || n > 10000) ||
+    result.margin < 0 ||
+    result.margin * 2 >= Math.min(result.bedWidth, result.bedDepth)
+  )
+    throw new Error('Choose a positive print volume with margins smaller than half the bed.');
+  return result;
+}
+export function setCustomPrintVolume(data: KallaxCustomDesigner, volume?: CustomPrintVolume): KallaxCustomDesigner {
+  return parseCustomDesigner({
+    ...data,
+    version: data.version >= 4 ? data.version : 4,
+    manufacturing: volume,
+    interiors: data.interiors ?? { options: { ...defaultInteriorOptions }, levels: [] },
+    overrides: data.overrides ?? { shells: [], drawers: [] }
+  });
+}
 export type ShellOptions = Pick<KallaxCustomDesigner, 'wallThickness'> & Pick<InteriorOptions, 'shelfThickness'>;
+export type ShellAbsorbSide = 'left' | 'right' | 'top' | 'bottom';
+/** Sides tiled by complete neighbouring rectangles can absorb the region without introducing overlaps. */
+export function shellRemovalOptions(
+  data: KallaxCustomDesigner,
+  regionId: string
+): { side: ShellAbsorbSide; ids: string[] }[] {
+  const target = data.layout.regions.find((r) => r.id === regionId);
+  if (!target) return [];
+  const a = target.rect,
+    epsilon = 1e-6;
+  const choices: { side: ShellAbsorbSide; ids: string[] }[] = [];
+  for (const side of ['left', 'right', 'top', 'bottom'] as const) {
+    const horizontal = side === 'left' || side === 'right';
+    const start = horizontal ? a.y : a.x,
+      end = start + (horizontal ? a.height : a.width);
+    const neighbours = data.layout.regions
+      .filter((r) => {
+        if (r.id === regionId) return false;
+        const b = r.rect;
+        const touches =
+          side === 'left'
+            ? Math.abs(b.x + b.width - a.x) < epsilon
+            : side === 'right'
+              ? Math.abs(b.x - a.x - a.width) < epsilon
+              : side === 'top'
+                ? Math.abs(b.y + b.height - a.y) < epsilon
+                : Math.abs(b.y - a.y - a.height) < epsilon;
+        const low = horizontal ? b.y : b.x,
+          high = low + (horizontal ? b.height : b.width);
+        return touches && low >= start - epsilon && high <= end + epsilon;
+      })
+      .sort((a, b) => (horizontal ? a.rect.y - b.rect.y : a.rect.x - b.rect.x));
+    let cursor = start;
+    const complete = neighbours.every((r) => {
+      const low = horizontal ? r.rect.y : r.rect.x;
+      if (Math.abs(low - cursor) > epsilon) return false;
+      cursor = low + (horizontal ? r.rect.height : r.rect.width);
+      return true;
+    });
+    if (complete && Math.abs(cursor - end) < epsilon) choices.push({ side, ids: neighbours.map((r) => r.id) });
+  }
+  return choices.sort((a, b) => a.ids.length - b.ids.length);
+}
+
+/** Remove the region and its owned content; surviving neighbours retain IDs/options and fill its full area. */
+export function deleteShell(
+  data: KallaxCustomDesigner,
+  regionId: string,
+  side?: ShellAbsorbSide
+): KallaxCustomDesigner {
+  const target = data.layout.regions.find((r) => r.id === regionId);
+  if (!target) throw new Error('Shell region not found.');
+  if (data.layout.regions.length === 1) throw new Error('The last shell region cannot be deleted.');
+  const choices = shellRemovalOptions(data, regionId).filter((choice) => !side || choice.side === side);
+  if (!choices.length)
+    throw new Error(
+      'No adjacent side can fill this region while keeping rectangular shells. Reconfigure its boundaries first.'
+    );
+  const removedLevels = new Set(
+    data.interiors?.levels.filter((l) => l.parentLevelId === null && l.parentRegionId === regionId).map((l) => l.id)
+  );
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const level of data.interiors?.levels ?? []) {
+      if (level.parentLevelId && removedLevels.has(level.parentLevelId) && !removedLevels.has(level.id)) {
+        removedLevels.add(level.id);
+        changed = true;
+      }
+    }
+  }
+  let failure: unknown;
+  for (const choice of choices) {
+    const a = target.rect;
+    try {
+      return reflowInteriors({
+        ...data,
+        layout: {
+          ...data.layout,
+          regions: data.layout.regions
+            .filter((r) => r.id !== regionId)
+            .map((r) => {
+              if (!choice.ids.includes(r.id)) return r;
+              const b = r.rect;
+              return {
+                ...r,
+                rect:
+                  choice.side === 'left'
+                    ? { ...b, width: b.width + a.width }
+                    : choice.side === 'right'
+                      ? { ...b, x: a.x, width: b.width + a.width }
+                      : choice.side === 'top'
+                        ? { ...b, height: b.height + a.height }
+                        : { ...b, y: a.y, height: b.height + a.height }
+              };
+            })
+        },
+        ...(data.emptyShellIds
+          ? { emptyShellIds: data.emptyShellIds.filter((id) => id !== regionId && !choice.ids.includes(id)) }
+          : {}),
+        ...(data.drawerFronts
+          ? {
+              drawerFronts: {
+                ...data.drawerFronts,
+                overrides: data.drawerFronts.overrides.filter((r) => !removedLevels.has(r.levelId))
+              }
+            }
+          : {}),
+        ...(data.interiors
+          ? { interiors: { ...data.interiors, levels: data.interiors.levels.filter((l) => !removedLevels.has(l.id)) } }
+          : {}),
+        ...(data.overrides
+          ? {
+              overrides: {
+                shells: data.overrides.shells.filter((r) => r.regionId !== regionId),
+                drawers: data.overrides.drawers.filter((r) => !removedLevels.has(r.levelId))
+              }
+            }
+          : {})
+      });
+    } catch (e) {
+      failure = e;
+    }
+  }
+  throw new Error(
+    `Adjacent shells cannot absorb this space: ${failure instanceof Error ? failure.message : 'check useful size locks and interior layouts.'}`
+  );
+}
+/** Retain the allocated region and its settings so restoration is lossless. */
+export function setShellEmpty(data: KallaxCustomDesigner, regionId: string, empty: boolean): KallaxCustomDesigner {
+  if (!data.layout.regions.some((r) => r.id === regionId)) throw new Error('Shell region not found.');
+  const base = setCustomPrintVolume(data, data.manufacturing);
+  return parseCustomDesigner({
+    ...base,
+    version: data.version >= 5 ? data.version : 5,
+    emptyShellIds: empty
+      ? [...new Set([...(data.emptyShellIds ?? []), regionId])]
+      : (data.emptyShellIds ?? []).filter((id) => id !== regionId)
+  });
+}
 export type DrawerOptions = Pick<InteriorOptions, 'drawerWall' | 'drawerFloor' | 'clearance' | 'dividerThickness'>;
 export type ShellOverride = { regionId: string } & Partial<ShellOptions>;
 export type DrawerOverride = { levelId: string; regionId: string } & Partial<DrawerOptions>;
@@ -85,6 +366,55 @@ export interface InteriorLevel {
   parentRegionId: string;
   layout: Partition;
   openIds: string[];
+  dividerHeight?: number;
+  dividerMode?: 'fixed' | 'removable';
+}
+export const MIN_CUSTOM_DIVIDER_HEIGHT = 2;
+export function compartmentUsefulHeight(data: KallaxCustomDesigner, levelId: string): number {
+  const level = data.interiors?.levels.find((l) => l.id === levelId);
+  const parent = data.interiors?.levels.find((l) => l.id === level?.parentLevelId);
+  const drawer = parent?.layout.regions.find((r) => r.id === level?.parentRegionId);
+  if (level?.kind !== 'compartments' || parent?.kind !== 'drawers' || !drawer)
+    throw new Error('Select a drawer compartment layout to set divider height.');
+  return usefulRect(drawer).height;
+}
+export function setCompartmentDividerHeight(
+  data: KallaxCustomDesigner,
+  levelId: string,
+  height?: number
+): KallaxCustomDesigner {
+  const level = data.interiors?.levels.find((l) => l.id === levelId);
+  if (level?.kind !== 'compartments') throw new Error('Divider height belongs to a compartment layout.');
+  if (level.dividerHeight === height) return data;
+  const base = setCustomPrintVolume(data, data.manufacturing);
+  return parseCustomDesigner({
+    ...base,
+    version: data.version >= 7 ? data.version : 7,
+    interiors: {
+      ...base.interiors!,
+      levels: base.interiors!.levels.map((l) => (l.id === levelId ? { ...l, dividerHeight: height } : l))
+    }
+  });
+}
+export function setCompartmentDividerMode(
+  data: KallaxCustomDesigner,
+  levelId: string,
+  mode: 'fixed' | 'removable'
+): KallaxCustomDesigner {
+  const level = data.interiors?.levels.find((l) => l.id === levelId);
+  if (level?.kind !== 'compartments') throw new Error('Divider type belongs to a compartment layout.');
+  if ((level.dividerMode ?? 'fixed') === mode) return data;
+  const base = setCustomPrintVolume(data, data.manufacturing);
+  return parseCustomDesigner({
+    ...base,
+    version: Math.max(data.version, 8),
+    interiors: {
+      ...base.interiors!,
+      levels: base.interiors!.levels.map((l) =>
+        l.id === levelId ? { ...l, dividerMode: mode === 'fixed' ? undefined : mode } : l
+      )
+    }
+  });
 }
 // Drawer walls/floor/clearance match the existing Shelf defaults; divider is a 2D trial.
 export const defaultInteriorOptions: InteriorOptions = {
@@ -125,11 +455,22 @@ function insets(value: unknown): Insets {
 /** Strict bounded decoder: never feed untrusted JSON directly to the typed geometry validator. */
 export function parseCustomDesigner(value: unknown): KallaxCustomDesigner {
   const data = object(value);
-  if (data.version !== 1 && data.version !== 2 && data.version !== 3)
+  if (
+    data.version !== 1 &&
+    data.version !== 2 &&
+    data.version !== 3 &&
+    data.version !== 4 &&
+    data.version !== 5 &&
+    data.version !== 6 &&
+    data.version !== 7 &&
+    data.version !== 8 &&
+    data.version !== 9
+  )
     throw new Error('Unsupported Custom Designer version.');
-  if (data.version !== 3 && data.overrides !== undefined)
+  if (data.version < 3 && data.overrides !== undefined)
     throw new Error('Individual settings require document version 3.');
-  const overrides = data.version === 3 ? parseOverrides(data.overrides) : undefined;
+  const overrides = data.version >= 3 ? parseOverrides(data.overrides) : undefined;
+  if (data.manufacturing !== undefined && data.version < 4) throw new Error('Print setup requires document version 4.');
   const depth = number(data.depth),
     wallThickness = number(data.wallThickness),
     source = object(data.layout);
@@ -165,17 +506,28 @@ export function parseCustomDesigner(value: unknown): KallaxCustomDesigner {
   if (layout.width > 10000 || layout.height > 10000) throw new Error('The opening dimensions are too large.');
   const issues = validatePartition(layout);
   if (issues.length) throw new Error(issues[0].message);
+  if (data.emptyShellIds !== undefined) {
+    if (
+      data.version < 5 ||
+      !Array.isArray(data.emptyShellIds) ||
+      data.emptyShellIds.some((id) => typeof id !== 'string' || !layout.regions.some((r) => r.id === id)) ||
+      new Set(data.emptyShellIds).size !== data.emptyShellIds.length
+    )
+      throw new Error('Empty shell regions require valid unique region IDs and document version 5.');
+  }
   const result: KallaxCustomDesigner = {
     version: data.version,
     depth,
     wallThickness,
     layout,
-    ...(overrides ? { overrides } : {})
+    ...(data.emptyShellIds !== undefined ? { emptyShellIds: [...(data.emptyShellIds as string[])] } : {}),
+    ...(overrides ? { overrides } : {}),
+    ...(data.manufacturing !== undefined ? { manufacturing: parseCustomPrintVolume(data.manufacturing) } : {})
   };
   if (overrides?.shells.some((row) => !layout.regions.some((r) => r.id === row.regionId)))
     throw new Error('Individual shell settings reference a missing region.');
   if (data.version === 1 && data.interiors !== undefined) throw new Error('Nested layouts require document version 2.');
-  if (data.version === 2 || data.version === 3) {
+  if (data.version >= 2) {
     const raw = object(data.interiors),
       rawOptions = object(raw.options);
     const options = Object.fromEntries(
@@ -228,13 +580,24 @@ export function parseCustomDesigner(value: unknown): KallaxCustomDesigner {
         (level.kind === 'compartments' && openIds.length)
       )
         throw new Error('Invalid open region references.');
+      if (level.dividerHeight !== undefined && (result.version < 7 || level.kind !== 'compartments'))
+        throw new Error('Custom divider height requires a compartment layout and document version 7.');
+      if (
+        level.dividerMode !== undefined &&
+        (result.version < 8 ||
+          level.kind !== 'compartments' ||
+          (level.dividerMode !== 'fixed' && level.dividerMode !== 'removable'))
+      )
+        throw new Error('Removable dividers require a compartment layout and document version 8.');
       return {
         id: id(level.id),
         parentLevelId: level.parentLevelId === null ? null : id(level.parentLevelId),
         parentRegionId: id(level.parentRegionId),
         kind: level.kind,
         openIds,
-        layout: decoded
+        layout: decoded,
+        ...(level.dividerHeight !== undefined ? { dividerHeight: number(level.dividerHeight) } : {}),
+        ...(level.dividerMode !== undefined ? { dividerMode: level.dividerMode as 'fixed' | 'removable' } : {})
       };
     });
     result.interiors = { options, levels };
@@ -249,6 +612,98 @@ export function parseCustomDesigner(value: unknown): KallaxCustomDesigner {
       throw new Error('Individual drawer settings reference a missing drawer.');
     validateInteriors(result);
   }
+  if (data.drawerFronts !== undefined) {
+    if (data.version < 6) throw new Error('Drawer fronts require document version 6.');
+    const raw = object(data.drawerFronts);
+    if (
+      Object.keys(raw).some((key) => !['defaultMode', 'overrides'].includes(key)) ||
+      !Array.isArray(raw.overrides) ||
+      raw.overrides.length > 1500
+    )
+      throw new Error('Invalid drawer front settings.');
+    const rows = raw.overrides.map((value) => {
+      const row = object(value),
+        levelId = id(row.levelId),
+        regionId = id(row.regionId);
+      if (
+        Object.keys(row).some((key) => !['levelId', 'regionId', 'mode'].includes(key)) ||
+        !result.interiors?.levels.some(
+          (l) => l.id === levelId && l.kind === 'drawers' && l.layout.regions.some((r) => r.id === regionId)
+        )
+      )
+        throw new Error('Drawer front references a missing drawer.');
+      return { levelId, regionId, mode: parseDrawerFrontMode(row.mode) };
+    });
+    if (new Set(rows.map((r) => JSON.stringify([r.levelId, r.regionId]))).size !== rows.length)
+      throw new Error('Duplicate drawer front setting.');
+    result.drawerFronts = { defaultMode: parseDrawerFrontMode(raw.defaultMode), overrides: rows };
+    if (
+      result.version < 9 &&
+      (result.drawerFronts.defaultMode === 'top-notch' || rows.some((row) => row.mode === 'top-notch'))
+    )
+      throw new Error('Top finger notch requires document version 9.');
+    for (const shell of result.layout.regions) {
+      if (result.emptyShellIds?.includes(shell.id)) continue;
+      const level = childLevel(result, null, shell.id);
+      if (level) {
+        for (const region of level.layout.regions) {
+          if (level.openIds.includes(region.id)) continue;
+          const options = effectiveDrawerOptions(result, level.id, region.id),
+            useful = usefulRect(region);
+          validateDrawerFrontFit(
+            effectiveDrawerFrontMode(result, level.id, region.id),
+            useful.width + 2 * options.drawerWall,
+            useful.height + options.drawerFloor,
+            options.drawerWall,
+            options.drawerFloor
+          );
+        }
+      } else {
+        const inner = usefulRect(shell),
+          options = result.interiors?.options ?? defaultInteriorOptions;
+        validateDrawerFrontFit(
+          result.drawerFronts.defaultMode,
+          inner.width - 2 * options.clearance,
+          inner.height - 2 * options.clearance,
+          options.drawerWall,
+          options.drawerFloor
+        );
+      }
+    }
+  }
+  for (const level of result.interiors?.levels ?? [])
+    if (level.dividerMode === 'removable') {
+      const options = effectiveDrawerOptions(result, level.parentLevelId!, level.parentRegionId);
+      const height = level.dividerHeight ?? compartmentUsefulHeight(result, level.id);
+      if (
+        options.dividerThickness < REMOVABLE_DIVIDER.minimumThickness ||
+        options.drawerWall < 2 ||
+        options.drawerFloor < 2 ||
+        height < REMOVABLE_DIVIDER.minimumHeight
+      )
+        throw new Error(
+          'Removable dividers need nominal thickness 2 mm, drawer walls/floor 2 mm and height 6 mm or more.'
+        );
+      const panels = planRemovableDividers(level.layout, options.dividerThickness);
+      if (
+        ['finger-opening', 'top-notch'].includes(
+          effectiveDrawerFrontMode(result, level.parentLevelId!, level.parentRegionId)
+        )
+      ) {
+        if (
+          panels.some(
+            (p) =>
+              p.normal === 'x' &&
+              p.start < 1e-6 &&
+              Math.abs(p.position - level.layout.width / 2) <
+                21 + options.dividerThickness / 2 + REMOVABLE_DIVIDER.minimumBridge
+          )
+        )
+          throw new Error(
+            'A divider slot intersects or is too close to the finger opening. Move that divider or use a plain front / integrated pull.'
+          );
+      }
+    }
   return result;
 }
 
@@ -322,6 +777,13 @@ function validateInteriors(data: KallaxCustomDesigner) {
     (a, b) => Number(a.kind === 'compartments') - Number(b.kind === 'compartments')
   )) {
     const domain = levelDomain(data, level);
+    if (level.dividerHeight !== undefined) {
+      const maximum = compartmentUsefulHeight(data, level.id);
+      if (level.dividerHeight < MIN_CUSTOM_DIVIDER_HEIGHT || level.dividerHeight > maximum + 1e-6)
+        throw new Error(
+          `Divider height must be between ${MIN_CUSTOM_DIVIDER_HEIGHT} and ${maximum.toFixed(2)} mm, measured above the drawer floor.`
+        );
+    }
     if (Math.abs(domain.width - level.layout.width) > 1e-6 || Math.abs(domain.height - level.layout.height) > 1e-6)
       throw new Error('Interior dimensions do not match the useful parent space.');
     const expected = reserveInterior(level.layout, level, data);
@@ -396,12 +858,14 @@ export function enterInterior(
   regionId: string,
   newId: string
 ): KallaxCustomDesigner {
+  if (parentLevelId === null && data.emptyShellIds?.includes(regionId))
+    throw new Error('Restore the shell before editing its drawers.');
   if (childLevel(data, parentLevelId, regionId)) return data;
   const parent = data.interiors?.levels.find((l) => l.id === parentLevelId);
   if (parent?.kind === 'compartments') throw new Error('Compartments have no further interior level.');
   const next: KallaxCustomDesigner = {
     ...data,
-    version: data.version === 3 ? 3 : 2,
+    version: data.version >= 3 ? data.version : 2,
     interiors: {
       options: { ...(data.interiors?.options ?? defaultInteriorOptions) },
       levels: [...(data.interiors?.levels ?? [])]
@@ -427,6 +891,14 @@ export function removeInterior(data: KallaxCustomDesigner, levelId: string): Kal
   for (const level of data.interiors?.levels ?? []) if (level.parentLevelId === levelId) remove.add(level.id);
   return parseCustomDesigner({
     ...data,
+    ...(data.drawerFronts
+      ? {
+          drawerFronts: {
+            ...data.drawerFronts,
+            overrides: data.drawerFronts.overrides.filter((r) => !remove.has(r.levelId))
+          }
+        }
+      : {}),
     ...(data.overrides
       ? { overrides: { ...data.overrides, drawers: data.overrides.drawers.filter((row) => !remove.has(row.levelId)) } }
       : {}),
@@ -465,7 +937,7 @@ export function setIndividualOption(
   };
   return reflowInteriors({
     ...data,
-    version: 3,
+    version: data.version >= 4 ? data.version : 3,
     interiors: data.interiors ?? { options: { ...defaultInteriorOptions }, levels: [] },
     overrides
   });
@@ -477,6 +949,22 @@ export function inheritIndividualOptions(
   oldIds: string[],
   newIds: string[]
 ): KallaxCustomDesigner {
+  if (levelId !== null && data.drawerFronts) {
+    const fronts = data.drawerFronts;
+    const modes = oldIds.map((id) => fronts.overrides.find((r) => r.levelId === levelId && r.regionId === id)?.mode);
+    if (modes.some((mode) => mode !== modes[0]))
+      throw new Error('Match drawer fronts or use global before merging these drawers.');
+    data = {
+      ...data,
+      drawerFronts: {
+        ...fronts,
+        overrides: [
+          ...fronts.overrides.filter((r) => r.levelId !== levelId || !oldIds.includes(r.regionId)),
+          ...(modes[0] ? newIds.map((regionId) => ({ levelId, regionId, mode: modes[0]! })) : [])
+        ]
+      }
+    };
+  }
   if (!data.overrides) return data;
   const rows = levelId === null ? data.overrides.shells : data.overrides.drawers.filter((r) => r.levelId === levelId);
   const profiles = oldIds.map((regionId) => {

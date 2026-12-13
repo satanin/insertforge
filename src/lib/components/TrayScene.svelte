@@ -3,6 +3,7 @@
   const appearance = $derived(getSceneAppearance());
   import { getLidExplodeOffset } from '$lib/utils/lidExplode';
   import DiceMesh from './three/DiceMesh.svelte';
+  import StrongSelectionOutline from './three/StrongSelectionOutline.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { T, useThrelte, useTask } from '@threlte/core';
   import { OrbitControls, Grid, Text, interactivity, type IntersectionEvent } from '@threlte/extras';
@@ -135,6 +136,7 @@
   interface Props {
     geometry: BufferGeometry | null;
     selectionOutline?: BufferGeometry | null;
+    strongSelectionOutline?: boolean;
     cardStorageDetail?: { body: BufferGeometry; lid: BufferGeometry; text: BufferGeometry | null; slideDistance: number; color: string; textColor?: string; visible?: boolean; lift?: number } | null;
     allTrays?: TrayGeometryData[];
     allBoxes?: BoxGeometryData[];
@@ -209,6 +211,7 @@
   let {
     geometry,
     selectionOutline = null,
+    strongSelectionOutline = false,
     cardStorageDetail = null,
     allTrays = [],
     allBoxes = [],
@@ -1828,9 +1831,15 @@
     </T.Mesh>
     {/key}
     {#if selectionOutline}
+      {#if strongSelectionOutline}
+        <T.Group rotation.x={-Math.PI / 2} position.x={meshOffset.x} position.z={meshOffset.z}>
+          <StrongSelectionOutline geometry={selectionOutline} />
+        </T.Group>
+      {:else}
       <T.LineSegments geometry={selectionOutline} rotation.x={-Math.PI / 2} position.x={meshOffset.x} position.y={0} position.z={meshOffset.z} renderOrder={1}>
         <T.LineBasicMaterial color="#1683ff" />
       </T.LineSegments>
+      {/if}
     {/if}
     {#each partCotes as partCote}
       {@const [min, max] = partCote.bounds}

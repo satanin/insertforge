@@ -35,14 +35,16 @@
         aria-label="Dovetail contact position map"
       >
         {#each regions as region, index (region.id)}
-          <rect {...region.rect}><title>Shell {index + 1}</title></rect>
+          <rect class:empty={data.emptyShellIds?.includes(region.id)} {...region.rect}>
+            <title>{data.emptyShellIds?.includes(region.id) ? 'Empty space' : 'Shell'} {index + 1}</title>
+          </rect>
           <text
             x={region.rect.x + region.rect.width / 2}
             y={region.rect.y + region.rect.height / 2}
             font-size={span / 12}
             text-anchor="middle"
           >
-            {index + 1}
+            {data.emptyShellIds?.includes(region.id) ? '–' : index + 1}
           </text>
         {/each}
         {#each plan.contacts as contact}
@@ -76,6 +78,10 @@
 </details>
 
 <style>
+  rect.empty {
+    fill: none;
+    stroke-dasharray: 3 2;
+  }
   .jointLayout {
     border-block: var(--borderThin);
     flex: 0 0 auto;

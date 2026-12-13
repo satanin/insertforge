@@ -48,7 +48,11 @@ export function resolveCustomDovetails(input: KallaxCustomDesigner): DovetailLay
     railStart: 10,
     railEnd: data.depth
   };
-  const shells = [...data.layout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
+  const allShells = [...data.layout.regions].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
+  const shellName = (id: string) => `Shell ${allShells.findIndex((r) => r.id === id) + 1}`;
+  const shells = data.layout.regions
+    .filter((r) => !data.emptyShellIds?.includes(r.id))
+    .sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
   const contacts: DovetailContact[] = [],
     warnings: string[] = [];
   const mm = (value: number) =>
@@ -107,7 +111,7 @@ export function resolveCustomDovetails(input: KallaxCustomDesigner): DovetailLay
         ...(reasons.length ? { reason: reasons.join(' ') } : {})
       };
       contacts.push(contact);
-      if (reasons.length) warnings.push(`Shell ${i + 1} / Shell ${j + 1}: ${reasons.join(' ')}`);
+      if (reasons.length) warnings.push(`${shellName(a.id)} / ${shellName(b.id)}: ${reasons.join(' ')}`);
     }
   const pending = new Set(shells.map((s) => s.id)),
     connectionGroups: string[][] = [];

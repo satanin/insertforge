@@ -3122,7 +3122,7 @@
 
 {#if getProject().projectType === 'kallax-custom'}
   {#key getProject()}
-    <KallaxCustomDesignerWorkspace />
+    <KallaxCustomDesignerWorkspace {isMobile} />
   {/key}
 {:else if getProject().projectType === 'shelf-storage'}
   <input bind:this={jsonFileInput} type="file" accept=".json" onchange={handleImportJson} hidden />

@@ -2,15 +2,16 @@ import base from '$lib/data/bambu3mfDefaults.json';
 import processes from '$lib/data/bambu3mfProcesses.json';
 import kallaxProcesses from '$lib/data/bambuKallaxProcesses.json';
 import type { ShelfManufacturingSettings } from '$lib/models/shelfManufacturing';
+export type BambuProcessProfiles = typeof kallaxProcesses & { base?: typeof kallaxProcesses.shell };
 
 /** Keep the existing neutral printer/filament envelope, replacing the slow generic
  * process with the official Bambu standard-nozzle process. Never copy a local
  * machine's G-code, temperature, calibration or user profile into a download. */
-export function bambuPlateConfiguration(settings: ShelfManufacturingSettings, part?: 'shell' | 'drawer') {
+export function bambuPlateConfiguration(settings: ShelfManufacturingSettings, part?: 'shell' | 'drawer' | 'divider', profiles: BambuProcessProfiles = kallaxProcesses) {
   // Extra Draft remains the common base. Shell/drawer projects use the
   // versioned process reviewed with the user; legacy preferences are ignored.
   const native = processes.profiles.draft;
-  const profile = part ? kallaxProcesses[part] : undefined;
+  const profile = part === 'divider' ? undefined : part ? profiles[part] : profiles.base;
   return {
     ...base,
     ...native.settings,
@@ -43,10 +44,11 @@ export function bambuPlateConfiguration(settings: ShelfManufacturingSettings, pa
 /** Bambu Studio discovers named project processes through this separate preset,
  * in addition to the flattened project configuration. Keep machine/filament
  * options out of the process so choosing the real printer remains independent. */
-export function bambuEmbeddedProcess(settings: ShelfManufacturingSettings, part?: 'shell' | 'drawer') {
-  const config = bambuPlateConfiguration(settings, part);
+export function bambuEmbeddedProcess(settings: ShelfManufacturingSettings, part?: 'shell' | 'drawer' | 'divider', profiles: BambuProcessProfiles = kallaxProcesses) {
+  const config = bambuPlateConfiguration(settings, part, profiles);
+  const profile = part === 'divider' ? undefined : part ? profiles[part] : profiles.base;
   const keys = new Set([...Object.keys(processes.profiles.draft.settings),
-    ...Object.keys(part ? kallaxProcesses[part].settings : {}), 'brim_type', 'brim_width', 'brim_object_gap']);
+    ...Object.keys(profile?.settings ?? {}), 'brim_type', 'brim_width', 'brim_object_gap']);
   return {
     ...Object.fromEntries([...keys].map(key => [key, config[key as keyof typeof config]])),
     name: config.print_settings_id, print_settings_id: config.print_settings_id,

@@ -121,6 +121,7 @@
     showRearView?: boolean;
     geometry: BufferGeometry | null;
     selectionOutline?: BufferGeometry | null;
+    strongSelectionOutline?: boolean;
     cardStorageDetail?: { body: BufferGeometry; lid: BufferGeometry; text: BufferGeometry | null; slideDistance: number; color: string; textColor?: string; visible?: boolean; lift?: number } | null;
     allTrays?: TrayGeometryData[];
     allBoxes?: BoxGeometryData[];
@@ -192,6 +193,7 @@
     showRearView = false,
     geometry,
     selectionOutline = null,
+    strongSelectionOutline = false,
     cardStorageDetail = null,
     allTrays = [],
     allBoxes = [],
@@ -299,6 +301,7 @@
     <TrayScene
       {geometry}
       {selectionOutline}
+      {strongSelectionOutline}
       {cardStorageDetail}
       {allTrays}
       {allBoxes}

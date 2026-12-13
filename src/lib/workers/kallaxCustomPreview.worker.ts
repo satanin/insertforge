@@ -37,14 +37,35 @@ self.onmessage = ({ data }) => {
     }
     const parts = preview.parts.map((part) => {
       const color: [number, number, number, number] =
-        part.kind === 'shell' ? [...shellColors.get(part.id)!, 1] : [0.94, 0.66, 0.33, 1];
+        part.kind === 'shell'
+          ? [...shellColors.get(part.id)!, 1]
+          : part.kind === 'divider'
+            ? [0.35, 0.7, 0.6, 1]
+            : [0.94, 0.66, 0.33, 1];
       const geometry = jscadToBufferGeometry(part.geometry);
       const colors = new Float32Array(geometry.getAttribute('position').count * 3);
-      for (let i = 0; i < colors.length; i += 3) colors.set(color.slice(0, 3), i);
+      const positions = geometry.getAttribute('position').array,
+        normals = geometry.getAttribute('normal').array;
+      for (let i = 0; i < colors.length; i += 3) {
+        // Front-facing interior surfaces would otherwise look identical through the opening.
+        // Presentation only; retain the exact drawer solid and external colour.
+        const shade =
+          (part.front?.mode === 'finger-opening' || part.front?.mode === 'top-notch') &&
+          positions[i + 1] >= part.outer.y + part.front.wall - 1e-5 &&
+          normals[i + 1] < -0.5
+            ? 0.6
+            : 1;
+        colors.set(
+          color.slice(0, 3).map((c) => c * shade),
+          i
+        );
+      }
       const result = {
         id: part.id,
+        ownerDrawerId: part.ownerDrawerId,
         kind: part.kind,
         ownerShellId: part.ownerShellId,
+        dividerNormal: part.dividerNormal,
         compartments: part.compartments,
         position: geometry.getAttribute('position').array,
         normal: geometry.getAttribute('normal').array,

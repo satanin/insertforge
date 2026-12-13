@@ -956,6 +956,12 @@ Mantener esta especificación como fuente de referencia durante todo el desarrol
 
 ## 20. Registro de aclaraciones
 
+- 2026-12-08: primera iteración extraíble uniforme por cajón, con ranuras suelo/pared abiertas arriba y encuentros a media madera para T/cruces. Fijo sigue predeterminado. Holguras y respaldos nominales de prototipo, sin validación física. Paneles imprimen planos; división de insertos mayores que la cama queda pendiente y su export se bloquea, sin adelgazar ni modificar celdas para encajarlos.
+
+- 2026-12-08: tras validar frontales y preview, el usuario requiere posición enrasada, descarta superpuesta y aplaza el frontal independiente, que debe ser opcional. Se añade altura uniforme configurable de divisores fijos por cajón (Full o mm sobre suelo interior) y nombre editable del proyecto con JSON completo para retomarlo y nombre en STL/3MF. No alterar silenciosamente contenidos ni confundir nombre de proyecto con perfil de impresión. Revisión de carga pendiente antes de imprimir.
+
+- 2026-12-08: el usuario prioriza frontales/tiradores antes de los ensayos de impresión. Primera implementación con frontal integrado y modos Plain/Finger opening/Integrated pull, global y por cajón, sin consumir espacio útil; límites y geometría nominales en la iteración24 de PROGRESS. Frontal superpuesto, desmontable/intercambiable y encaje a presión siguen pendientes. No se considera cerrada la fase de frontales ni validada su resistencia.
+
 - 2026-12-07: especificación v0.1.0 recibida íntegra. Petición inicial conservada en `KALLAX_CUSTOM_DESIGNER_REQUEST.md`; análisis en `KALLAX_CUSTOM_DESIGNER_PROGRESS.md`.
 - El usuario prefiere carcasas independientes como en Kallax Storage por facilidad de impresión. Cada carcasa puede contener varios cajones y compartir baldas/paredes interiores según los apartados 5 y 10.
 - 2026-12-07: usuario aprueba unir regiones contiguas cuando su unión forme un rectángulo, sin limitar la operación a regiones hermanas del árbol.

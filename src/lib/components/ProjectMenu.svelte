@@ -20,7 +20,7 @@
   const workspaces = [
     { type: 'insert', description: 'Design layered inserts for cards, tokens, miniatures and boards.' },
     { type: 'shelf-storage', description: 'Build up a KALLAX opening with modular drawers.' },
-    { type: 'kallax-custom', description: 'Arrange independent shells in a free 2D layout.' }
+    { type: 'kallax-custom', description: 'Test phase · Arrange independent shells. Fit, strength and printability are still being validated.' }
   ] as const;
   let projectNames = $state<Partial<Record<ProjectType, string>>>({});
   let menuOpen = $state(false);
