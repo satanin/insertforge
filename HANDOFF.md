@@ -1,5 +1,11 @@
 # InsertForge Handoff
 
+- v1.2.58 (2026-12-13): integración autorizada de Kallax Custom Designer como fase de pruebas. Aviso persistente en selector e inspectores2D/3D/fabricación; encaje, resistencia e imprimibilidad pendientes. [Seguimiento y validación](docs/plans/KALLAX_CUSTOM_DESIGNER_PROGRESS.md), iteración45.
+
+- Verificación v1.2.58: check/build correctos;669 tests correctos y56 flujos de producción, más autoría local. Persisten3 fallos de volumen Counter y2 de posición de cámara Shelf reproducidos también en main previo; no son regresiones del módulo. Ver iteración45 para detalle.
+
+- Custom Designer: selección/edición3D, distribución libre, Merge con descarte de interiores confirmado y Undo, frontales/rebaje superior y placas STL/3MF. Presets públicos sólo desde el catálogo del repo; autoría y exportación de borradores únicamente en desarrollo. Primer preset concreto pendiente de que el usuario prepare su proyecto.
+
 - El volumen y el margen de impresión KALLAX se guardan en el proyecto. Los archivos antiguos toman los valores del primer cajón. Partir piezas y ajustar uniones sigue siendo propio de cada módulo. Pendiente valoración del usuario.
 
 - Inspector KALLAX compacto: Print Setup, Project y Selected module arrancan plegados. Seleccionar un módulo abre su inspector y pliega los otros dos. Los archivos están en Project y los detalles de unión en Selected module. Pendiente valoración visual del usuario.

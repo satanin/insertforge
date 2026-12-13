@@ -13,6 +13,8 @@
   --ui-selection: #e7f0fd;
   --ui-selection-text: #164a8b;
   --ui-warning-bg: #fff3d9;
+  --ui-success-text: #166542;
+  --ui-success-bg: #e5f4eb;
   --ui-warning-text: #64420e;
   --ui-danger: #ac233b;
 }
@@ -30,6 +32,8 @@
   --ui-selection: #263d5d;
   --ui-selection-text: #bcd8ff;
   --ui-warning-bg: #42351d;
+  --ui-success-text: #8cddb0;
+  --ui-success-bg: #183c2b;
   --ui-warning-text: #ffe0a0;
   --ui-danger: #ffabb8;
 }

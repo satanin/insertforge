@@ -36,6 +36,14 @@ Supported tray families currently include:
 - Export printable geometry and PDF reference material.
 - Preview counters, cards, and miniature-base occupancy in supported tray types.
 
+## KALLAX Custom Designer — test phase
+
+Open **Kallax Custom Designer** from the project selector to arrange independent shells, drawers and compartments. Edit the 2D layout or select parts in the 3D preview, then prepare printer-aware STL/3MF exports. The workspace includes alignment guides, drawer-front options and undoable project templates.
+
+**This module is in testing. Fit, strength and printability are still being validated.** Inspect the sliced result and begin with a small test print before printing a complete assembly. Save project JSON to keep an editable copy.
+
+Published presets are curated files in the repository. Preset authoring is available only in local development; see [system preset workflow](src/lib/presets/kallax-custom/README.md).
+
 ## Card Storage
 
 Choose `Add loose tray → Card Storage` for one continuous cavity with removable dividers. Select a card size and size the tray by total card count or fixed exterior length. A maximum total height automatically tilts cards and dividers (up to 60° from upright), with an inclined support at one end.

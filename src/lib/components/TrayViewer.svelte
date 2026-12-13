@@ -118,8 +118,10 @@
   }
 
   interface Props {
+    showRearView?: boolean;
     geometry: BufferGeometry | null;
     selectionOutline?: BufferGeometry | null;
+    strongSelectionOutline?: boolean;
     cardStorageDetail?: { body: BufferGeometry; lid: BufferGeometry; text: BufferGeometry | null; slideDistance: number; color: string; textColor?: string; visible?: boolean; lift?: number } | null;
     allTrays?: TrayGeometryData[];
     allBoxes?: BoxGeometryData[];
@@ -188,8 +190,10 @@
   }
 
   let {
+    showRearView = false,
     geometry,
     selectionOutline = null,
+    strongSelectionOutline = false,
     cardStorageDetail = null,
     allTrays = [],
     allBoxes = [],
@@ -297,6 +301,7 @@
     <TrayScene
       {geometry}
       {selectionOutline}
+      {strongSelectionOutline}
       {cardStorageDetail}
       {allTrays}
       {allBoxes}
@@ -364,6 +369,7 @@
         <button type="button" onclick={() => handleSelectCameraAngle('iso')}>Perspective</button>
         <button type="button" onclick={() => handleSelectCameraAngle('top')}>Top</button>
         <button type="button" onclick={() => handleSelectCameraAngle('front')}>Front</button>
+        {#if showRearView}<button type="button" onclick={() => handleSelectCameraAngle('back')}>Back</button>{/if}
         <button type="button" onclick={() => handleSelectCameraAngle('right')}>Right</button>
       </div>
     {/if}

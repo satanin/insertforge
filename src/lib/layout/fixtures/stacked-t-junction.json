@@ -1,0 +1,43 @@
+{
+  "width": 335,
+  "height": 335,
+  "separators": [],
+  "regions": [
+    {
+      "id": "top",
+      "rect": { "x": 0, "y": 0, "width": 335, "height": 38.67155290884109 },
+      "insets": { "left": 3.6, "right": 3.6, "top": 3.6, "bottom": 3.6 },
+      "constraints": { "minUsefulWidth": 1, "minUsefulHeight": 1 }
+    },
+    {
+      "id": "bottom-left",
+      "rect": { "x": 0, "y": 287.427851580394, "width": 167.5, "height": 47.57214841960601 },
+      "insets": { "left": 3.6, "right": 3.6, "top": 3.6, "bottom": 3.6 },
+      "constraints": { "minUsefulWidth": 1, "minUsefulHeight": 1 }
+    },
+    {
+      "id": "bottom-right",
+      "rect": { "x": 167.5, "y": 287.427851580394, "width": 167.5, "height": 47.57214841960601 },
+      "insets": { "left": 3.6, "right": 3.6, "top": 3.6, "bottom": 3.6 },
+      "constraints": { "minUsefulWidth": 1, "minUsefulHeight": 1 }
+    },
+    {
+      "id": "middle-right",
+      "rect": { "x": 167.5, "y": 38.67155290884109, "width": 167.5, "height": 248.7562986715529 },
+      "insets": { "left": 3.6, "right": 3.6, "top": 3.6, "bottom": 3.6 },
+      "constraints": { "minUsefulWidth": 1, "minUsefulHeight": 1 }
+    },
+    {
+      "id": "middle-left-top",
+      "rect": { "x": 0, "y": 38.67155290884109, "width": 167.5, "height": 124.37814933577646 },
+      "insets": { "left": 3.6, "right": 3.6, "top": 3.6, "bottom": 3.6 },
+      "constraints": { "minUsefulWidth": 1, "minUsefulHeight": 1 }
+    },
+    {
+      "id": "middle-left-bottom",
+      "rect": { "x": 0, "y": 163.04970224461755, "width": 167.5, "height": 124.37814933577646 },
+      "insets": { "left": 3.6, "right": 3.6, "top": 3.6, "bottom": 3.6 },
+      "constraints": { "minUsefulWidth": 1, "minUsefulHeight": 1 }
+    }
+  ]
+}

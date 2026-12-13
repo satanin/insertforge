@@ -87,6 +87,7 @@ import {
   isLooseTray
 } from '$lib/types/project';
 import { loadProject, loadWorkspaceProject, migrateProjectData, parkWorkspaceProject } from '$lib/utils/storage';
+import { createCustomDesigner, parseCustomDesigner, KALLAX_CUSTOM_WORKSPACE_NAME, type KallaxCustomDesigner } from '$lib/models/kallaxCustomDesigner';
 import { KALLAX_MODULAR_DRAWER_WALL, KALLAX_MODULAR_EXTRA_CAVITY_HEIGHT, KALLAX_MODULAR_EXTRA_CAVITY_WIDTH, KALLAX_MODULAR_WORKSPACE_NAME } from '$lib/models/shelfReference';
 import { createDefaultDiceSizes } from '$lib/models/dice';
 import { defaultDiceTrayParams, validateDiceTray, getDiceTrayMinimumWallThickness, type DiceTrayParams } from '$lib/models/diceTray';
@@ -3702,7 +3703,13 @@ export function switchWorkspace(type: import('$lib/types/project').ProjectType):
 export function createNewProject(projectType: import('$lib/types/project').ProjectType = 'insert', name = '', withShelfPreset = false): void {
   const next = createBlankProject();
   next.projectType = projectType;
-  next.name = name.trim() || (projectType === 'insert' ? DEFAULT_PROJECT_NAME : KALLAX_MODULAR_WORKSPACE_NAME);
+  next.name = name.trim() || (projectType === 'insert' ? DEFAULT_PROJECT_NAME : projectType === 'kallax-custom' ? KALLAX_CUSTOM_WORKSPACE_NAME : KALLAX_MODULAR_WORKSPACE_NAME);
+  if (projectType === 'kallax-custom') {
+    next.customDesigner = createCustomDesigner();
+    next.layers = [];
+    next.selectedLayerId = null;
+    next.globalSettings = undefined;
+  }
   if (projectType === 'shelf-storage') {
     next.shelfOptions = { depth: defaultShelfDrawerParams.depth, labelWindow: true };
     next.shelfModules = [];
@@ -3714,6 +3721,18 @@ export function createNewProject(projectType: import('$lib/types/project').Proje
   activateProject(next);
   if (projectType === 'shelf-storage' && withShelfPreset) populateKallaxOpening();
   saveNow(project);
+}
+
+export function setCustomDesigner(value: KallaxCustomDesigner): string | null {
+  if (project.projectType !== 'kallax-custom') return 'Open Kallax Custom Designer first.';
+  try {
+    const next = parseCustomDesigner(value);
+    project.customDesigner = next;
+    autosave();
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Invalid Custom Designer layout.';
+  }
 }
 
 // Explicit preset: never replace or resize modules in an existing project.

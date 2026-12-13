@@ -1,5 +1,11 @@
 # Procesos de impresión en 3MF con placas
 
+## Custom Designer — perfiles independientes, 2026-12-08
+
+Por autorización del usuario, Custom Designer usa `src/lib/data/bambuKallaxCustomProcesses.json`: **Insertforge Kallax Custom Designer v0.1**, snapshot inicial de Shell v0.1, y **Insertforge Kallax Custom Designer Drawer v0.1**, snapshot inicial de Drawer v0.1. Todos los valores iniciales coinciden con los perfiles del módulo anterior; se podrán ajustar por separado sin cambiar los exports Shelf Storage. El campo `basedOn` documenta el origen, sin herencia en runtime.
+
+Proyectos mixtos Custom usan su perfil base como proceso global y aplican settings de shell/cajón por objeto. Las Keys usan el proceso de su pieza de origen. Archivos homogéneos de cajones muestran la variante Drawer. Se conservan impresora/filamento neutros, límite de brim y herencia oficial Extra Draft. Pendiente laminado e impresión del usuario; no extrapolar las estimaciones del módulo anterior a estas geometrías.
+
 ## Perfil de shells y cajones, 2026-12-06
 
 **Referencia vigente confirmada por el usuario:** tras seleccionar Bambu PLA Matte para X1C0,4, el tercer archivo conserva Shellv0.1, Rectilinear y caudal22mm³/s. El usuario informa **6h28 y358,65g**. Esta cifra sustituye las estimaciones previas para su shell. Impresión, encaje y resistencia pendientes; no extrapolar al cajón ni a otros módulos.

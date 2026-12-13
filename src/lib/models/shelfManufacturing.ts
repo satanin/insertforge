@@ -229,7 +229,7 @@ function flatKey(thickness: number, clearance: number, pocket = false) {
     0, 0.36, 0.5 + clearance + 0.08, thickness)));
   return union(plate, ...ribs);
 }
-function seatedKey(wall: number, clearance: number, pocket = false): Geom3 {
+export function seatedKey(wall: number, clearance: number, pocket = false): Geom3 {
   // Explicit nested outline keeps a real bearing shoulder at concave corners too.
   const neck = 3 - 1.5 * KEY_SHOULDER, headHalf = 7 - 2 * KEY_SHOULDER, end = 16 - 3 * KEY_SHOULDER;
   const shaftPoints: [number, number][] = [[-end, 0], [-9, -headHalf], [-5, -neck], [5, -neck], [9, -headHalf],
