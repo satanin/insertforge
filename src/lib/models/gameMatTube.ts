@@ -1,3 +1,5 @@
+import type { LabelFontId } from './labelFontCatalog';
+
 export interface GameMatTube {
   version: 1 | 2 | 3 | 4;
   matDiameter: number;
@@ -39,6 +41,7 @@ export interface GameMatTube {
   labelFrameDepth?: number;
   labelFrameBevel?: number;
   labelText?: string;
+  labelFont?: LabelFontId;
   labelTextHeight?: number;
   labelTextDepth?: number;
   labelTextMode?: 'engraved' | 'inlay';

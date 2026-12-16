@@ -1,5 +1,6 @@
 import type { GameMatTube } from './gameMatTube';
 import { measureTubeLabelText, planTubeLabelText } from './gameMatTubeLabelText';
+import { parseLabelFont } from './labelFontCatalog';
 
 export const ORIGINAL_TUBE_REVISION = 'bf43f5c5ad77cf2b3454c75552f8ccace90b0673';
 export const RECOVERED_TUBE_REVISION = 'bfd22e955c54662bb4f2f2bffc769902cd85ef6a9c8586f501bc4ca0269667f2';
@@ -67,6 +68,7 @@ export function parseOriginalGameMatTube(value: unknown): GameMatTube {
     } else if (typeof n !== 'number' || !Number.isFinite(n)) throw new Error(`Invalid ${key}.`);
     Object.assign(result, { [key]: n });
   }
+  if (recovered && (value as GameMatTube).labelFont !== undefined) result.labelFont = parseLabelFont((value as GameMatTube).labelFont);
   for (const [key, [min, max]] of Object.entries(recovered ? RECOVERED_TUBE_RANGES : ORIGINAL_TUBE_RANGES)) {
     const n = result[key as keyof GameMatTube] as number;
     if (n < min || n > max) throw new Error(`${key} must be ${min}–${max}, as in the original OpenSCAD Customizer.`);

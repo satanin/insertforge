@@ -1,8 +1,9 @@
 <script lang="ts">
+  import LabelFontPicker from './LabelFontPicker.svelte';
   import { onMount } from 'svelte';
   import { Canvas } from '@threlte/core';
   import { InputCheckbox, ColorPicker, ColorPickerSwatch, FormControl, Input, Popover } from '@tableslayer/ui';
-  import type { Geom3 } from '@jscad/modeling/src/geometries/types';
+  import type { TubePreviewMesh } from '$lib/models/gameMatTube/previewMesh';
   import CustomWorkspaceFrame from './layout/CustomWorkspaceFrame.svelte';
   import CustomWorkspaceInspector from './layout/CustomWorkspaceInspector.svelte';
   import GameMatTubeScene from './three/GameMatTubeScene.svelte';
@@ -23,9 +24,9 @@
   const isOriginal = $derived(params.version !== 1);
   let backupJson = $state('');
   let generated = $state<GameMatTube | null>(null);
-  let parts = $state.raw<Geom3[]>([]);
-  let assembledLabel = $state.raw<Geom3 | undefined>();
-  let labelText = $state.raw<Geom3 | undefined>(), assembledText = $state.raw<Geom3 | undefined>();
+  let parts = $state.raw<TubePreviewMesh[]>([]);
+  let assembledLabel = $state.raw<TubePreviewMesh | undefined>();
+  let labelText = $state.raw<TubePreviewMesh | undefined>(), assembledText = $state.raw<TubePreviewMesh | undefined>();
   let generationMessage = $state('Generating…');
   let error = $state('');
   const uid = $props.id();
@@ -206,11 +207,24 @@
     }
     try { backupJson = localStorage.getItem('insertforge-game-mat-prototype-backup') ?? ''; } catch { /* Optional draft recovery. */ }
     worker = new Worker(new URL('../workers/gameMatTube.worker.ts', import.meta.url), { type: 'module' });
+    let receivedParts: TubePreviewMesh[] = [];
     worker.onmessage = ({ data }) => {
+      // Apply every ordered worker delta, even when its request is stale. The
+      // next delta is relative to that packet, not necessarily the displayed one.
+      if (data.type === 'geometry') {
+        if (data.parts) receivedParts = data.parts;
+        else {
+          const changed = new Map<number, TubePreviewMesh>(data.changedParts.map((part: { index: number; geometry: TubePreviewMesh }) => [part.index, part.geometry]));
+          receivedParts = receivedParts.map((part, index) => changed.get(index) ?? part);
+        }
+      }
       if (data.id !== request) return;
       if (data.type === 'error') { error = data.error; busy = false; exporting = false; }
       if (data.type === 'progress') generationMessage = data.message;
-      if (data.type === 'geometry') { parts = data.parts; assembledLabel = data.assembledLabel; labelText = data.labelText; assembledText = data.assembledText; generated = data.params; busy = false; selected = Math.min(selected, parts.length - 1); }
+      if (data.type === 'geometry') {
+        parts = receivedParts;
+        assembledLabel = data.assembledLabel; labelText = data.labelText; assembledText = data.assembledText; generated = data.params; busy = false; selected = Math.min(selected, parts.length - 1);
+      }
       if (data.type === 'export') {
         exporting = false;
         download(new Blob([data.buffer]), data.filename ?? `${sanitizeExportName(getProject().name)}-${data.index === 'all' ? 'all-sections' : data.index + 1}.${data.format}`);
@@ -348,10 +362,11 @@
       {#if params.labelEnabled}{@render inputs(labelFields.filter(field => !(params.version === 4 && params.labelAutoLength && field.key === 'labelLength')))}{/if}
       {#if params.version === 4 && params.labelEnabled}
         <HelpRow><InputCheckbox label="Automatic label length" checked={params.labelAutoLength ?? false} onchange={e => toggle('labelAutoLength', e.currentTarget.checked)} /><HelpTip label="About automatic label length">Fits the label, slot and frame to the text plus end margins. Width and rails remain explicit. Text that exceeds the available slot is rejected. Blank text uses your saved manual length; turning this off restores it.</HelpTip></HelpRow>
-        <label><HelpRow><span>Label text</span><HelpTip label="About label text">Optional single-line text on the visible face, opposite the snap. Shared uppercase vector font with accents, 0.8 mm strokes and at least 0.5 mm backing. Font selection is not available. Text stays inside the rail opening and clear of end chamfers. Two colour fills the engraving flush with a separate text body, grouped with the plate in 3MF. STL ZIP includes both bodies separately; a single plate STL keeps the engraving. Check first-layer lettering in the slicer.</HelpTip></HelpRow>
+        <label><HelpRow><span>Label text</span><HelpTip label="About label text">Optional single-line text on the visible face, opposite the snap, with at least 0.5 mm backing. Classic preserves the original uppercase vector font and 0.8 mm strokes. Text stays inside the rail opening and clear of end chamfers. Two colour fills the engraving flush with a separate text body, grouped with the plate in 3MF. STL ZIP includes both bodies separately; a single plate STL keeps the engraving. Check first-layer lettering in the slicer.</HelpTip></HelpRow>
           <input aria-label="Label text" value={params.labelText ?? ''} maxlength="100" placeholder="Game name" aria-invalid={invalidField === 'labelText' && !!error} onchange={e => changeLabelText(e.currentTarget.value)} />
         </label>
         {#if params.labelText?.trim()}
+          <LabelFontPicker value={params.labelFont ?? 'legacy'} text={params.labelText} onchange={font => { invalidField = 'labelText'; params = { ...params, labelFont: font }; generate(); }} />
           <label>Text style<select aria-label="Text style" value={params.labelTextMode ?? 'engraved'} onchange={e => changeTextMode(e.currentTarget.value as GameMatTube['labelTextMode'])}><option value="engraved">Engraved</option><option value="inlay">Two colour · Inlay</option></select></label>
           {@render inputs(textFields)}
           {#if params.labelTextMode === 'inlay'}

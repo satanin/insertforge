@@ -7,6 +7,8 @@ import type { CounterStack } from './counterTray';
 import { createBoxWithLidGrooves, createLid, createLidTextInlay, defaultLidParams } from './lid';
 import { createOuterBody, getOuterCornerRadius } from './outerCorners';
 import { vectorTextWithAccents } from './vectorTextWithAccents';
+import { parseLabelFont, type LabelFontId } from './labelFontCatalog';
+import { outlineLabelText, extrudeOutlineLabelText } from './labelFontGeometry';
 import { createCardAccessCutout } from './cardAccessCutout';
 
 const { cuboid, polygon } = jscad.primitives;
@@ -44,7 +46,9 @@ function previewColor(hex: string): [number, number, number, number] {
   return [linear(r), linear(g), linear(b), 1];
 }
 
-export function createDividerTextGeometry(text: string, strokeWidth: number, depth: number): Geom3 | null {
+export function createDividerTextGeometry(text: string, strokeWidth: number, depth: number, font?: LabelFontId): Geom3 | null {
+  const selected = parseLabelFont(font);
+  if (selected !== 'legacy') return text.trim() ? extrudeOutlineLabelText(outlineLabelText(text, selected, 8), depth) : null;
   const shapes = vectorTextWithAccents({ height: 8, text })
     .filter((segment) => segment.length >= 2)
     .map((segment) =>
@@ -64,6 +68,7 @@ export interface StorageDivider {
   label: string;
   tab: 'left' | 'center' | 'right' | 'full';
   color?: string;
+  font?: LabelFontId;
 }
 export interface CardStorageParams extends CardSleeveSelection {
   outerCornerRadius?: number;
@@ -147,6 +152,14 @@ export function resolveCardStorage(p: CardStorageParams, cards: CardSize[]) {
   }
   if (p.dividers.some((d) => (d.tab === 'full' ? w : w / 3) <= 2))
     errors.push('The card width is too small for the selected tabs.');
+  p.dividers.forEach((divider, index) => {
+    try {
+      const font = parseLabelFont(divider.font);
+      if (font !== 'legacy' && divider.label.trim()) outlineLabelText(divider.label.trim(), font, 8);
+    } catch (error) {
+      errors.push(`Divider ${index + 1}: ${error instanceof Error ? error.message : 'Invalid label font.'}`);
+    }
+  });
   if (p.sizing === 'length' && (!Number.isFinite(p.exteriorLength) || p.exteriorLength <= 0))
     errors.push('Exterior length must be positive.');
   if (p.maxHeight !== null && (!Number.isFinite(p.maxHeight) || p.maxHeight <= 0))
@@ -341,7 +354,8 @@ export function createCardStorageParts(p: CardStorageParams, cards: CardSize[]):
       const textGeometry = createDividerTextGeometry(
         divider.label.trim(),
         CARD_STORAGE_DIVIDER_TEXT_STROKE,
-        CARD_STORAGE_DIVIDER_TEXT_DEPTH
+        CARD_STORAGE_DIVIDER_TEXT_DEPTH,
+        divider.font
       );
       if (textGeometry) {
         const textBounds = jscad.measurements.measureBoundingBox(textGeometry);

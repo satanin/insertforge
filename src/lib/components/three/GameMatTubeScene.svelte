@@ -1,19 +1,29 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { T } from '@threlte/core';
   import { OrbitControls } from '@threlte/extras';
-  import type { Geom3 } from '@jscad/modeling/src/geometries/types';
-  import { jscadToBufferGeometry } from '$lib/utils/jscadToThree';
+  import type { TubePreviewMesh } from '$lib/models/gameMatTube/previewMesh';
+  import { tubePreviewGeometry } from '$lib/utils/tubePreviewGeometry';
   import { gameMatTubePrintPose, layoutGameMatTubePrint, planGameMatTube, type GameMatTube, type GameMatTubeView } from '$lib/models/gameMatTube';
   import PrintBed from '../PrintBed.svelte';
   import SceneLighting from './SceneLighting.svelte';
-  let { parts, params, view, selected, plate = 0, assembledLabel, labelText, assembledText }: { parts: Geom3[]; params: GameMatTube; view: GameMatTubeView; selected: number; plate?: number; assembledLabel?: Geom3; labelText?: Geom3; assembledText?: Geom3 } = $props();
+  let { parts, params, view, selected, plate = 0, assembledLabel, labelText, assembledText }: { parts: TubePreviewMesh[]; params: GameMatTube; view: GameMatTubeView; selected: number; plate?: number; assembledLabel?: TubePreviewMesh; labelText?: TubePreviewMesh; assembledText?: TubePreviewMesh } = $props();
   const plan = $derived(planGameMatTube(params));
-  const geometries = $derived(parts.map(jscadToBufferGeometry));
-  $effect(() => { const current = geometries; return () => current.forEach(g => g.dispose()); });
-  const originalLabelGeometry = $derived(assembledLabel ? jscadToBufferGeometry(assembledLabel) : null);
+  const meshCache = new Map<TubePreviewMesh, ReturnType<typeof tubePreviewGeometry>>();
+  const geometries = $derived(parts.map(solid => {
+    let geometry = meshCache.get(solid);
+    if (!geometry) { geometry = tubePreviewGeometry(solid); meshCache.set(solid, geometry); }
+    return geometry;
+  }));
+  $effect(() => {
+    const used = new Set(parts);
+    for (const [solid, geometry] of meshCache) if (!used.has(solid)) { geometry.dispose(); meshCache.delete(solid); }
+  });
+  onDestroy(() => { for (const geometry of meshCache.values()) geometry.dispose(); meshCache.clear(); });
+  const originalLabelGeometry = $derived(assembledLabel ? tubePreviewGeometry(assembledLabel) : null);
   $effect(() => { const geometry = originalLabelGeometry; return () => geometry?.dispose(); });
-  const textGeometry = $derived(labelText ? jscadToBufferGeometry(labelText) : null);
-  const assembledTextGeometry = $derived(assembledText ? jscadToBufferGeometry(assembledText) : null);
+  const textGeometry = $derived(labelText ? tubePreviewGeometry(labelText) : null);
+  const assembledTextGeometry = $derived(assembledText ? tubePreviewGeometry(assembledText) : null);
   $effect(() => { const geometry = textGeometry; return () => geometry?.dispose(); });
   $effect(() => { const geometry = assembledTextGeometry; return () => geometry?.dispose(); });
   const placements = $derived(layoutGameMatTubePrint(params));

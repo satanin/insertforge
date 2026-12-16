@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LabelFontPicker from '../LabelFontPicker.svelte';
   import HelpRow from '$lib/components/HelpRow.svelte';
   import HelpTip from '$lib/components/HelpTip.svelte';
   import CardSleeveControl from '../CardSleeveControl.svelte';
@@ -333,6 +334,7 @@
             onchange={(e) => editDivider(divider.id, { label: e.currentTarget.value })}
           />
         </label>
+        <LabelFontPicker value={divider.font ?? 'legacy'} text={divider.label} label={`Divider ${index + 1} font`} onchange={font => editDivider(divider.id, { font })} />
         <label>
           Tab
           <select

@@ -1,5 +1,64 @@
 # Game Mat Tube
 
+## Rendimiento del patrón y etiquetas · 2026-12-16
+
+La edición de texto ya reutilizaba secciones cuando no variaban sus parámetros,
+pero Automatic label length cambia el alojamiento y obligaba a rehacer la tapa
+completa. Además cada respuesta reenviaba todos los sólidos JSCAD por structured
+clone y el visor recreaba todos los BufferGeometry. Un preset Castles con patrón
+genera unas480824 caras en la tapa: el coste de transportar/reconstruir esas
+mallas era significativo incluso cuando sólo cambiaba una etiqueta.
+
+Cambios sin reducir resolución, límites, patrón ni precisión de export:
+
+- Caché nativa de un único operando de patrón de tapa, con clave derivada de su
+  geometría/fase y liberación al reemplazar/desactivar. El marco, keepout y
+  alojamiento siguen calculándose con las medidas actuales. No compartir fases
+  entre índices ni conservar cachés ilimitadas. Evita convertir a JSCAD y volver
+  a Manifold el patrón protegido intermedio.
+- Grabado e inlay comparten una única unión de contornos; el texto enrasado se
+  obtiene recortando sólo el overscan inferior del cortador. Colores no ejecutan
+  booleanas. Geometría y profundidad efectiva conservadas.
+- Los parámetros de etiqueta tampoco invalidan base/secciones centrales. La
+  clave específica de tapa incluye el alojamiento efectivo, guías, clip y marco;
+  actualizar ancho/espesor o desactivar la etiqueta rehace la tapa cuando toca,
+  conservando el resto. Cambiar sólo texto/fuente con alojamiento fijo no la rehace.
+- Preview envía únicamente piezas cambiadas como arrays Float32 transferibles,
+  con la misma precisión de visualización que Three usaba antes. Los sólidos
+  originales permanecen en doble precisión en el worker y todos los exports
+  usan esos sólidos. El visor conserva buffers GPU de piezas sin cambios.
+- Cola serial que conserva la última edición pendiente. El receptor procesa
+  todos los deltas ordenados, incluso si su ID ya no es visible, para que el
+  siguiente delta no se aplique a una base incorrecta. Sólo muestra el ID actual.
+
+Medición Node local sobre el preset Castles, con las mismas fuentes: tapa
+anterior12315ms; primera tapa por el nuevo camino10555ms; tapa tras cambiar
+longitud automática con patrón cacheado5406ms. Etiqueta clásica bicolor:
+2339→1174ms. Son mediciones orientativas, no tiempos garantizados de interfaz.
+En navegador local, una pasada registró260ms para editar texto con longitud fija,
+120–170ms para tipografía y4590–4911ms para cambios del alojamiento automático.
+Los mensajes de etiqueta contenían sólo índice2; los del alojamiento, índices1/2,
+sin reenviar la base. El STL de la base antes/después dio el mismo SHA-256.
+Una pasada ampliada confirmó249ms texto,121–179ms tipografía,13ms color y4610ms
+ancho del alojamiento; también conservó el SHA-256 de la base y confirmó que
+ancho cambia sólo tapa/placa, y color sólo la placa/material de texto.
+Comparaciones bidireccionales de tapa inicial/modificada y de cuerpos/texto de
+etiqueta: máximo muestreado<0,00005mm y volúmenes equivalentes. El test de preview
+compara triángulos con el conversor anterior y comprueba transferencia sin
+modificar los sólidos de export.
+
+Benchmark pesado reproducible, optativo para no añadir un minuto a cada pasada:
+`TUBE_PERFORMANCE=1 pnpm exec vitest run src/lib/models/gameMatTubePerformance.test.ts`.
+La comprobación rápida de grabado/inlay se ejecuta también sin esa variable.
+Prueba UI: `e2e/game-mat-tube-performance.test.ts` registra deltas/tiempos y
+compara SHA-256 del STL de la base antes/después de editar la etiqueta.
+Pendiente aceptación del usuario; la tapa con patrón y alojamiento variable
+todavía requiere una booleana sobre una malla densa, por lo que no es instantánea.
+
+## Catálogo tipográfico compartido · 2026-12-16
+
+Selector compartido con separadores Card Storage: Classic original, Anton, Lilita One y Almendra Bold. `labelFont` opcional en v4: ausencia conserva exactamente el generador de trazos anterior; no se migran presets/proyectos. Las fuentes nuevas se eligen explícitamente y conservan mayúsculas/minúsculas. Auto longitud usa los contornos reales y mantiene reservas/límites originales; cambio de fuente reutiliza secciones y sólo regenera tapa si cambia el alojamiento efectivo. Selección guardada en JSON, presets y snapshot3MF; inlay conserva grupo/colores.51pruebas y dos flujos navegador correctos, build correcto. Legibilidad de contornos finos en laminado/impresión pendiente. [Arquitectura, fuentes y licencias](../design/label-fonts.md).
+
 ## Catálogo de presets y autoría local · 2026-12-15
 
 Por petición del usuario, el catálogo público sólo se selecciona; la autoría queda para el mantenedor en desarrollo local. `gameMatTubeSystemPresets.ts` carga exclusivamente JSON del repositorio en `src/lib/presets/game-mat-tube/`, validados por `gameMatTubePresets.ts`. Primer preset: Deep Rock Galactic · Official playmat, basado en la muestra3MF aportada (bore62, total610, pared4, patrón16, etiqueta14×118 efectiva), con texto vectorial/inlay de la app. No atribuirle paridad con la tipografía Segoe del3MF ni garantía para todas las ediciones/tapetes enrollados.

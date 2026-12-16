@@ -1,6 +1,8 @@
 import jscad from '@jscad/modeling';
 import type { GameMatTube } from './gameMatTube';
 import { vectorTextWithAccents } from './vectorTextWithAccents';
+import { parseLabelFont } from './labelFontCatalog';
+import { outlineLabelText, extrudeOutlineLabelText } from './labelFontGeometry';
 
 type LabelFace = { width: number; tagLength: number; channelWidth: number; thickness: number; lipBite: number };
 
@@ -14,6 +16,11 @@ export function measureTubeLabelText(p: GameMatTube) {
   if (!Number.isFinite(height) || height < 2 || height > 8) throw new Error('Label text height must be 2–8 mm.');
   if (!Number.isFinite(depth) || depth < 0.1 || depth > 0.6 || (p.labelThickness ?? 1) - depth < 0.5 - 1e-6)
     throw new Error('Label engraving must leave at least 0.5 mm of plate behind the text (depth 0.1–0.6 mm).');
+  const font = parseLabelFont(p.labelFont);
+  if (font !== 'legacy') {
+    const outline = outlineLabelText(text, font, height);
+    return { outline, segments: [] as [number, number][][], depth, stroke: 0, textLength: outline.width, textHeight: outline.height };
+  }
   const shapes = vectorTextWithAccents({ height, text }).filter(segment => segment.length >= 2);
   const points = shapes.flat();
   if (!points.length) throw new Error('Enter printable label text.');
@@ -42,6 +49,11 @@ export function planTubeLabelText(p: GameMatTube, label: LabelFace) {
 export function tubeLabelTextCutters(p: GameMatTube, label: LabelFace, bottom = -0.02) {
   const plan = planTubeLabelText(p, label);
   if (!plan) return [];
+  if (plan.outline) {
+    const solid = extrudeOutlineLabelText(plan.outline, plan.depth - bottom);
+    const centered = jscad.transforms.center({ axes: [true, true, false] }, solid);
+    return [jscad.transforms.translate([0, 0, bottom], jscad.transforms.mirror({ normal: [1, -1, 0] }, centered))];
+  }
   // Convex round-ended strokes avoid self-intersecting expanded font paths
   // (closed glyphs and accents). Union them in the existing boolean kernel.
   const end = jscad.primitives.circle({ radius: plan.stroke / 2, segments: 24 });

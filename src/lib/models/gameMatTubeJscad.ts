@@ -3,7 +3,7 @@ import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { GameMatTube } from './gameMatTube';
 import { planOriginalGameMatTube } from './gameMatTubeOriginal';
 import { prepareShelfMesh } from '$lib/utils/prepareShelfMesh';
-import { booleanJscadTube } from './gameMatTube/jscadBoolean';
+import { booleanJscadTube, engraveTubeLabel, type TubePatternCache } from './gameMatTube/jscadBoolean';
 import { tubeLabelTextCutters } from './gameMatTubeLabelText';
 
 const { union, subtract } = jscad.booleans;
@@ -175,7 +175,7 @@ function recoveredPatternKeepout(p: GameMatTube, h: number, start: number, end: 
   return z1 - z0 > 0.2 ? cube([depth + 1.2, width, z1 - z0 + 0.04], [r - depth, -width / 2, z0 - 0.02]) : undefined;
 }
 
-export async function originalTubeJscadPart(p: GameMatTube, index: number, progress?: (message: string) => void): Promise<Geom3> {
+export async function originalTubeJscadPart(p: GameMatTube, index: number, progress?: (message: string) => void, patternCache?: TubePatternCache): Promise<Geom3> {
   const plan = planOriginalGameMatTube(p), h = plan.parts[index].height;
   const base = index === 0, cap = index === plan.count - 1, male = !cap, female = !base;
   const bodyHeight = h - (male ? plan.overlap : 0), bevel = p.endBevel!;
@@ -197,6 +197,7 @@ export async function originalTubeJscadPart(p: GameMatTube, index: number, progr
     cutters.push(translate([0, 0, -0.01], cylinder(1.2, plan.majorRadius + p.threadClearance / 2 + 0.35, plan.majorRadius + p.threadClearance / 2)));
   }
   const grooves: Geom3[] = [];
+  let patternKey: string | undefined;
   if (p.surfacePattern) {
     const start = bb, height = bodyHeight - bb - tb;
     if (height > 2) {
@@ -204,13 +205,19 @@ export async function originalTubeJscadPart(p: GameMatTube, index: number, progr
       const twist = height * Math.max(0.15, Math.tan(p.patternAngle! * rad)) / r * p.patternTwistGain!;
       const steps = Math.max(72, Math.ceil(height * 2.8));
       const phase = p.version === 4 ? -(plan.parts[index].assembledZ + start) * Math.max(0.15, Math.tan(p.patternAngle! * rad)) / r * p.patternTwistGain! : 0;
-      for (const sign of [1, -1]) {
+      if (patternCache && p.version === 4 && cap) patternKey = JSON.stringify([r, p.patternDepth, p.patternLineWidth, height, twist, steps, phase, lanes, start]);
+      if (!patternKey || !patternCache?.get(patternKey)) for (const sign of [1, -1]) {
         const groove = translate([0, 0, start], originalTwistedGroove(r, Math.max(0.8, p.patternDepth! * 2), Math.max(0.75, p.patternLineWidth!), height, sign * twist, steps));
         for (let lane = 0; lane < lanes; lane++) grooves.push(rotateZ((lane + (sign < 0 ? 0.5 : 0)) * 2 * Math.PI / lanes + sign * phase, groove));
       }
     }
   }
   const slots = cap && plan.label ? slotCutters(p, h) : [];
+  if (patternKey && patternCache) {
+    const keepout = plan.label ? recoveredPatternKeepout(p, h, bb, bodyHeight - tb) : undefined;
+    progress?.(patternCache.get(patternKey) ? 'Reusing surface pattern for label slot' : 'Combining surface pattern');
+    return booleanJscadTube(body, [...cutters, ...slots], { cache: patternCache, key: patternKey, grooves, keepout });
+  }
   if (p.version === 4 && cap && plan.label && grooves.length) {
     const keepout = recoveredPatternKeepout(p, h, bb, bodyHeight - tb);
     if (keepout) {
@@ -229,13 +236,9 @@ export async function printableTubeLabel(p: GameMatTube): Promise<Geom3> {
 export async function printableTubeLabelParts(p: GameMatTube): Promise<{body: Geom3; text?: Geom3}> {
   const blank = prepareShelfMesh(originalLabelJscad(p), true), label = planOriginalGameMatTube(p).label!;
   const cutters = tubeLabelTextCutters(p, label).map(solid => prepareShelfMesh(solid, true));
-  const body = cutters.length ? await booleanJscadTube([blank], cutters) : blank;
+  const { body, text } = await engraveTubeLabel(blank, cutters, p.version === 4 && p.labelTextMode === 'inlay');
   if (p.version === 4) body.color = jscad.colors.hexToRgb(p.labelColor ?? '#f0e2ba');
-  let text: Geom3 | undefined;
-  if (cutters.length && p.labelTextMode === 'inlay') {
-    text = await booleanJscadTube(tubeLabelTextCutters(p, label, 0).map(solid => prepareShelfMesh(solid, true)), []);
-    text.color = jscad.colors.hexToRgb(p.labelTextColor ?? '#202020');
-  }
+  if (text) text.color = jscad.colors.hexToRgb(p.labelTextColor ?? '#202020');
   return { body, text };
 }
 
@@ -250,7 +253,7 @@ export function originalAssembledLabelJscad(p: GameMatTube, printed?: Geom3): Ge
 }
 
 export async function createReferenceJscadTubeParts(p: GameMatTube, options: {
-  progress?: (message: string) => void; cancelled?: () => boolean;
+  progress?: (message: string) => void; cancelled?: () => boolean; patternCache?: TubePatternCache;
 } = {}) {
   const plan = planOriginalGameMatTube(p), variants = new Map<string, Geom3>(), parts: Geom3[] = [];
   let labelText: Geom3 | undefined;
@@ -264,7 +267,7 @@ export async function createReferenceJscadTubeParts(p: GameMatTube, options: {
       if (part.kind === 'label') {
         const label = await printableTubeLabelParts(p);
         geometry = label.body; labelText = label.text;
-      } else geometry = await originalTubeJscadPart(p, part.index, message => options.progress?.(`${part.name} · ${message}`));
+      } else geometry = await originalTubeJscadPart(p, part.index, message => options.progress?.(`${part.name} · ${message}`), options.patternCache);
       variants.set(variant, geometry);
     }
     parts.push(geometry);

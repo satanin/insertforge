@@ -9,11 +9,27 @@ import { buildGameMatTubeExport } from '$lib/utils/exportGameMatTube';
 import { serializePrepared3mf } from '$lib/utils/serializePrepared3mf';
 import { serializePreparedStl } from '$lib/utils/serializePreparedStl';
 import { createReferenceJscadTubeParts, printableTubeLabelParts, originalAssembledLabelJscad, originalTubeJscadPart } from '$lib/models/gameMatTubeJscad';
+import { TubePatternCache } from '$lib/models/gameMatTube/jscadBoolean';
+import { tubePreviewMesh } from '$lib/models/gameMatTube/previewMesh';
 
 let cached: { id: number; params: GameMatTube; parts: Geom3[]; assembledLabel?: Geom3; labelText?: Geom3; assembledText?: Geom3; project: Project } | null = null;
+const patternCache = new TubePatternCache();
+let sentParts: Geom3[] | undefined;
 function sendGeometry(snapshot: NonNullable<typeof cached>) {
-  const { project, ...geometry } = snapshot;
-  self.postMessage({ type: 'geometry', ...geometry });
+  const { project, parts, assembledLabel, labelText, assembledText, ...geometry } = snapshot;
+  const transfer: ArrayBuffer[] = [];
+  const preview = (solid?: Geom3) => {
+    if (!solid) return undefined;
+    const mesh = tubePreviewMesh(solid);
+    transfer.push(mesh.positions.buffer as ArrayBuffer, mesh.normals.buffer as ArrayBuffer);
+    return mesh;
+  };
+  const extras = { assembledLabel: preview(assembledLabel), labelText: preview(labelText), assembledText: preview(assembledText) };
+  if (sentParts?.length === parts.length) {
+    const changedParts = parts.flatMap((part, index) => part === sentParts![index] ? [] : [{ index, geometry: preview(part) }]);
+    self.postMessage({ type: 'geometry', ...geometry, ...extras, changedParts }, { transfer });
+  } else self.postMessage({ type: 'geometry', ...geometry, ...extras, parts: parts.map(part => preview(part)) }, { transfer });
+  sentParts = parts;
 }
 const solidKey = (params: GameMatTube) => {
   const { bedWidth, bedDepth, margin, ...geometry } = params;
@@ -21,14 +37,40 @@ const solidKey = (params: GameMatTube) => {
 };
 let latestGeneration = 0;
 const tubeSectionKey = (params: GameMatTube) => {
-  const { labelText, labelTextHeight, labelTextDepth, labelTextMode, labelTextColor, labelColor, labelAutoLength, ...sections } = params;
-  return solidKey(sections);
+  return JSON.stringify(Object.entries(params).filter(([key]) => !key.startsWith('label') && !['bedWidth', 'bedDepth', 'margin'].includes(key)));
 };
-self.onmessage = async ({ data }) => {
+const capLabelKey = (params: GameMatTube) => {
+  return JSON.stringify([planGameMatTube(params).label, params.labelFrameDepth, params.labelFrameBevel,
+    params.labelSnapWidthFactor, params.labelEndClearance, params.labelFaceRecess, params.labelSnapEnabled]);
+};
+const labelGeometryKey = (params: GameMatTube) => {
+  const { labelColor, labelTextColor, ...geometry } = params;
+  return solidKey(geometry);
+};
+type TubeWorkerRequest = { type: 'generate' | 'export' | 'export-all' | 'export-plates'; id: number; params: GameMatTube; project: Project; index: number; format: 'stl' | '3mf' };
+let pending: TubeWorkerRequest | undefined, generating = false;
+self.onmessage = ({ data }: MessageEvent<TubeWorkerRequest>) => {
+  if (data.type !== 'generate') { void handleRequest(data); return; }
+  latestGeneration = data.id;
+  pending = data;
+  if (!generating) void drainGenerations();
+};
+async function drainGenerations() {
+  generating = true;
+  try {
+    while (pending) {
+      const request = pending; pending = undefined;
+      await handleRequest(request);
+      // Let newer UI messages replace pending edits before starting heavy work.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+  } finally { generating = false; }
+}
+async function handleRequest(data: TubeWorkerRequest) {
   try {
     if (data.type === 'generate') {
       const params: GameMatTube = data.params;
-      latestGeneration = data.id;
+      if (params.version !== 4 || !params.surfacePattern) patternCache.clear();
       if (params.version === 2) throw new Error('This document used the earlier OpenSCAD runtime. Choose Use JSCAD with these parameters to preserve its settings and back up the original document.');
       planGameMatTube(params);
       if (cached && solidKey(cached.params) === solidKey(params)) {
@@ -38,14 +80,19 @@ self.onmessage = async ({ data }) => {
       }
       if (cached && params.version === 4 && tubeSectionKey(cached.params) === tubeSectionKey(params)) {
         const snapshot = cached, plan = planGameMatTube(params), parts = [...snapshot.parts];
+        parts.length = plan.parts.length;
         let assembledLabel: Geom3 | undefined, labelText: Geom3 | undefined, assembledText: Geom3 | undefined;
+        if (capLabelKey(snapshot.params) !== capLabelKey(params)) {
+          self.postMessage({ type: 'progress', id: data.id, message: 'Updating label slot with cached surface pattern' });
+          parts[plan.count - 1] = await originalTubeJscadPart(params, plan.count - 1, undefined, patternCache);
+        }
         if (plan.label) {
-          if (planGameMatTube(snapshot.params).label?.slotLength !== plan.label.slotLength) {
-            self.postMessage({ type: 'progress', id: data.id, message: 'Updating automatic label slot' });
-            parts[plan.count - 1] = await originalTubeJscadPart(params, plan.count - 1);
-          }
-          self.postMessage({ type: 'progress', id: data.id, message: 'Updating label text' });
-          const label = await printableTubeLabelParts(params);
+          const coloursOnly = labelGeometryKey(snapshot.params) === labelGeometryKey(params);
+          self.postMessage({ type: 'progress', id: data.id, message: coloursOnly ? 'Updating label colours' : 'Updating label text' });
+          const label = coloursOnly ? {
+            body: { ...snapshot.parts[plan.count], color: jscad.colors.hexToRgb(params.labelColor ?? '#f0e2ba') },
+            text: snapshot.labelText ? { ...snapshot.labelText, color: jscad.colors.hexToRgb(params.labelTextColor ?? '#202020') } : undefined
+          } : await printableTubeLabelParts(params);
           parts[plan.count] = label.body; labelText = label.text;
           assembledLabel = originalAssembledLabelJscad(params, parts[plan.count]);
           assembledText = labelText ? originalAssembledLabelJscad(params, labelText) : undefined;
@@ -56,6 +103,7 @@ self.onmessage = async ({ data }) => {
         return;
       }
       const original = params.version >= 3 ? await createReferenceJscadTubeParts(params, {
+        patternCache,
         progress: message => self.postMessage({ type: 'progress', id: data.id, message }),
         cancelled: () => latestGeneration !== data.id
       }) : null;
@@ -104,4 +152,4 @@ self.onmessage = async ({ data }) => {
   } catch (error) {
     self.postMessage({ type: 'error', id: data.id, error: error instanceof Error ? error.message : String(error) });
   }
-};
+}
