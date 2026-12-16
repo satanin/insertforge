@@ -41,6 +41,9 @@ importers:
       jspdf:
         specifier: ^4.2.0
         version: 4.2.0
+      manifold-3d:
+        specifier: 4.0.0
+        version: 4.0.0
       marked:
         specifier: ^17.0.4
         version: 17.0.4
@@ -66,6 +69,9 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.0.3(jiti@2.6.1))
+      '@lofcz/openscad-wasm':
+        specifier: 0.0.2
+        version: 0.0.2
       '@melt-ui/pp':
         specifier: ^0.3.2
         version: 0.3.2(@melt-ui/svelte@0.86.6(svelte@5.53.12))(svelte@5.53.12)
@@ -495,6 +501,9 @@ packages:
 
   '@jscad/stl-serializer@2.1.23':
     resolution: {integrity: sha512-bSaz2hte30ig2kT1ogBQIjQVGD0Nu1dDyQ4q+fHBFKKmJ8A7ximnFZj7hgQegm3XUD6pSE5KwzPWspCyRWQ5kA==}
+
+  '@lofcz/openscad-wasm@0.0.2':
+    resolution: {integrity: sha512-bmvfseOkgn5+8Nj7VC2UP57gQddZ42ILZ9PZ9L2WQc+8oUlq2WtUJ5A9s/0Xw7ijvUzkY+nAnnhXxdC5WHM4kQ==}
 
   '@melt-ui/pp@0.3.2':
     resolution: {integrity: sha512-xKkPvaIAFinklLXcQOpwZ8YSpqAFxykjWf8Y/fSJQwsixV/0rcFs07hJ49hJjPy5vItvw5Qa0uOjzFUbXzBypQ==}
@@ -1586,6 +1595,9 @@ packages:
     resolution: {integrity: sha512-hXdUTZYIVOt1Ex//jAQi+wTZZpUpwBj/0QsOzqegb3rGMMeJiSEu5xLHnYfBrRV4RH2+OCSOO95Is/7x1WJ4bw==}
     engines: {node: '>=10'}
 
+  manifold-3d@4.0.0:
+    resolution: {integrity: sha512-6N7Deai6HFLLBGp/wUiXgnj3FqWyRi0+H3iLKXM2IjnDjzQmSZnr2UgpR0iKNskxdWAj3R0Uh1sstOKi5rwv0w==}
+
   markdown-it@14.1.1:
     resolution: {integrity: sha512-BuU2qnTti9YKgK5N+IeMubp14ZUKUUw7yeJbkjtosvHiP0AZ5c8IAgEMk79D0eC8F23r4Ac/q8cAIFdm2FtyoA==}
     hasBin: true
@@ -2596,6 +2608,8 @@ snapshots:
     dependencies:
       '@jscad/array-utils': 2.1.4
       '@jscad/modeling': 2.13.0
+
+  '@lofcz/openscad-wasm@0.0.2': {}
 
   '@melt-ui/pp@0.3.2(@melt-ui/svelte@0.86.6(svelte@5.53.12))(svelte@5.53.12)':
     dependencies:
@@ -3752,6 +3766,8 @@ snapshots:
   make-dir@4.0.0:
     dependencies:
       semver: 7.7.3
+
+  manifold-3d@4.0.0: {}
 
   markdown-it@14.1.1:
     dependencies:

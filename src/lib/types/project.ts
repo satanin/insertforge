@@ -309,7 +309,7 @@ export interface GlobalSettings {
   gameContainerHeight: number | null;
 }
 
-export type ProjectType = 'insert' | 'shelf-storage' | 'kallax-custom';
+export type ProjectType = 'insert' | 'shelf-storage' | 'kallax-custom' | 'game-mat-tube';
 export interface ShelfProjectOptions { depth: number; labelWindow: boolean; openShellBack?: boolean; drawerColor?: string; handleColor?: string; shellColor?: string; trimColor?: string; jointStyle?: 'lap-keys' | 'seated-keys' | 'divider-dovetail'; }
 
 export interface Project {
@@ -321,6 +321,7 @@ export interface Project {
   selectedShelfModuleId?: string | null;
   // Missing in older files: interpreted as an insert project.
   projectType?: ProjectType;
+  gameMatTube?: import('$lib/models/gameMatTube').GameMatTube;
   cardSleeveThicknesses?: CardSleeveThicknesses;
   diceSizes?: DiceSize[];
   inventory?: InventoryGroup[];

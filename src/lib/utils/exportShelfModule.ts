@@ -108,7 +108,7 @@ export async function exportShelfManufacturing(module: ShelfModule, cards: CardS
 export async function buildShelfCornerSampleExport(module: ShelfModule, cards: CardSize[]) {
   if (module.type !== 'card-drawer') throw new Error('Select a card drawer.');
   const model = createShelfManufacturing(module.params, cards);
-  const geometry = shelfCornerSamplePlate(model).map(prepareShelfMesh);
+  const geometry = shelfCornerSamplePlate(model).map(geometry => prepareShelfMesh(geometry));
   const blob = await group3mf(new Blob(threemf.serialize({ unit: 'millimeter', metadata: true, compress: true }, ...geometry)), []);
   return { filename: `${sanitizeExportName(module.name)}-cf-corner-test-floor-${module.params.drawerFloor}mm${model.floorKeys ? '-floor-keys' : ''}-${geometry.length}-parts.3mf`, blob };
 }

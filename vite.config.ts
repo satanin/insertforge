@@ -5,6 +5,7 @@ import { version } from './package.json';
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [sveltekit()],
+  worker: { format: 'es' },
   server: {
     port: 5175
   },

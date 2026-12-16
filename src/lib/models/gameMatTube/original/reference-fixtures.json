@@ -1,0 +1,154 @@
+[
+  {
+    "name": "default-base",
+    "module": "part_by_index(0)",
+    "definitions": [],
+    "sha256": "9dcd89ca90899b1fd2c5c19f9f74a1bd57e27cc7728f0fe7e4365e091d909711",
+    "triangles": 43836,
+    "bounds": [
+      [
+        -36.5,
+        -36.5,
+        0
+      ],
+      [
+        36.5,
+        36.5,
+        232.5
+      ]
+    ],
+    "volume": 195401.38676963025
+  },
+  {
+    "name": "default-cap",
+    "module": "part_by_index(1)",
+    "definitions": [],
+    "sha256": "8fa2d3f260428239b545ffb32a504ef47d6ff0a2d42036a763fa9eb0030ec1ff",
+    "triangles": 38730,
+    "bounds": [
+      [
+        -36.5,
+        -36.5,
+        0
+      ],
+      [
+        36.5,
+        36.5,
+        232.5
+      ]
+    ],
+    "volume": 194409.87294814762
+  },
+  {
+    "name": "default-label",
+    "module": "content_label_tag()",
+    "definitions": [],
+    "sha256": "394a49d48dd361ab46d4715a33e1c6b324e5c080a62d4416894067639ca2220a",
+    "triangles": 32,
+    "bounds": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        12,
+        118,
+        1.2000000476837158
+      ]
+    ],
+    "volume": 1134.9487261911954
+  },
+  {
+    "name": "triple-middle",
+    "module": "part_by_index(1)",
+    "definitions": [
+      "-D",
+      "total_length_mm=650"
+    ],
+    "sha256": "5f62ddc54ff5b8c1c90c63a9cfe2ba1e669038135e252440c3bef433664e6343",
+    "triangles": 82182,
+    "bounds": [
+      [
+        -36.5,
+        -36.5,
+        0
+      ],
+      [
+        36.5,
+        36.5,
+        240
+      ]
+    ],
+    "volume": 174358.74458428807
+  },
+  {
+    "name": "triple-cap",
+    "module": "part_by_index(2)",
+    "definitions": [
+      "-D",
+      "total_length_mm=650"
+    ],
+    "sha256": "f8766eea36f8421f0f54bc920710609d04aa2bb4f676fbf42d36f077085ca473",
+    "triangles": 38730,
+    "bounds": [
+      [
+        -36.5,
+        -36.5,
+        0
+      ],
+      [
+        36.5,
+        36.5,
+        240
+      ]
+    ],
+    "volume": 200912.63993612322
+  },
+  {
+    "name": "pattern-base",
+    "module": "part_by_index(0)",
+    "definitions": [
+      "-D",
+      "surface_pattern=true"
+    ],
+    "sha256": "eb23c79d5b21a55ea0b67c3c0c6dd8a16f654d9ee3105b9c2b736d8dc0192ee5",
+    "triangles": 434660,
+    "bounds": [
+      [
+        -36.5,
+        -36.5,
+        0
+      ],
+      [
+        36.5,
+        36.5,
+        232.5
+      ]
+    ],
+    "volume": 191962.69460981377
+  },
+  {
+    "name": "label-off-cap",
+    "module": "part_by_index(1)",
+    "definitions": [
+      "-D",
+      "label_enabled=false"
+    ],
+    "sha256": "e009eea7523483a5db9708137c6586de036f25d00be50f19cdd13e024745c871",
+    "triangles": 38666,
+    "bounds": [
+      [
+        -36.5,
+        -36.5,
+        0
+      ],
+      [
+        36.5,
+        36.5,
+        232.5
+      ]
+    ],
+    "volume": 197362.21727322313
+  }
+]

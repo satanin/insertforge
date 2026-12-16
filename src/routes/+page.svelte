@@ -1,4 +1,5 @@
 <script lang="ts">
+  import GameMatTubeWorkspace from '$lib/components/GameMatTubeWorkspace.svelte';
   import { KALLAX_MODULAR_WORKSPACE_NAME } from '$lib/models/shelfReference';
   import { getProjectCardSizes } from '$lib/utils/projectCards';
   import { interfaceUi } from '$lib/stores/interface.svelte';
@@ -1384,7 +1385,7 @@
 
   async function regenerate(force = false) {
     if (!browser) return;
-    if (getProject().projectType === 'shelf-storage' || getProject().projectType === 'kallax-custom') return;
+    if (getProject().projectType === 'shelf-storage' || getProject().projectType === 'kallax-custom' || getProject().projectType === 'game-mat-tube') return;
 
     if (shouldSkipWorkerGenerationForCurrentSelection()) {
       selectedTrayGeometry = null;
@@ -2732,7 +2733,7 @@
       viewModeOverride = null;
       if (getIsEditMode()) { cancelChanges(); exitEditMode(); }
       if (layerLayoutEditorState.isEditMode) { cancelLayerChanges(); exitLayerEditMode(); }
-      if (current.projectType !== 'shelf-storage' && current.projectType !== 'kallax-custom') scheduleRegenerate(true, 0);
+      if (current.projectType !== 'shelf-storage' && current.projectType !== 'kallax-custom' && current.projectType !== 'game-mat-tube') scheduleRegenerate(true, 0);
     });
   });
 
@@ -3120,7 +3121,11 @@
 
 <InventoryPanel bind:open={inventoryUi.open} />
 
-{#if getProject().projectType === 'kallax-custom'}
+{#if getProject().projectType === 'game-mat-tube'}
+  {#key getProject()}
+    <GameMatTubeWorkspace {isMobile} />
+  {/key}
+{:else if getProject().projectType === 'kallax-custom'}
   {#key getProject()}
     <KallaxCustomDesignerWorkspace {isMobile} />
   {/key}

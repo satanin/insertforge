@@ -88,6 +88,7 @@ import {
 } from '$lib/types/project';
 import { loadProject, loadWorkspaceProject, migrateProjectData, parkWorkspaceProject } from '$lib/utils/storage';
 import { createCustomDesigner, parseCustomDesigner, KALLAX_CUSTOM_WORKSPACE_NAME, type KallaxCustomDesigner } from '$lib/models/kallaxCustomDesigner';
+import { defaultGameMatTube, parseGameMatTube, planGameMatTube, type GameMatTube } from '$lib/models/gameMatTube';
 import { KALLAX_MODULAR_DRAWER_WALL, KALLAX_MODULAR_EXTRA_CAVITY_HEIGHT, KALLAX_MODULAR_EXTRA_CAVITY_WIDTH, KALLAX_MODULAR_WORKSPACE_NAME } from '$lib/models/shelfReference';
 import { createDefaultDiceSizes } from '$lib/models/dice';
 import { defaultDiceTrayParams, validateDiceTray, getDiceTrayMinimumWallThickness, type DiceTrayParams } from '$lib/models/diceTray';
@@ -3704,6 +3705,13 @@ export function createNewProject(projectType: import('$lib/types/project').Proje
   const next = createBlankProject();
   next.projectType = projectType;
   next.name = name.trim() || (projectType === 'insert' ? DEFAULT_PROJECT_NAME : projectType === 'kallax-custom' ? KALLAX_CUSTOM_WORKSPACE_NAME : KALLAX_MODULAR_WORKSPACE_NAME);
+  if (projectType === 'game-mat-tube') {
+    next.name = name.trim() || 'Game Mat Tube';
+    next.gameMatTube = { ...defaultGameMatTube };
+    next.layers = [];
+    next.selectedLayerId = null;
+    next.globalSettings = undefined;
+  }
   if (projectType === 'kallax-custom') {
     next.customDesigner = createCustomDesigner();
     next.layers = [];
@@ -3721,6 +3729,19 @@ export function createNewProject(projectType: import('$lib/types/project').Proje
   activateProject(next);
   if (projectType === 'shelf-storage' && withShelfPreset) populateKallaxOpening();
   saveNow(project);
+}
+
+export function setGameMatTube(value: GameMatTube): string | null {
+  if (project.projectType !== 'game-mat-tube') return 'Open Game Mat Tube first.';
+  try {
+    const next = parseGameMatTube(value);
+    planGameMatTube(next);
+    project.gameMatTube = next;
+    autosave();
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : 'Invalid tube configuration.';
+  }
 }
 
 export function setCustomDesigner(value: KallaxCustomDesigner): string | null {

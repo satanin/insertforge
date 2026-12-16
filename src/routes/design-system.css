@@ -172,3 +172,44 @@
   .appContainer.ui-modern :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select) { font-size: calc(1rem * 16 / 14); }
   .appContainer.ui-modern :is(.shelfEditor, .panelContent, .inventoryDialog) button { min-height: var(--ui-control); }
 }
+
+/* Disclosure affordances are shared by all shelf-style inspectors, including
+ * slotted/nested sections. The UI reset hides WebKit's native details marker. */
+.shelfPanes aside.shelfEditor details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap, 0.5rem);
+  list-style: none;
+  cursor: pointer;
+}
+.shelfPanes aside.shelfEditor details > summary::marker { content: ''; }
+.shelfPanes aside.shelfEditor details > summary::-webkit-details-marker { display: none; }
+.shelfPanes aside.shelfEditor details > summary::before {
+  content: '▸';
+  content: '▸' / '';
+  display: inline-block;
+  flex: 0 0 1em;
+  width: 1em;
+  color: var(--fgPrimary);
+  text-align: center;
+  line-height: 1;
+}
+.shelfPanes aside.shelfEditor details[open] > summary::before { content: '▾'; content: '▾' / ''; }
+.shelfPanes aside.shelfEditor details > summary:hover { color: var(--fgPrimary); }
+
+/* Restore native arrows after the reset, in Classic and New. Existing custom
+ * select wrappers and the inventory's SVG arrows keep their own indicators. */
+.appContainer select:not([multiple]):not([size]):not(:where(.selectControl select, .inventoryDialog select)) {
+  -webkit-appearance: auto;
+  appearance: auto;
+  /* Native appearance already reserves its arrow; avoid reserving it twice
+   * in compact selectors such as the print-bed plate count. */
+  padding-inline-end: 0.625rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  cursor: pointer;
+  color-scheme: light;
+}
+.appContainer.dark select:not([multiple]):not([size]):not(:where(.selectControl select, .inventoryDialog select)) { color-scheme: dark; }
+.appContainer select:disabled { cursor: default; }

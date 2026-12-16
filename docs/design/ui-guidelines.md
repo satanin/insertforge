@@ -4,6 +4,8 @@ Estado: usuario autoriza aplicar el sistema el 2026-11-26. Base compartida aplic
 
 ## Reglas confirmadas
 
+- Secciones plegables: mostrar un indicador visible de cerrado/abierto en todos los niveles, también en subsecciones y paneles insertados como componentes. En inspectores compartidos se usa `▸`/`▾`, con espacio fijo y sin añadir el símbolo al nombre accesible. Selectores nativos de una fila conservan flecha y texto en una línea; no quitar `appearance` sin un indicador equivalente. No duplicar las flechas de wrappers `.selectControl` ni las del inventario que ya usan SVG. El tratamiento compartido funciona en Classic/New y claro/oscuro.
+
 - Inputs de texto, numéricos y selects comparten fondo, borde, radio y altura dentro de una misma densidad. Ocupan el ancho disponible de su celda, sin límites arbitrarios por tipo de dato. Las celdas numéricas de una fila son iguales. Un campo aislado ocupa toda la fila.
 - No variar el fondo de un campo por ser numérico, desplegable o estar en otra sección. Incluso deshabilitado conserva el fondo común; el estado se comunica con texto, iconografía, borde y semántica. Un fondo distinto exige una razón funcional concreta, por ejemplo un error activo, y un tratamiento compartido.
 - Las acciones de formulario/panel usan filas de ancho completo: un botón ocupa el 100%; dos botones ocupan columnas iguales, cada una de (ancho disponible menos gap) / 2. No dimensionar cada botón según su texto ni dejar huecos sobrantes.

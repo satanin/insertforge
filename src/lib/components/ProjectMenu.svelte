@@ -16,8 +16,9 @@
   let error = $state('');
   const project = $derived(getProject());
   const activeType = $derived(project.projectType ?? 'insert');
-  const workspaceLabels = { insert: 'Box insert', 'shelf-storage': KALLAX_MODULAR_WORKSPACE_NAME, 'kallax-custom': KALLAX_CUSTOM_WORKSPACE_NAME };
+  const workspaceLabels = { insert: 'Box insert', 'shelf-storage': KALLAX_MODULAR_WORKSPACE_NAME, 'kallax-custom': KALLAX_CUSTOM_WORKSPACE_NAME, 'game-mat-tube': 'Game Mat Tube' };
   const workspaces = [
+    { type: 'game-mat-tube', description: 'Test phase · Threaded storage tubes for rolled game mats, divided to fit your printer.' },
     { type: 'insert', description: 'Design layered inserts for cards, tokens, miniatures and boards.' },
     { type: 'shelf-storage', description: 'Build up a KALLAX opening with modular drawers.' },
     { type: 'kallax-custom', description: 'Test phase · Arrange independent shells. Fit, strength and printability are still being validated.' }
@@ -130,7 +131,15 @@
         {@const savedName = projectNames[workspace.type]}
         <button class="workspaceCard" type="button" aria-label={`${savedName ? 'Continue' : 'Open'} ${label}`} aria-describedby={`workspace-description-${workspace.type}${savedName ? ` workspace-project-${workspace.type}` : ''}`} onclick={() => openWorkspace(workspace.type)}>
           <span class="preview" aria-hidden="true">
-            {#if workspace.type === 'kallax-custom'}
+            {#if workspace.type === 'game-mat-tube'}
+              <svg viewBox="0 0 160 110" width="100%" height="100%" aria-hidden="true">
+                <g transform="rotate(25 80 55)" stroke="var(--fgPrimary)" stroke-width="2">
+                  <path d="M58 16 Q80 6 102 16 L102 94 Q80 104 58 94 Z" fill="var(--contrastLow)" />
+                  <ellipse cx="80" cy="16" rx="22" ry="6" fill="var(--contrastEmpty)" />
+                  <path d="M58 52 Q80 62 102 52 M58 57 Q80 67 102 57" fill="none" />
+                </g>
+              </svg>
+            {:else if workspace.type === 'kallax-custom'}
               <svg viewBox="0 0 160 110" width="100%" height="100%" aria-hidden="true">
                 <rect x="30" y="8" width="100" height="94" rx="2" fill="var(--contrastLow)" stroke="var(--fgMuted)" />
                 <g fill="var(--contrastEmpty)" stroke="var(--fgPrimary)" stroke-width="2">
@@ -146,10 +155,12 @@
               {/await}
             {/if}
           </span>
-          <strong>{label}</strong>
-          <span class="description" id={`workspace-description-${workspace.type}`}>{workspace.description}</span>
-          {#if workspace.type === 'shelf-storage'}<span class="description">Fitted opening · {KALLAX_REFERENCE.width} × {KALLAX_MODULAR_TESTED_OPENING_HEIGHT} × {KALLAX_REFERENCE.depth} mm</span>{/if}
-          <span class="workspaceAction" id={`workspace-project-${workspace.type}`}>{savedName ? `Continue · ${savedName}` : 'Open workspace'}</span>
+          <span class="workspaceDetails">
+            <strong>{label}</strong>
+            <span class="description" id={`workspace-description-${workspace.type}`}>{workspace.description}</span>
+            {#if workspace.type === 'shelf-storage'}<span class="description">Fitted opening · {KALLAX_REFERENCE.width} × {KALLAX_MODULAR_TESTED_OPENING_HEIGHT} × {KALLAX_REFERENCE.depth} mm</span>{/if}
+            <span class="workspaceAction" id={`workspace-project-${workspace.type}`}>{savedName ? `Continue · ${savedName}` : 'Open workspace'}</span>
+          </span>
         </button>
       {/each}
     </div>
@@ -191,16 +202,18 @@
   h2 { margin: 0; font-size: 1.15rem; }
   form label { display: grid; gap: 0.35rem; font-size: 0.875rem; }
   form input, form select { font: inherit; width: 100%; box-sizing: border-box; color: var(--fg); background: var(--inputBg); border: var(--borderThin); border-radius: 0.35rem; padding: 0.5rem; }
-  .workspaceChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem; }
-  .workspaceCard { display: flex; flex-direction: column; align-items: stretch; gap: 0.45rem; min-width: 0; padding: 0.65rem; text-align: start; font-weight: 400; }
+  .workspaceChoices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 0.75rem; }
+  .workspaceCard { display: grid; grid-template-columns: 5rem minmax(0, 1fr); align-items: stretch; gap: 0.75rem; min-width: 0; padding: 0.65rem; text-align: start; font-weight: 400; }
+  .workspaceDetails { display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; }
   .workspaceCard strong { font-size: 1rem; font-weight: 650; }
   .workspaceCard:hover { border-color: var(--fgPrimary); }
-  .preview { display: block; height: clamp(7.5rem, 27vh, 12rem); background: var(--inputBg); border-radius: 0.3rem; pointer-events: none; overflow: hidden; }
+  .preview { display: block; height: 100%; min-height: 7rem; background: var(--inputBg); border-radius: 0.3rem; pointer-events: none; overflow: hidden; }
   .description { font-size: var(--ui-meta, 0.85rem); line-height: 1.4; color: var(--fgMuted); }
   .workspaceAction { margin-top: auto; padding-top: 0.35rem; color: var(--fgPrimary); overflow-wrap: anywhere; }
   footer { justify-content: space-between; align-items: flex-start; border-top: var(--borderThin); padding-top: 1rem; margin-top: 1rem; }
   summary { padding: 0.45rem 0.25rem; cursor: pointer; }
   .primary { border-color: var(--fgPrimary); }
   @media (max-width: 1100px) { .projectMenuButton { flex-wrap: wrap; gap: 0.2rem; } .projectName { max-width: 7rem; } }
-  @media (max-width: 768px) { .projectName { display: none; } .projectType { max-width: 7rem; } }
+  @media (max-width: 768px) { .projectName { display: none; } .projectType { max-width: 7rem; } .workspaceCard { grid-template-columns: 5rem minmax(0, 1fr); } }
+  @media (max-width: 540px) { .workspaceChoices { grid-template-columns: minmax(0, 1fr); } }
 </style>

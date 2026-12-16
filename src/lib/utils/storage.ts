@@ -1,6 +1,7 @@
 import { migrateProjectCards } from '$lib/utils/projectCards';
 import { applyShelfPrintVolume, getShelfPrintVolume } from '$lib/models/shelfManufacturing';
 import { parseCustomDesigner } from '$lib/models/kallaxCustomDesigner';
+import { parseGameMatTube } from '$lib/models/gameMatTube';
 import {
   DEFAULT_CARD_SIZE_IDS,
   DEFAULT_SHAPE_IDS,
@@ -683,7 +684,8 @@ export function migrateProjectData(project: Project | LegacyProject): Project {
 
   const migrated = migrateProjectCards({
     ...project,
-    projectType: project.projectType === 'kallax-custom' ? 'kallax-custom' : project.projectType === 'shelf-storage' ? 'shelf-storage' : 'insert',
+    projectType: project.projectType === 'game-mat-tube' ? 'game-mat-tube' : project.projectType === 'kallax-custom' ? 'kallax-custom' : project.projectType === 'shelf-storage' ? 'shelf-storage' : 'insert',
+    ...(project.projectType === 'game-mat-tube' ? { gameMatTube: parseGameMatTube(project.gameMatTube) } : {}),
     ...(customDesigner ? { customDesigner } : {}),
     version: undefined,
     inventory: project.inventory ?? [],

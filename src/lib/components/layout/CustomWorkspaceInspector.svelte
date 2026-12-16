@@ -9,6 +9,13 @@
     scope,
     opening,
     projectName,
+    title = 'Kallax Custom Designer',
+    useProjectTitle = false,
+    testPhase = true,
+    headerExtra,
+    notice,
+    selectionTitle = 'Selected',
+    selectionShortcut = 'Selection',
     label = 'Layout properties',
     printOpen = $bindable(false),
     projectOpen = $bindable(false),
@@ -20,6 +27,13 @@
     scope: string;
     opening?: [number, number, number];
     projectName?: string;
+    title?: string;
+    useProjectTitle?: boolean;
+    testPhase?: boolean;
+    headerExtra?: Snippet;
+    notice?: Snippet;
+    selectionTitle?: string;
+    selectionShortcut?: string;
     label?: string;
     printOpen?: boolean;
     projectOpen?: boolean;
@@ -37,11 +51,12 @@
 
 <aside class="shelfEditor panelContent" aria-label={label}>
   <header class="editorNavigation">
-    <h1>Kallax Custom Designer</h1>
-    <p class="testPhase" role="note" aria-label="Custom Designer test phase">
+    <h1>{useProjectTitle && projectName ? projectName : title}</h1>
+    {#if testPhase}<p class="testPhase" role="note" aria-label="Custom Designer test phase">
       Test phase · Fit, strength and printability are still being validated.
-    </p>
-    {#if projectName && projectName !== 'Kallax Custom Designer'}<div class="projectIdentity">{projectName}</div>{/if}
+    </p>{/if}
+    {#if !useProjectTitle && projectName && projectName !== title}<div class="projectIdentity">{projectName}</div>{/if}
+    {@render headerExtra?.()}
     {#if opening}<HelpRow>
         <small>Opening · {opening.map((value) => Number(value.toFixed(2))).join(' × ')} mm</small>
         <HelpTip label="About the project opening">
@@ -50,13 +65,14 @@
         </HelpTip>
       </HelpRow>{/if}
   </header>
+  {@render notice?.()}
   <nav class="inspectorShortcuts" aria-label="Inspector sections">
     <button aria-controls={`${uid}-print`} aria-expanded={printOpen} onclick={() => reveal('print')}>Print</button>
     <button aria-controls={`${uid}-project`} aria-expanded={projectOpen} onclick={() => reveal('project')}>
       Project
     </button>
     <button aria-controls={`${uid}-selection`} aria-expanded={selectionOpen} onclick={() => reveal('selection')}>
-      Selection
+      {selectionShortcut}
     </button>
   </nav>
   <details class="shelfInspectorGroup" id={`${uid}-print`} bind:open={printOpen}>
@@ -71,7 +87,7 @@
   </details>
   <details class="shelfInspectorGroup" id={`${uid}-selection`} bind:open={selectionOpen}>
     <summary class="shelfGroupHeading shelfModuleHeading">
-      Selected <span class="shelfScope">{scope}</span>
+      {selectionTitle} <span class="shelfScope">{scope}</span>
     </summary>
     {@render selection()}
   </details>
