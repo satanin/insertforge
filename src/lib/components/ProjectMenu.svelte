@@ -1,7 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { afterNavigate } from '$app/navigation';
-  import { Canvas } from '@threlte/core';
   import { createNewProject, getProject, importProject, saveProjectNow, switchWorkspace } from '$lib/stores/project.svelte';
   import { exportProjectToJson, importProjectFromJson, loadWorkspaceProject } from '$lib/utils/storage';
   import { sanitizeExportName } from '$lib/utils/exportNames';
@@ -24,7 +23,6 @@
     { type: 'kallax-custom', description: 'Test phase · Arrange independent shells. Fit, strength and printability are still being validated.' }
   ] as const;
   let projectNames = $state<Partial<Record<ProjectType, string>>>({});
-  let menuOpen = $state(false);
   let newProjectOpen = $state(false);
   let shownOnEntry = false;
   const welcomeStorageKey = 'insertforge-project-welcome-seen';
@@ -57,7 +55,6 @@
         error = e instanceof Error ? e.message : 'Could not read the saved workspace.';
       }
     }
-    menuOpen = true;
     dialog.showModal();
   }
   function confirmReplacement(destination: ProjectType) {
@@ -120,7 +117,7 @@
   <span aria-hidden="true">▾</span>
 </button>
 
-<dialog bind:this={dialog} aria-labelledby="project-menu-title" onclose={() => { if (!dialog.open) menuOpen = false; }}>
+<dialog bind:this={dialog} aria-labelledby="project-menu-title">
     <header>
       <h2 id="project-menu-title">Projects</h2>
       <button type="button" aria-label="Close project menu" onclick={() => dialog.close()}>×</button>
@@ -131,29 +128,38 @@
         {@const savedName = projectNames[workspace.type]}
         <button class="workspaceCard" type="button" aria-label={`${savedName ? 'Continue' : 'Open'} ${label}`} aria-describedby={`workspace-description-${workspace.type}${savedName ? ` workspace-project-${workspace.type}` : ''}`} onclick={() => openWorkspace(workspace.type)}>
           <span class="preview" aria-hidden="true">
-            {#if workspace.type === 'game-mat-tube'}
-              <svg viewBox="0 0 160 110" width="100%" height="100%" aria-hidden="true">
-                <g transform="rotate(25 80 55)" stroke="var(--fgPrimary)" stroke-width="2">
-                  <path d="M58 16 Q80 6 102 16 L102 94 Q80 104 58 94 Z" fill="var(--contrastLow)" />
-                  <ellipse cx="80" cy="16" rx="22" ry="6" fill="var(--contrastEmpty)" />
-                  <path d="M58 52 Q80 62 102 52 M58 57 Q80 67 102 57" fill="none" />
+            <svg viewBox="0 0 160 110" aria-hidden="true" fill="var(--contrastLow)" stroke="var(--fgPrimary)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+              {#if workspace.type === 'game-mat-tube'}
+                <g transform="rotate(25 80 55)">
+                  <path d="M60 16 Q80 6 100 16 L100 94 Q80 104 60 94 Z" />
+                  <ellipse cx="80" cy="16" rx="20" ry="6" fill="var(--inputBg)" />
+                  <path d="M60 52 Q80 62 100 52 M60 57 Q80 67 100 57" fill="none" />
                 </g>
-              </svg>
-            {:else if workspace.type === 'kallax-custom'}
-              <svg viewBox="0 0 160 110" width="100%" height="100%" aria-hidden="true">
-                <rect x="30" y="8" width="100" height="94" rx="2" fill="var(--contrastLow)" stroke="var(--fgMuted)" />
-                <g fill="var(--contrastEmpty)" stroke="var(--fgPrimary)" stroke-width="2">
-                  <rect x="35" y="13" width="56" height="29" /><rect x="35" y="45" width="56" height="29" />
-                  <rect x="94" y="13" width="31" height="61" /><rect x="35" y="77" width="90" height="20" />
+              {:else if workspace.type === 'insert'}
+                <rect x="30" y="8" width="100" height="94" rx="3" />
+                <g fill="var(--inputBg)">
+                  <rect x="36" y="14" width="39" height="53" rx="2" />
+                  <rect x="81" y="14" width="43" height="24" rx="2" />
+                  <rect x="81" y="44" width="43" height="23" rx="2" />
+                  <rect x="36" y="73" width="88" height="23" rx="2" />
                 </g>
-              </svg>
-            {:else if menuOpen}
-              {#await import('./three/WorkspacePreviewScene.svelte') then { default: PreviewScene }}
-                <Canvas renderMode="on-demand"><PreviewScene type={workspace.type} /></Canvas>
-              {:catch}
-                <span>{label}</span>
-              {/await}
-            {/if}
+                <path d="M42 22 H69 M42 28 H69 M42 34 H69 M91 84 H113" fill="none" />
+              {:else if workspace.type === 'shelf-storage'}
+                <rect x="30" y="8" width="100" height="94" rx="3" />
+                <g fill="var(--inputBg)">
+                  <rect x="36" y="14" width="41" height="24" rx="2" /><rect x="83" y="14" width="41" height="24" rx="2" />
+                  <rect x="36" y="44" width="41" height="24" rx="2" /><rect x="83" y="44" width="41" height="24" rx="2" />
+                  <rect x="36" y="74" width="41" height="22" rx="2" /><rect x="83" y="74" width="41" height="22" rx="2" />
+                </g>
+                <path d="M51 25 H62 M98 25 H109 M51 55 H62 M98 55 H109 M51 84 H62 M98 84 H109" fill="none" />
+              {:else}
+                <rect x="30" y="8" width="100" height="94" rx="3" />
+                <g fill="var(--inputBg)">
+                  <rect x="36" y="14" width="55" height="28" rx="2" /><rect x="36" y="48" width="55" height="26" rx="2" />
+                  <rect x="97" y="14" width="27" height="60" rx="2" /><rect x="36" y="80" width="88" height="16" rx="2" />
+                </g>
+              {/if}
+            </svg>
           </span>
           <span class="workspaceDetails">
             <strong>{label}</strong>
@@ -208,6 +214,7 @@
   .workspaceCard strong { font-size: 1rem; font-weight: 650; }
   .workspaceCard:hover { border-color: var(--fgPrimary); }
   .preview { display: block; height: 100%; min-height: 7rem; background: var(--inputBg); border-radius: 0.3rem; pointer-events: none; overflow: hidden; }
+  .preview svg { display: block; width: 100%; height: 100%; }
   .description { font-size: var(--ui-meta, 0.85rem); line-height: 1.4; color: var(--fgMuted); }
   .workspaceAction { margin-top: auto; padding-top: 0.35rem; color: var(--fgPrimary); overflow-wrap: anywhere; }
   footer { justify-content: space-between; align-items: flex-start; border-top: var(--borderThin); padding-top: 1rem; margin-top: 1rem; }
