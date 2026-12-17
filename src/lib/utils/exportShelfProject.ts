@@ -189,7 +189,24 @@ export async function buildShelfPlatesExport(plan: { plates: ProjectPlate[]; war
     await writer.add('Metadata/model_settings.config', new TextReader(modelSettings));
     const config = bambuPlateConfiguration(settings, sharedPart, profiles);
     const extruders = Math.max(1, ...objects.map(object => object.extruder ?? 1));
+    const filamentConfig = config as unknown as Record<string, string | string[]>;
+    if (extruders > 1) for (const [key, value] of Object.entries(filamentConfig)) {
+      if (key.startsWith('filament_') && Array.isArray(value) && value.length === 1)
+        filamentConfig[key] = Array(extruders).fill(value[0]);
+    }
+    // The vendored base has a four-slot purge matrix. Match the actual material
+    // count without reducing its default off-diagonal purge volume.
+    const purge = config.flush_volumes_matrix.find(value => Number(value) > 0) ?? '280';
+    config.flush_volumes_matrix = Array.from({ length: extruders * extruders }, (_, index) => index % (extruders + 1) === 0 ? '0' : purge);
+    config.flush_volumes_vector = Array.from({ length: extruders * 2 }, (_, index) => config.flush_volumes_vector[index % 2] ?? '140');
+    config.filament_self_index = Array.from({ length: extruders }, (_, index) => String(index + 1));
     if (extruders > 1) {
+      // Bambu stores process + one entry per filament + printer in these
+      // parallel arrays. Keeping the one-filament size crashes its CLI importer.
+      for (const key of ['inherits_group', 'different_settings_to_system'] as const) {
+        const values = config[key] as string[] | undefined;
+        config[key] = [values?.[0] ?? '', ...Array(extruders).fill(''), values?.at(-1) ?? ''];
+      }
       config.filament_settings_id = Array(extruders).fill('Generic PLA');
       config.filament_type = Array(extruders).fill('PLA');
       config.filament_colour = Array.from({ length: extruders }, (_, index) => {

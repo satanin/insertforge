@@ -62,6 +62,21 @@ export async function engraveTubeLabel(blank: Geom3, cutters: Geom3[], inlay: bo
   } finally { for (let i = owned.length - 1; i >= 0; i--) owned[i].delete(); }
 }
 
+/** Close an exact source mesh at sample cut planes without rescaling its
+ * interface. The source remains available for full-size geometry/export. */
+export async function clipJscadTube(solid: Geom3, low: [number, number, number], high: [number, number, number]) {
+  if (low.some((n, axis) => !Number.isFinite(n) || !Number.isFinite(high[axis]) || n >= high[axis])) throw new Error('Invalid sample clipping bounds.');
+  const module = await engine(), owned: Manifold[] = [];
+  try {
+    let result = nativeMesh(module, solid, owned);
+    for (let axis = 0; axis < 3; axis++) for (const sign of [1, -1]) {
+      const normal: [number, number, number] = [0, 0, 0]; normal[axis] = sign;
+      result = result.trimByPlane(normal, sign > 0 ? low[axis] : -high[axis]); owned.push(result);
+    }
+    return jscadMesh(result);
+  } finally { for (let i = owned.length - 1; i >= 0; i--) owned[i].delete(); }
+}
+
 function nativeMesh(module: ManifoldToplevel, solid: Geom3, owned: Manifold[]) {
     const points: number[] = [], indices: number[] = [], names = new Map<string, number>();
     for (const poly of jscad.geometries.geom3.toPolygons(solid)) {

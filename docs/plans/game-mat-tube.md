@@ -1,5 +1,15 @@
 # Game Mat Tube
 
+## Prueba compacta de encaje · 2026-12-17
+
+Archivo: `/home/raulg/Descargas/InsertForge-tube-fit-test/InsertForge-tube-fit-test.3mf`, con instrucciones y copia del proyecto fuente en la misma carpeta. Fuente: Castles of Burgundy, interior62/exterior70, pared4 y holgura diametral de rosca0,6mm. Proyecto original sin modificar.
+
+Placa1: anillos macho/hembra recortados de los sólidos originales, con15mm de rosca (~1,5vueltas), y pequeña sección curva del alojamiento conservando marco, guías, clip y respaldo. Placa2: etiqueta AB Anton automática,14×10,90mm, cuerpo y texto agrupados como filamentos1/2. Sólo en la muestra: texto6mm y profundidad0,4mm; con0,3mm el laminado de referencia omitía el segundo color. Investigar esa observación antes de cambiar defaults o proyectos existentes.
+
+Laminado Bambu CLI con X1/PLA/0,4 y Extra Draft0,28: éxito, dos cambios de filamento en etiqueta, ~19,1g y42min incluyendo brim/purgas. Se conserva evidencia en `slicer-verification.json` e imagen de las primeras capas. Es una referencia; seleccionar la impresora/material reales sin escalar las piezas. No valida el recorrido completo35mm, carga, par de cierre ni flexibilidad de una etiqueta larga. Encaje y acabado visibles pendientes de prueba física del usuario.
+
+Helpers reproducibles en `gameMatTubeFitSample.ts` y `exportTubeFitSample.ts`; geometría recortada cerrada, sin convertir la muestra en un proyecto de tubo completo editable. Corregidas listas multicolor del escritor3MF compartido: herencias N+2, matriz de purga N², vector2N e índices de filamento; conservar mapeo físico1,1.21pruebas dirigidas correctas y check sin errores/avisos. Sin commit/push.
+
 ## Rendimiento del patrón y etiquetas · 2026-12-16
 
 La edición de texto ya reutilizaba secciones cuando no variaban sus parámetros,

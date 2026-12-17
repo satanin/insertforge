@@ -98,6 +98,12 @@ it('exports a flush two-colour label as grouped bodies on the same plate', async
   const settings = JSON.parse(await read('Metadata/project_settings.config'));
   expect(settings.filament_colour).toEqual(['#112233', '#ABCDEF']);
   expect(settings.filament_settings_id).toEqual(['Generic PLA', 'Generic PLA']);
+  expect(settings.inherits_group).toHaveLength(4);
+  expect(settings.different_settings_to_system).toHaveLength(4);
+  expect(settings.flush_volumes_matrix).toEqual(['0', '280', '280', '0']);
+  expect(settings.filament_map).toEqual(['1', '1']);
+  expect(settings.filament_extruder_variant).toHaveLength(2);
+  expect(settings.filament_self_index).toEqual(['1', '2']);
   expect(JSON.parse(await read('Metadata/insertforge-project.json'))).toEqual(project);
   expect(parseGameMatTube(p)).toEqual(p);
   await reader.close();
