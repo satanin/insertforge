@@ -30,7 +30,7 @@
   import { createCounterTray, getCounterPositions, type CounterStack } from '$lib/models/counterTray';
   import { createCardDrawTray, getCardDrawPositions, type CardStack } from '$lib/models/cardTray';
   import { createCardDividerTray, getCardDividerPositions } from '$lib/models/cardDividerTray';
-  import { createCardStorageParts, createCardStoragePreview, getCardStoragePositions, resolveCardStorage } from '$lib/models/cardStorageTray';
+  import { createCardStorageParts, createCardStoragePreview, getCardStoragePositions, lidTextColor, resolveCardStorage } from '$lib/models/cardStorageTray';
   import { createCardWellTray } from '$lib/models/cardWellTray';
   import { arrangeTrays, calculateTraySpacers, getTrayDimensionsForTray } from '$lib/models/box';
   import { createCupTray } from '$lib/models/cupTray';
@@ -857,12 +857,15 @@
     const cards = getProjectCardSizes(getProject());
     const dimensions = resolveCardStorage(selectedTray.params, cards);
     if (!dimensions.valid) return null;
-    const lid = createCardStorageParts(selectedTray.params, cards).find((part) => part.id === 'lid')!;
+    const parts = createCardStorageParts(selectedTray.params, cards);
+    const lid = parts.find((part) => part.id === 'lid')!;
     return {
-      body: jscadToBufferGeometry(createCardStoragePreview(selectedTray.params, cards, selectedTray.color, 'bodyOnly')),
+      body: jscadToBufferGeometry(createCardStoragePreview(selectedTray.params, cards, selectedTray.color, 'bodyOnly', parts)),
       lid: jscadToBufferGeometry(lid.assembled),
       text: lid.assembledText ? jscadToBufferGeometry(lid.assembledText) : null,
-      slideDistance: dimensions.depth + dimensions.height * 0.5,
+      textColor: lidTextColor(selectedTray.params),
+      lift: selectedTray.params.snapBox ? (showCounters ? dimensions.wallHeight + 2 : 8) : 0,
+      slideDistance: dimensions.depth + (selectedTray.params.snapBox ? 10 : dimensions.height * 0.5),
       color: selectedTray.color
     };
   });

@@ -1,5 +1,5 @@
 import { defaultCardDividerTrayParams, getCardDividerTrayDimensions } from '$lib/models/cardDividerTray';
-import { defaultCardStorageParams, resolveCardStorage } from '$lib/models/cardStorageTray';
+import { defaultCardStorageParams, resolveCardStorage, snapCardStorageParams } from '$lib/models/cardStorageTray';
 import { defaultCardDrawTrayParams, getCardDrawTrayDimensions } from '$lib/models/cardTray';
 import { defaultCardWellTrayParams, getCardWellTrayDimensions } from '$lib/models/cardWellTray';
 import { projectGeometryFingerprint } from '$lib/utils/geometryFingerprint';
@@ -22,10 +22,13 @@ import { getLayeredBoxExteriorDimensions } from '$lib/models/layer';
 describe('project card formats and sleeves', () => {
   beforeEach(resetProjectToBlank);
 
-  it('keeps seven formats and validates the three independent project thicknesses', () => {
-    expect(getCardSizes()).toHaveLength(7);
+  it('keeps eight formats and validates the three independent project thicknesses', () => {
+    expect(getCardSizes()).toHaveLength(8);
+    expect(getCardSizes().find(card => card.id === 'card-standard-american')).toMatchObject({
+      name: 'Standard American', width: 59, length: 91
+    });
     expect(getCardSizes().some((card) => card.name.endsWith(' Premium'))).toBe(false);
-    expect(getCardSleeveThicknesses(getProject())).toEqual({ none: 0.3, normal: 0.5, premium: 0.8 });
+    expect(getCardSleeveThicknesses(getProject())).toEqual({ none: 0.3, normal: 0.5, premium: 0.72 });
     updateCardSleeveThickness('normal', 0.65);
     for (const value of [0, -1, NaN, Infinity]) updateCardSleeveThickness('normal', value);
     expect(getCardSleeveThicknesses(getProject()).normal).toBe(0.65);
@@ -40,12 +43,12 @@ describe('project card formats and sleeves', () => {
     well.stacks[0] = { ...well.stacks[0], cardSizeId: id, count: 100, sleeve: 'none' };
     const wellNone = getCardWellTrayDimensions(well, cardSizes).height;
     well.stacks[0].sleeve = 'premium';
-    expect(getCardWellTrayDimensions(well, cardSizes).height - wellNone).toBeCloseTo(50);
+    expect(getCardWellTrayDimensions(well, cardSizes).height - wellNone).toBeCloseTo(42);
     const draw = { ...defaultCardDrawTrayParams, cardSizeId: id, cardCount: 100, sleeve: 'none' as const };
     expect(
       getCardDrawTrayDimensions({ ...draw, sleeve: 'premium' }, cardSizes).height -
         getCardDrawTrayDimensions(draw, cardSizes).height
-    ).toBeCloseTo(50);
+    ).toBeCloseTo(42);
     const divider = {
       ...defaultCardDividerTrayParams,
       stacks: [{ cardSizeId: id, count: 100, sleeve: 'none' as const }]
@@ -53,12 +56,12 @@ describe('project card formats and sleeves', () => {
     expect(
       getCardDividerTrayDimensions({ ...divider, stacks: [{ ...divider.stacks[0], sleeve: 'premium' }] }, cardSizes)
         .depth - getCardDividerTrayDimensions(divider, cardSizes).depth
-    ).toBeCloseTo(50);
+    ).toBeCloseTo(42);
     const storage = { ...defaultCardStorageParams, cardSizeId: id, count: 100, sleeve: 'none' as const };
     const bare = resolveCardStorage(storage, cardSizes);
     const premium = resolveCardStorage({ ...storage, sleeve: 'premium' }, cardSizes);
-    expect(premium.cardThickness).toBe(0.8);
-    expect(premium.depth).toBeGreaterThan(bare.depth);
+    expect(premium.cardThickness).toBe(0.72);
+    expect(premium.depth - bare.depth).toBeCloseTo(42);
     expect(
       resolveCardStorage({ ...storage, sleeve: 'premium', sizing: 'length', exteriorLength: 150 }, cardSizes).capacity
     ).toBeLessThan(resolveCardStorage({ ...storage, sizing: 'length', exteriorLength: 150 }, cardSizes).capacity);
@@ -68,6 +71,17 @@ describe('project card formats and sleeves', () => {
     expect(resolveCardStorage({ ...storage, sleeve: 'premium' }, getProjectCardSizes(getProject())).cardThickness).toBe(
       0.9
     );
+  });
+
+  it('reserves 1 mm at both ends of a snap box and preserves saved Premium estimates', () => {
+    const params = { ...snapCardStorageParams('card-standard-american', ''), sleeve: 'premium' as const, count: 100 };
+    const box = resolveCardStorage(params, getCardSizes());
+    expect(box).toMatchObject({ valid: true, width: 99, depth: 80, height: 65, capacity: 100 });
+    expect(box.depth - 2 * params.wallThickness).toBeCloseTo(74);
+    expect(resolveCardStorage({ ...params, sizing: 'length', exteriorLength: 80 }, getCardSizes()).capacity).toBe(100);
+    updateCardSleeveThickness('premium', 0.8);
+    const saved = importProjectFromJson(exportProjectToJson(getProject()));
+    expect(resolveCardStorage(params, getProjectCardSizes(saved)).depth).toBeCloseTo(88);
   });
 
   it('migrates premium references, preserves custom thickness and round trips selections', () => {
@@ -93,6 +107,7 @@ describe('project card formats and sleeves', () => {
     const restoredWell = restored.find((t) => t.id === well.id)!;
     if (restoredDraw.type !== 'cardDraw' || restoredDivider.type !== 'cardDivider' || restoredWell.type !== 'cardWell')
       throw Error('Wrong restored type');
+    expect(getCardSleeveThicknesses(getProject()).premium).toBe(0.8);
     expect(restoredDraw.params.cardThicknessOverride).toBe(0.61);
     expect(restoredDivider.params.stacks[0]).toMatchObject({ cardSizeId: base.id, sleeve: 'premium' });
     expect(restoredDivider.params.stacks[1].sleeve).toBe('none');

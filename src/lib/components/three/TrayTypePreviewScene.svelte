@@ -3,7 +3,7 @@
   import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
   import SceneLighting from './SceneLighting.svelte';
   import { DEFAULT_CARD_SIZES, DEFAULT_COUNTER_SHAPES, type TrayType } from '$lib/stores/project.svelte';
-  import { createCardStoragePreview, defaultCardStorageParams } from '$lib/models/cardStorageTray';
+  import { createCardStoragePreview, defaultCardStorageParams, snapCardStorageParams } from '$lib/models/cardStorageTray';
   import { DEFAULT_CARD_SIZE_IDS } from '$lib/models/counterTray';
   import { createDiceTrayBody, defaultDiceTrayParams } from '$lib/models/diceTray';
   import {
@@ -78,6 +78,10 @@
       };
     }
 
+    if (type === 'snapCardBox') {
+      const geometry = createCardStoragePreview(snapCardStorageParams(DEFAULT_CARD_SIZE_IDS.standard, 'Cards'), DEFAULT_CARD_SIZES);
+      return { ...centerGeometry(jscadToBufferGeometry(geometry)), tileStacks: [] };
+    }
     if (type === 'cardStorage') {
       const geometry = createCardStoragePreview(
         {

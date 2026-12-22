@@ -1,7 +1,10 @@
 # Label fonts
 
 Shared picker: `LabelFontPicker.svelte`. Catalogue IDs are persisted in the
-document: `GameMatTube.labelFont` (v4) and `StorageDivider.font` (per divider).
+document: `GameMatTube.labelFont` (v4), `StorageDivider.font` (per divider) and
+`CardStorageParams.snapBox.font` (Snap Card Box lids). New snap boxes explicitly
+select Cinzel Black, with small capitals for lowercase letters. Existing boxes
+retain their saved outline font. Classic is unavailable for snap lids.
 Absent means `legacy`, the original `vectorTextWithAccents` stroke generator;
 its geometry, uppercase handling, dimensions and export path are unchanged.
 Choosing a new typeface is explicit. No project migration or preset update.
@@ -18,7 +21,8 @@ or interfaces except the already explicit automatic tube label length.
 TTFs are bundled in `static/fonts/labels/` for the picker sample; geometry does
 not depend on CSS, operating-system fonts, browser font availability or network
 access. Corresponding SIL OFL licences are in `static/licenses/label-fonts/`.
-Downloaded from the Google Fonts repository:
+Cinzel Black uses the static TTF and OFL from [the upstream Cinzel project](https://github.com/NDISCOVER/Cinzel/tree/dd598495b0fb2ad84270d5cc75d642d2f1e8eabf/fonts/ttf).
+The other fonts come from the Google Fonts repository.
 
 - https://github.com/google/fonts/tree/main/ofl/anton
 - https://github.com/google/fonts/tree/main/ofl/lilitaone

@@ -1,5 +1,7 @@
 import type { Board, InventoryAssignment, InventoryGroup, LayeredBoxSection, Project, Tray } from '$lib/types/project';
 
+import { DEFAULT_CARD_SLEEVE_THICKNESSES } from './projectCards';
+
 export const inventoryKinds = [
   { value: 'cards', label: 'Cards' },
   { value: 'tokens', label: 'Tokens' },
@@ -16,7 +18,7 @@ export const sleeveOptions = [
   { value: 'manual', label: 'Custom thickness' }
 ] as const;
 // Estimates only: measured thickness remains editable, including sleeved cards.
-export const sleeveThickness = { none: 0.3, normal: 0.5, premium: 0.8, manual: undefined };
+export const sleeveThickness = { ...DEFAULT_CARD_SLEEVE_THICKNESSES, manual: undefined };
 export interface InventoryTarget {
   item: Tray | LayeredBoxSection | Board;
   name: string;

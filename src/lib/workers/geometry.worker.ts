@@ -503,6 +503,7 @@ interface CachedLooseTrayData {
   elementId?: string;
   trayName: string;
   trayGeom: Geom3;
+  snapBox?: boolean;
   parts?: CardStoragePart[];
   error?: string;
 }
@@ -1508,8 +1509,9 @@ async function handleGenerate(msg: GenerateMessage): Promise<void> {
             ? { parts: createMiniatureSocketRackParts(looseTray.params.sockets, looseTray.name) } : {}),
           ...(looseTray.type === 'cardStorage'
             ? {
+                snapBox: !!looseTray.params.snapBox,
                 parts: resolveCardStorage(looseTray.params, cardSizes).valid
-                  ? createCardStorageParts(looseTray.params, cardSizes)
+                  ? createCardStorageParts(looseTray.params, cardSizes, looseTray.color)
                   : [],
                 error: resolveCardStorage(looseTray.params, cardSizes).errors.join(' ')
               }
@@ -1807,7 +1809,7 @@ async function handleExportAllStls(msg: ExportAllStlsMessage): Promise<void> {
       if (looseTray.error) throw new Error(`${looseTray.trayName}: ${looseTray.error}`);
       if (looseTray.parts) {
         for (const part of looseTray.parts) {
-          const geom = part.text ? jscad.booleans.union(part.geometry, part.text) : part.geometry;
+          const geom = part.singleColor ?? (part.text ? jscad.booleans.union(part.geometry, part.text) : part.geometry);
           const buffer = await new Blob(
             stlSerializer.serialize({ binary: true }, cleanGeometryForExport(geom))
           ).arrayBuffer();
@@ -1867,6 +1869,15 @@ async function handleExport3mf(msg: Export3mfMessage): Promise<void> {
         filename: '',
         error: 'No geometry available for export. Please generate geometry first.'
       } as Export3mfResult);
+      return;
+    }
+
+    if (!exportBoxes.length && exportTrays.length === 1 && exportTrays[0].snapBox) {
+      const { trayName, parts, error } = exportTrays[0];
+      if (error || !parts?.length) throw new Error(error || 'No snap box parts selected.');
+      const { buildSnapBox3mf } = await import('$lib/utils/exportSnapBox');
+      const buffer = await (await buildSnapBox3mf(trayName, parts)).arrayBuffer();
+      self.postMessage({ type: 'export-3mf-result', id, data: buffer, filename: `${cachedProjectName}.3mf` } as Export3mfResult, { transfer: [buffer] });
       return;
     }
 

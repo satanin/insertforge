@@ -247,6 +247,23 @@
 .ui-modern .panelContent > .traysPanel > .panelForm {
   padding-top: 0;
 }
+.ui-modern .traysPanel .panelForm.storageForm,
+.appContainer.ui-modern .traysPanel .storageEditor {
+  padding: 0;
+  gap: 0;
+}
+.ui-modern .storageEditor .editorSectionBody {
+  display: grid;
+  gap: var(--ui-gap);
+  padding-inline: 0.9rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+.appContainer.ui-modern .panelContent .storageEditor .editorSectionBody .section {
+  padding: 0;
+  display: grid;
+  gap: var(--ui-gap);
+  min-width: 0;
+}
 .ui-modern .trayDivider {
   display: none;
 }

@@ -440,7 +440,7 @@ function migrateTray(
       ...storage.params,
       cardSizeId: cardSizeIdMapping.get(storage.params.cardSizeId) ?? storage.params.cardSizeId
     };
-    if (params.lid) {
+    if (params.lid && !params.snapBox) {
       params.wallThickness = Math.max(
         params.wallThickness,
         minimumCardStorageLidWallThickness(params.lidClearance)

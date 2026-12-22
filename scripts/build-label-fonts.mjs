@@ -8,6 +8,7 @@ const fonts = [
   ['anton', 'Anton-Regular.ttf'],
   ['lilita-one', 'LilitaOne-Regular.ttf'],
   ['almendra-bold', 'Almendra-Bold.ttf'],
+  ['cinzel-black', 'Cinzel-Black.ttf'],
   ['audiowide', 'Audiowide-Regular.ttf']
 ];
 const characters = [...new Set([

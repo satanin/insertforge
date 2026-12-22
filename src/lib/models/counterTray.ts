@@ -61,6 +61,7 @@ export const DEFAULT_SHAPE_IDS = {
 
 export const DEFAULT_CARD_SIZE_IDS = {
   standard: 'card-standard',
+  standardAmerican: 'card-standard-american',
   standardPremium: 'card-standard-premium',
   miniAmerican: 'card-mini-american',
   miniAmericanPremium: 'card-mini-american-premium',

@@ -21,6 +21,7 @@ test('inventory entry, inheritance and assigning card content to a piece', async
   await rows.first().getByLabel('Sleeves', { exact: true }).selectOption('premium');
   await inventory.getByRole('button', { name: '+ Cards', exact: true }).click();
   await expect(rows.nth(1).getByLabel('Sleeves', { exact: true })).toHaveValue('premium');
+  await expect(rows.nth(1).getByLabel('Thickness per card', { exact: true })).toHaveValue('0.72');
   await rows.nth(1).getByRole('textbox', { name: 'Group name', exact: true }).fill('Events');
   await rows.nth(1).getByLabel('Sleeves', { exact: true }).selectOption('manual');
   await rows.nth(1).getByLabel('Thickness per card', { exact: true }).first().fill('0.6');
@@ -41,14 +42,15 @@ test('inventory entry, inheritance and assigning card content to a piece', async
   await inventory.getByRole('button', { name: 'Close inventory' }).click();
   await page.getByRole('button', { name: '+ Add loose tray', exact: true }).first().click();
   await page.getByRole('button', { name: 'Card Storage One cavity with removable, labelled dividers' }).click();
+  await page.locator('summary').filter({ hasText: 'Inventory content' }).click();
   const content = page.getByRole('region', { name: 'Inventory content' });
   await content.getByRole('button', { name: 'Select from inventory', exact: true }).click();
   await content.getByRole('checkbox', { name: /Starting cards/ }).check();
-  await content.getByLabel('Quantity of Starting cards').fill('64');
-  await content.getByLabel('Quantity of Starting cards').press('Tab');
+  await content.getByLabel('Quantity of Starting cards', { exact: true }).fill('64');
+  await content.getByLabel('Quantity of Starting cards', { exact: true }).press('Tab');
   await content.getByRole('button', { name: 'Apply content', exact: true }).click();
   await expect(content).toContainText('Inventory dimensions and quantities applied.');
-  await expect(page.locator('.storageEditor').getByLabel('Number of cards')).toHaveValue('64');
+  await expect(page.locator('.storageEditor').getByRole('spinbutton', { name: 'Number of cards' })).toHaveValue('64');
   await content.getByRole('button', { name: 'Inventory', exact: true }).click();
   await expect(inventory.locator('[data-group]').first().locator('.assignments')).toContainText('64 / 128');
   await expect(inventory.locator('[data-group]').first().locator('.assignments')).toContainText('Card Storage');

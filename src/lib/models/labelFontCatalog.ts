@@ -3,6 +3,7 @@ export const LABEL_FONTS = [
   { id: 'anton', name: 'Anton · Condensed', family: 'InsertForge Anton' },
   { id: 'lilita-one', name: 'Lilita One · Rounded', family: 'InsertForge Lilita' },
   { id: 'almendra-bold', name: 'Almendra · Bold serif', family: 'InsertForge Almendra' },
+  { id: 'cinzel-black', name: 'Cinzel Black · Small caps', family: 'InsertForge Cinzel Black' },
   { id: 'audiowide', name: 'Audiowide · Sci-fi', family: 'InsertForge Audiowide' }
 ] as const;
 export type LabelFontId = typeof LABEL_FONTS[number]['id'];

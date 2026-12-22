@@ -9,6 +9,7 @@ import { createOuterBody, getOuterCornerRadius } from './outerCorners';
 import { vectorTextWithAccents } from './vectorTextWithAccents';
 import { parseLabelFont, type LabelFontId } from './labelFontCatalog';
 import { outlineLabelText, extrudeOutlineLabelText } from './labelFontGeometry';
+import { createSnapBox, resolveSnapBox, snapTextDepth, type SnapBoxOptions } from './snapCardBox';
 import { createCardAccessCutout } from './cardAccessCutout';
 
 const { cuboid, polygon } = jscad.primitives;
@@ -46,9 +47,9 @@ function previewColor(hex: string): [number, number, number, number] {
   return [linear(r), linear(g), linear(b), 1];
 }
 
-export function createDividerTextGeometry(text: string, strokeWidth: number, depth: number, font?: LabelFontId): Geom3 | null {
+export function createDividerTextGeometry(text: string, strokeWidth: number, depth: number, font?: LabelFontId, mergeShortEdges = false): Geom3 | null {
   const selected = parseLabelFont(font);
-  if (selected !== 'legacy') return text.trim() ? extrudeOutlineLabelText(outlineLabelText(text, selected, 8), depth) : null;
+  if (selected !== 'legacy') return text.trim() ? extrudeOutlineLabelText(outlineLabelText(text, selected, 8), depth, mergeShortEdges) : null;
   const shapes = vectorTextWithAccents({ height: 8, text })
     .filter((segment) => segment.length >= 2)
     .map((segment) =>
@@ -71,6 +72,7 @@ export interface StorageDivider {
   font?: LabelFontId;
 }
 export interface CardStorageParams extends CardSleeveSelection {
+  snapBox?: SnapBoxOptions & { font: LabelFontId };
   outerCornerRadius?: number;
   cardSizeId: string;
   orientation: 'vertical' | 'horizontal';
@@ -92,6 +94,7 @@ export interface CardStorageParams extends CardSleeveSelection {
   lidThickness: number;
   lidClearance: number;
   lidText?: string;
+  lidTextColor?: string;
   lidTextMode?: 'emboss' | 'inlay';
   dividers: StorageDivider[];
 }
@@ -114,6 +117,18 @@ export const defaultCardStorageParams: CardStorageParams = {
   lidClearance: 0.3,
   dividers: []
 };
+
+export function lidTextColor(p: CardStorageParams) {
+  return p.lidTextColor && /^#[\da-f]{6}$/i.test(p.lidTextColor) ? p.lidTextColor : p.snapBox ? '#fafafa' : '#101010';
+}
+
+export function snapCardStorageParams(cardSizeId: string, lidText: string): CardStorageParams {
+  return {
+    ...defaultCardStorageParams, cardSizeId, lidText, lid: true, lidTextMode: 'inlay',
+    wallThickness: 3, floorThickness: 2, outerCornerRadius: 2, dividers: [],
+    snapBox: { magnetDepth: 2, pocketDiameter: 10.1, jointClearance: 0.2, font: 'cinzel-black' }
+  };
+}
 
 export function getCardStorageAccessDepthPercent(p: CardStorageParams): number {
   const value = p.cardAccessDepthPercent;
@@ -145,7 +160,17 @@ export function resolveCardStorage(p: CardStorageParams, cards: CardSize[]) {
   }
   if (p.sizing === 'count' && (!Number.isInteger(p.count) || p.count < 1))
     errors.push('Card count must be a positive integer.');
-  if (p.lid) {
+  if (p.snapBox) {
+    if (!p.lid || p.wallThickness !== 3 || p.dividers.length)
+      errors.push('Snap boxes require the matching lid, 3 mm walls and no dividers.');
+    try {
+      const font = parseLabelFont(p.snapBox.font);
+      if (font === 'legacy') throw new Error('Choose an outline font for the snap lid.');
+      if (p.lidText?.trim()) outlineLabelText(p.lidText.trim(), font, 8);
+    } catch (error) {
+      errors.push(error instanceof Error ? error.message : 'Invalid lid text.');
+    }
+  } else if (p.lid) {
     const minimumWall = minimumCardStorageLidWallThickness(p.lidClearance);
     if (p.wallThickness < minimumWall)
       errors.push(`Wall must be at least ${minimumWall.toFixed(1)} mm with the current sliding-lid clearance.`);
@@ -166,13 +191,17 @@ export function resolveCardStorage(p: CardStorageParams, cards: CardSize[]) {
     errors.push('Maximum height must be positive or Auto.');
   const tallest = h + (p.dividers.length ? p.tabHeight : 0);
   const plateThickness = Math.max(thickness, p.dividers.length ? p.dividerThickness : 0);
-  const overhead = p.floorThickness + (p.lid ? p.lidThickness + p.lidClearance : 0);
+  // Reserve the protruding millimetre of a partially seated magnet above the cards.
+  const overhead = p.floorThickness + (p.snapBox ? (p.snapBox.magnetDepth ? 3 : 2) + p.clearance
+    : p.lid ? p.lidThickness + p.lidClearance : 0);
   const upright = !p.lid && p.cardAngleMode === 'upright';
   if (upright && p.maxHeight !== null && p.maxHeight <= p.floorThickness)
     errors.push('Maximum height must leave room for walls above the floor.');
   const projectedHeight = (a: number) => tallest * Math.cos(a) + plateThickness * Math.sin(a);
   let angle = 0;
-  if (!upright && p.maxHeight !== null && projectedHeight(0) + overhead > p.maxHeight) {
+  if (p.snapBox && p.maxHeight !== null && h + overhead > p.maxHeight) {
+    errors.push('Maximum height is too small for upright cards and the snap lid.');
+  } else if (!upright && p.maxHeight !== null && projectedHeight(0) + overhead > p.maxHeight) {
     // Limit to 60 degrees from upright to retain useful support and a finite pitch.
     const limit = Math.PI / 3;
     if (projectedHeight(limit) + overhead > p.maxHeight) {
@@ -202,13 +231,16 @@ export function resolveCardStorage(p: CardStorageParams, cards: CardSize[]) {
   const depth = p.sizing === 'length' ? p.exteriorLength : fixedDepth + (capacity * thickness) / cos;
   if (capacity < 1) errors.push('Exterior length cannot fit the separators and at least one card at this height.');
   const loadedHeight = overhead + projectedHeight(angle);
-  const wallHeight = upright
+  const width = w + 2 * (p.clearance + p.wallThickness);
+  const snap = p.snapBox && resolveSnapBox({ ...p.snapBox, width, depth, height: loadedHeight, floor: p.floorThickness });
+  if (snap) errors.push(...snap.errors);
+  const wallHeight = snap ? snap.half : upright
     ? Math.min(p.maxHeight ?? Infinity, p.floorThickness + h)
     : p.lid ? loadedHeight - p.lidThickness : p.floorThickness + h * cos + thickness * sin;
   const height = upright ? wallHeight : loadedHeight;
   const finiteDimension = (n: number) => (Number.isFinite(n) && n > 0 ? n : 1);
   return {
-    width: finiteDimension(w + 2 * (p.clearance + p.wallThickness)),
+    width: finiteDimension(width),
     depth: finiteDimension(depth),
     height: finiteDimension(height),
     wallHeight,
@@ -231,11 +263,14 @@ export interface CardStoragePart {
   text?: Geom3;
   assembled: Geom3;
   assembledText?: Geom3;
+  /** Original solid before cutting a flush inlay, for single-material STL. */
+  singleColor?: Geom3;
 }
 
 // With a lid, its cavity extends into the outer half of the wall. Keep
 // rounding entirely in that exterior band so the square guides still fit.
 export function getCardStorageCornerMargin(p: CardStorageParams): number {
+  if (p.snapBox) return 2;
   return p.lid ? Math.max(0, p.wallThickness / 2 - p.lidClearance) : p.wallThickness;
 }
 
@@ -262,10 +297,18 @@ function storageSequence(p: CardStorageParams, r: ReturnType<typeof resolveCardS
 const block = (x: number, y: number, z: number, dx: number, dy: number, dz: number) =>
   cuboid({ size: [dx, dy, dz], center: [x + dx / 2, y + dy / 2, z + dz / 2] });
 
-export function createCardStorageParts(p: CardStorageParams, cards: CardSize[]): CardStoragePart[] {
+export function createCardStorageParts(p: CardStorageParams, cards: CardSize[], bodyColor?: string): CardStoragePart[] {
   const r = resolveCardStorage(p, cards);
   if (!r.valid) throw new Error(r.errors.join(' '));
   const { width: W, depth: D, wallHeight: H } = r;
+  if (p.snapBox) {
+    const text = p.lidText?.trim();
+    const parts: CardStoragePart[] = createSnapBox({ ...p.snapBox, width: W, depth: D, height: r.height, floor: p.floorThickness },
+      text ? createDividerTextGeometry(text, 1.2, snapTextDepth, p.snapBox.font, p.snapBox.font === 'cinzel-black') : null, p.lidTextMode === 'inlay');
+    if (bodyColor) for (const part of parts) part.geometry.color = storageColor(bodyColor);
+    if (parts[1].text) parts[1].text.color = storageColor(lidTextColor(p));
+    return parts;
+  }
   const cornerRadius = getCardStorageCornerRadius(p, cards);
   const w = p.wallThickness,
     f = p.floorThickness,
@@ -329,6 +372,7 @@ export function createCardStorageParts(p: CardStorageParams, cards: CardSize[]):
       lid = intersect(lid, createOuterBody(W, D, w + p.lidThickness, cornerRadius, cornerRadius));
     }
     const text = createLidTextInlay(box) ?? undefined;
+    if (text && p.lidTextColor) text.color = storageColor(lidTextColor(p));
     // Turn the printable lid over around its Y sliding axis, keeping the entry side.
     const pose = (g: Geom3) => translate([W, 0, H + p.lidThickness], rotateY(Math.PI, g));
     parts.push({
@@ -406,13 +450,14 @@ export function createCardStoragePreview(
   p: CardStorageParams,
   cards: CardSize[],
   bodyColor = '#3d7a6a',
-  layout: 'assembled' | 'sideBySide' | 'bodyOnly' = 'assembled'
+  layout: 'assembled' | 'sideBySide' | 'bodyOnly' = 'assembled',
+  parts?: CardStoragePart[]
 ): Geom3 {
   const r = resolveCardStorage(p, cards);
   // Keep the rest of the project view usable while invalid inputs are being edited.
   if (!r.valid) return jscad.geometries.geom3.create();
   return jscad.geometries.geom3.create(
-    createCardStorageParts(p, cards).flatMap((part) => {
+    (parts ?? createCardStorageParts(p, cards)).flatMap((part) => {
       if (layout === 'bodyOnly' && part.id === 'lid') return [];
       const beside = part.id === 'lid' && layout === 'sideBySide';
       const geometry = beside ? translate([r.width + 10, 0, 0], part.geometry) : part.assembled;
@@ -431,7 +476,7 @@ export function createCardStoragePreview(
         ...(text
           ? jscad.geometries.geom3
               .toPolygons(text)
-              .map((poly) => ({ ...poly, color: [0.04, 0.04, 0.04, 1] as [number, number, number, number] }))
+              .map((poly) => ({ ...poly, color: part.id === 'lid' ? previewColor(lidTextColor(p)) : [0.04, 0.04, 0.04, 1] as [number, number, number, number] }))
           : [])
       ];
     })

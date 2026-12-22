@@ -1,5 +1,9 @@
 # InsertForge Handoff
 
+- 2026-12-22: Añadido Standard American de 59 × 91 mm ([funda Gamegenic](https://www.gamegenic.com/product/prime-board-game-sleeves/)). Premium pasa a 0,72 mm por carta en proyectos nuevos y estimaciones de inventario. Se conservan ajustes guardados, 0,8 histórico en migración y mínimo independiente de etiqueta Shelf. Snap Card Box añade 2 mm por pila con la holgura predeterminada. Pendiente comprobar con las fundas reales.
+
+- 2026-12-22: Insert → Add loose tray → Snap Card Box experimental, basada en Stash corregido. Modelo compartible, Cinzel Black del catálogo común en cajas nuevas (alternativa, original sin identificar), texto bicolor y alojamiento Ø10×2 completo o parcial. [Medidas y pruebas pendientes](docs/plans/snap-card-box.md). 3MF individual con perfil v0.1 laminado en Bambu Studio. Pendientes aceptación del usuario y prueba física de letras, cierre e imán.
+
 - 2026-12-17: usuario autoriza subir a main todos los cambios pendientes, incluidos los tres commits locales de tubos/fuentes/rendimiento/ilustraciones y la muestra compacta con corrección3MF multicolor. Check0errores/avisos, build correcto,21pruebas dirigidas y3pruebas de muestra con generación real correctas. Validación física de rosca, alojamiento y etiqueta pendiente de su prueba; no declarar cerrado el encaje.
 
 - 2026-12-17: muestra compacta de tubo preparada en `/home/raulg/Descargas/InsertForge-tube-fit-test/InsertForge-tube-fit-test.3mf`: rosca original recortada a15mm y alojamiento con etiqueta AB bicolor en dos placas. Laminado Bambu de referencia correcto con ambos colores (~19,1g/~42min); encaje y acabado físicos pendientes. Proyecto original conservado. [Detalles y límites](docs/plans/game-mat-tube.md#prueba-compacta-de-encaje--2026-12-17). Sin commit/push.

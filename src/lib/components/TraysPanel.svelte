@@ -37,6 +37,7 @@
   import type { CounterTrayParams } from '$lib/models/counterTray';
   import type { CardDrawTrayParams } from '$lib/models/cardTray';
   import type { CardDividerTrayParams } from '$lib/models/cardDividerTray';
+  import EditorSection from './EditorSection.svelte';
   import CardStorageEditor from './panels/CardStorageEditor.svelte';
   import type { CardWellTrayParams } from '$lib/models/cardWellTray';
   import type { CupTrayParams } from '$lib/models/cupTray';
@@ -423,7 +424,7 @@
 
   <!-- Tray Settings -->
   {#if selectedTray}
-    <div class="panelForm">
+    <div class="panelForm" class:storageForm={selectedTray.type === 'cardStorage'}>
       {#if usesTrayTabs}
         <div
           class="trayEditorTabs"
@@ -454,41 +455,71 @@
       {/if}
 
       {#if !usesTrayTabs || activeStackedTrayTab === 'tray'}
-        <details class="trayIdentity" class:socketIdentity={isSocketRack} open={interfaceUi.mode === 'classic' && !isSocketRack}>
-          <summary><span>Name, location &amp; appearance</span><IconChevronDown size={16} aria-hidden="true" /></summary>
+        {#snippet trayNameField()}
+          <FormControl label="Name" name="trayName">
+            {#snippet input({ inputProps })}
+              <Input
+                {...inputProps}
+                type="text"
+                value={selectedTray.name}
+                onchange={(e) => onUpdateTray({ name: (e.currentTarget as HTMLInputElement).value })}
+              />
+            {/snippet}
+          </FormControl>
+        {/snippet}
+        {#snippet trayLocationField()}
+          <FormControl label="Location" name="moveToLocation">
+            {#snippet input({ inputProps })}
+              <Select
+                {...inputProps}
+                selected={currentTrayLocation ? [currentTrayLocation] : []}
+                options={moveDestinations}
+                onSelectedChange={(selected) => {
+                  if (selected[0]) {
+                    handleMoveDestination(selected[0]);
+                  }
+                }}
+              />
+            {/snippet}
+          </FormControl>
+        {/snippet}
+        {#snippet trayColorField()}
+          <FormControl label="Color" name="trayColor">
+            {#snippet start()}
+              <Popover>
+                {#snippet trigger()}
+                  <ColorPickerSwatch color={selectedTray.color} />
+                {/snippet}
+                {#snippet content()}
+                  <ColorPicker
+                    showOpacity={false}
+                    hex={selectedTray.color}
+                    onUpdate={(colorData) => handleColorUpdate(colorData.hex)}
+                  />
+                {/snippet}
+              </Popover>
+            {/snippet}
+            {#snippet input({ inputProps })}
+              <Input
+                {...inputProps}
+                value={selectedTray.color}
+                oninput={(e) => handleColorUpdate(e.currentTarget.value)}
+              />
+            {/snippet}
+          </FormControl>
+        {/snippet}
+        {#snippet identityFields()}
         <div class="panelFormSection trayForm">
           <section class="traySection">
             <div class="sectionHeader">
               <h4 class="sectionTitle">Details</h4>
             </div>
             <Spacer size="0.5rem" />
-            <FormControl label="Name" name="trayName">
-              {#snippet input({ inputProps })}
-                <Input
-                  {...inputProps}
-                  type="text"
-                  value={selectedTray.name}
-                  onchange={(e) => onUpdateTray({ name: (e.currentTarget as HTMLInputElement).value })}
-                />
-              {/snippet}
-            </FormControl>
+            {@render trayNameField()}
 
             <Spacer size="1rem" />
 
-            <FormControl label="Location" name="moveToLocation">
-              {#snippet input({ inputProps })}
-                <Select
-                  {...inputProps}
-                  selected={currentTrayLocation ? [currentTrayLocation] : []}
-                  options={moveDestinations}
-                  onSelectedChange={(selected) => {
-                    if (selected[0]) {
-                      handleMoveDestination(selected[0]);
-                    }
-                  }}
-                />
-              {/snippet}
-            </FormControl>
+            {@render trayLocationField()}
             {#if isMiniatureRackTray(selectedTray) || isTileTray(selectedTray)}
               <Spacer size="0.5rem" />
               <Text size="0.875rem" color="fgMuted">
@@ -506,29 +537,7 @@
               <h4 class="sectionTitle">Appearance</h4>
             </div>
             <Spacer size="0.5rem" />
-            <FormControl label="Color" name="trayColor">
-              {#snippet start()}
-                <Popover>
-                  {#snippet trigger()}
-                    <ColorPickerSwatch color={selectedTray.color} />
-                  {/snippet}
-                  {#snippet content()}
-                    <ColorPicker
-                      showOpacity={false}
-                      hex={selectedTray.color}
-                      onUpdate={(colorData) => handleColorUpdate(colorData.hex)}
-                    />
-                  {/snippet}
-                </Popover>
-              {/snippet}
-              {#snippet input({ inputProps })}
-                <Input
-                  {...inputProps}
-                  value={selectedTray.color}
-                  oninput={(e) => handleColorUpdate(e.currentTarget.value)}
-                />
-              {/snippet}
-            </FormControl>
+            {@render trayColorField()}
 
             <Spacer size="1rem" />
 
@@ -542,7 +551,25 @@
           </section>
         </div>
 
-        </details>
+        {/snippet}
+        {#if selectedTray.type === 'cardStorage'}
+          <EditorSection title="Name, location & appearance" open={false}>
+            {#if interfaceUi.mode === 'modern'}
+              <div class="storageIdentity">
+                {@render trayNameField()}
+                {@render trayLocationField()}
+                {@render trayColorField()}
+              </div>
+            {:else}
+              {@render identityFields()}
+            {/if}
+          </EditorSection>
+        {:else}
+          <details class="trayIdentity" class:socketIdentity={isSocketRack} open={interfaceUi.mode === 'classic' && !isSocketRack}>
+            <summary><span>Name, location &amp; appearance</span><IconChevronDown size={16} aria-hidden="true" /></summary>
+            {@render identityFields()}
+          </details>
+        {/if}
         <Hr class="trayDivider" />
       {/if}
 
@@ -710,6 +737,12 @@
 
   .panelFormSection {
     padding: 0 0.75rem;
+  }
+
+  .storageIdentity {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ui-gap);
   }
 
   .trayForm {

@@ -2,12 +2,13 @@ import jscad from '@jscad/modeling';
 import anton from '$lib/data/label-fonts/anton.json';
 import lilita from '$lib/data/label-fonts/lilita-one.json';
 import almendra from '$lib/data/label-fonts/almendra-bold.json';
+import cinzelBlack from '$lib/data/label-fonts/cinzel-black.json';
 import audiowide from '$lib/data/label-fonts/audiowide.json';
 import { parseLabelFont, type LabelFontId } from './labelFontCatalog';
 
 type Point = [number, number];
 interface FontData { glyphs: Record<string, { advance: number; contours: Point[][] }>; kerning: Record<string, number> }
-const fonts = { anton, 'lilita-one': lilita, 'almendra-bold': almendra, audiowide } as unknown as Record<Exclude<LabelFontId, 'legacy'>, FontData>;
+const fonts = { anton, 'lilita-one': lilita, 'almendra-bold': almendra, 'cinzel-black': cinzelBlack, audiowide } as unknown as Record<Exclude<LabelFontId, 'legacy'>, FontData>;
 
 /** Actual visible height in mm, matching tube text sizing. TTF contours are
  * flattened once at development time; worker and main thread share this data. */
@@ -44,7 +45,7 @@ function contains(contour: Point[], [x, y]: Point) {
   return inside;
 }
 
-export function extrudeOutlineLabelText(layout: ReturnType<typeof outlineLabelText>, depth: number) {
+export function extrudeOutlineLabelText(layout: ReturnType<typeof outlineLabelText>, depth: number, mergeShortEdges = false) {
   const shapes = layout.glyphs.flatMap(contours => {
     const depths = contours.map((contour, i) => contours.filter((other, j) => i !== j && contains(other, contour[0])).length);
     const polygons = contours.map(points => {
@@ -57,6 +58,19 @@ export function extrudeOutlineLabelText(layout: ReturnType<typeof outlineLabelTe
       return [holes.length ? jscad.booleans.subtract(outer, ...holes) : outer];
     });
   });
-  const solid = jscad.extrusions.extrudeLinear({ height: depth }, jscad.booleans.union(...shapes));
-  return solid;
+  const shape = jscad.booleans.union(...shapes);
+  // Tiny segments at glyph intersections can collapse when the lid recess is cut.
+  // Limit cleanup to the requested inlay, preserving existing divider and tube contours.
+  if (mergeShortEdges) {
+    const { geom2 } = jscad.geometries;
+    const sides = geom2.toOutlines(shape).flatMap(points => {
+      const loop = points.filter(([x, y], i) => {
+        const prev = points[(i + points.length - 1) % points.length];
+        return Math.hypot(x - prev[0], y - prev[1]) > 0.002;
+      });
+      return loop.map((p, i) => [loop[(i + loop.length - 1) % loop.length], p] as [typeof p, typeof p]);
+    });
+    return jscad.extrusions.extrudeLinear({ height: depth }, geom2.create(sides));
+  }
+  return jscad.extrusions.extrudeLinear({ height: depth }, shape);
 }

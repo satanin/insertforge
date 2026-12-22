@@ -6,7 +6,7 @@ import type {
   ProjectCardSleeve
 } from '$lib/types/project';
 
-export const DEFAULT_CARD_SLEEVE_THICKNESSES: CardSleeveThicknesses = { none: 0.3, normal: 0.5, premium: 0.8 };
+export const DEFAULT_CARD_SLEEVE_THICKNESSES: CardSleeveThicknesses = { none: 0.3, normal: 0.5, premium: 0.72 };
 export const projectSleeveOptions = [
   { value: 'none', label: 'No sleeves' },
   { value: 'normal', label: 'Standard sleeves' },
@@ -55,7 +55,8 @@ export function effectiveCardSize(
 // Called once after legacy storage migration; subsequent imports are idempotent.
 export function migrateProjectCards(project: Project): Project {
   const legacy = !project.cardSleeveThicknesses;
-  const settings = getCardSleeveThicknesses(project);
+  // Pre-settings files used 0.8 mm for Premium, including the old "-premium" card IDs.
+  const settings = legacy ? { ...DEFAULT_CARD_SLEEVE_THICKNESSES, premium: 0.8 } : getCardSleeveThicknesses(project);
   const remap = new Map<string, string>();
   for (const card of project.cardSizes) {
     if (!card.id.startsWith('card-') || !card.id.endsWith('-premium')) continue;

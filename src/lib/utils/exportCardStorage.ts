@@ -20,8 +20,8 @@ export function arrangeCardStorageParts(parts: CardStoragePart[], prefix: string
         color: [number, number, number, number];
       };
       out.name = `${prefix}-${sanitizeExportName(part.name)}${i ? '-text' : ''}`;
-      const baseColor = geom.color ?? [0.15, 0.3, 0.45, 1];
-      out.color = i ? [0.98, 0.98, 0.98, 1] : [baseColor[0], baseColor[1], baseColor[2], baseColor[3] ?? 1];
+      const baseColor = geom.color ?? (i ? [0.98, 0.98, 0.98, 1] : [0.15, 0.3, 0.45, 1]);
+      out.color = [baseColor[0], baseColor[1], baseColor[2], baseColor[3] ?? 1];
       return out;
     });
   });
@@ -33,7 +33,7 @@ export async function exportCardStorage(
   selection: string,
   format: 'stl' | '3mf'
 ) {
-  const parts = createCardStorageParts(tray.params, cards).filter(
+  const parts = createCardStorageParts(tray.params, cards, tray.color).filter(
     (p) => selection === 'all' || p.id === selection || (selection === 'dividers' && p.id !== 'body' && p.id !== 'lid')
   );
   if (!parts.length) throw new Error('No parts selected.');
@@ -43,7 +43,9 @@ export async function exportCardStorage(
   if (format === '3mf') {
     let id = 1;
     const groups = parts.map((part) => (part.text ? [id++, id++] : [id++]));
-    blob = await group3mf(
+    blob = tray.params.snapBox
+      ? await (await import('./exportSnapBox')).buildSnapBox3mf(tray.name, parts)
+      : await group3mf(
       new Blob(
         threemfSerializer.serialize(
           { unit: 'millimeter', metadata: true, compress: true },
@@ -57,7 +59,7 @@ export async function exportCardStorage(
     const files = parts.map((p) => ({
       name: `${prefix}-${sanitizeExportName(p.name)}.stl`,
       blob: new Blob(
-        stlSerializer.serialize({ binary: true }, p.text ? jscad.booleans.union(p.geometry, p.text) : p.geometry)
+        stlSerializer.serialize({ binary: true }, p.singleColor ?? (p.text ? jscad.booleans.union(p.geometry, p.text) : p.geometry))
       )
     }));
     if (files.length === 1) {

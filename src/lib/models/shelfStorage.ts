@@ -2,7 +2,6 @@ import jscad from '@jscad/modeling';
 import type { Geom3 } from '@jscad/modeling/src/geometries/types';
 import type { CardSize, ProjectCardSleeve } from '$lib/types/project';
 import { defaultCardStorageParams, resolveCardStorage } from './cardStorageTray';
-import { DEFAULT_CARD_SLEEVE_THICKNESSES } from '$lib/utils/projectCards';
 import { createSlottedShelfDividers, resolveShelfManufacturing, type ShelfManufacturingSettings } from './shelfManufacturing';
 import { KALLAX_MODULAR_DRAWER_WALL } from './shelfReference';
 
@@ -133,8 +132,8 @@ export function resolveShelfDrawer(p: ShelfDrawerParams, cards: CardSize[], tier
   const panelThickness = stacking ? Math.max(p.shellThickness, JOINT_HEIGHT + JOINT_GAP + socketWebThickness) : p.shellThickness;
   const compactPair = isCompactShelfDrawerPair(p);
   const labelWindow = !compactPair && p.labelWindow !== false;
-  // Reserve a Premium-sleeved label independently of the stored card sleeve.
-  const premiumThickness = Math.max(DEFAULT_CARD_SLEEVE_THICKNESSES.premium,
+  // Keep the 0.8 mm minimum of the printed label interface independent of stack estimates.
+  const premiumThickness = Math.max(0.8,
     ...cards.filter(card => !card.id.startsWith('inventory-'))
       .map(card => card.sleeveThicknesses?.premium ?? 0).filter(value => Number.isFinite(value) && value > 0));
   const labelFaceWall = 2.4, labelBackWall = 2.4;

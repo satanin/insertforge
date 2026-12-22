@@ -605,7 +605,7 @@
     <!-- Header -->
     <div class="panelHeader">
       {#if interfaceUi.mode === 'modern'}
-        <span class="editorIdentity">{selectionType === 'tray' ? selectedTray?.type ?? 'Piece' : selectionType}</span>
+        <span class="editorIdentity">{selectionType === 'tray' ? selectedTray?.type === 'cardStorage' && selectedTray.params.snapBox ? 'Snap Card Box' : selectedTray?.type ?? 'Piece' : selectionType}</span>
       {/if}
       <Title as="h2" size="sm">
         {panelTitle}
@@ -634,7 +634,7 @@
         {@const stats = getTrayStats(selectedTray)}
         <span class="headerStats">
           {selectedTray.type === 'cardStorage'
-            ? `${stats.counters} cards · ${stats.stacks} dividers`
+            ? selectedTray.params.snapBox ? `${stats.counters} cards · Base + lid` : `${stats.counters} cards · ${stats.stacks} dividers`
             : stats.isCups
             ? `${stats.stacks} cups`
             : isMiniatureRackTray(selectedTray)

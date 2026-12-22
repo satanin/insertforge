@@ -130,7 +130,8 @@ export async function buildShelfProjectExport(project: Project, settings: ShelfM
 }
 
 /** Shared plate metadata writer, also used by standalone accessory sets. */
-export async function buildShelfPlatesExport(plan: { plates: ProjectPlate[]; warnings: string[] }, settings: ShelfManufacturingSettings, name: string, project?: Project, profiles: BambuProcessProfiles = kallaxProcesses) {
+export async function buildShelfPlatesExport(plan: { plates: ProjectPlate[]; warnings: string[]; process?: BambuProcessProfiles['base'] }, settings: ShelfManufacturingSettings, name: string, project?: Project, profiles: BambuProcessProfiles = kallaxProcesses) {
+  if (plan.process) profiles = { ...profiles, base: plan.process };
   const pieceParts = plan.plates.flatMap(plate => plate.pieces.map(piece => piece.part ?? plate.part));
   const firstPart = pieceParts[0];
   const sharedPart = (firstPart === 'shell' || firstPart === 'drawer' || firstPart === 'divider') && pieceParts.every(part => part === firstPart)
@@ -209,6 +210,8 @@ export async function buildShelfPlatesExport(plan: { plates: ProjectPlate[]; war
       }
       config.filament_settings_id = Array(extruders).fill('Generic PLA');
       config.filament_type = Array(extruders).fill('PLA');
+    }
+    if (extruders > 1 || plan.process) {
       config.filament_colour = Array.from({ length: extruders }, (_, index) => {
         const color = objects.find(object => object.extruder === index + 1)?.geometry.color;
         return color ? jscad.colors.rgbToHex(color).slice(0, 7).toUpperCase() : '#A8B9C8';

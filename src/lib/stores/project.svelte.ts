@@ -7,7 +7,7 @@ import { layoutShelfOpening } from '$lib/models/shelfLayout';
 import { applyShelfPrintVolume, defaultShelfManufacturing, getShelfPrintVolume, resolveShelfManufacturing, shelfPrintVolumeOf, validateShelfPrintVolume, type ShelfPrintVolume } from '$lib/models/shelfManufacturing';
 import { APP_VERSION } from '$lib/appInfo';
 import { defaultCardDividerTrayParams, sanitizeCardDividerTrayParams, type CardDividerTrayParams } from '$lib/models/cardDividerTray';
-import { defaultCardStorageParams, type CardStorageParams } from '$lib/models/cardStorageTray';
+import { defaultCardStorageParams, snapCardStorageParams, type CardStorageParams } from '$lib/models/cardStorageTray';
 import { defaultCardDrawTrayParams, type CardDrawTrayParams } from '$lib/models/cardTray';
 import { createDefaultCardWellTrayParams, type CardWellTrayParams } from '$lib/models/cardWellTray';
 import {
@@ -225,6 +225,7 @@ export const DEFAULT_COUNTER_SHAPES: CounterShape[] = [
 // Default card sizes (global)
 export const DEFAULT_CARD_SIZES: CardSize[] = [
   { id: DEFAULT_CARD_SIZE_IDS.standard, name: 'Standard', width: 66, length: 91, thickness: 0.5 },
+  { id: DEFAULT_CARD_SIZE_IDS.standardAmerican, name: 'Standard American', width: 59, length: 91, thickness: 0.5 },
   {
     id: DEFAULT_CARD_SIZE_IDS.miniAmerican,
     name: 'Mini American',
@@ -1163,6 +1164,7 @@ function offsetPlacement<T extends { x: number; y: number }>(placement: T, amoun
 
 function createDefaultProject(): Project {
   const project = JSON.parse(JSON.stringify(defaultProjectJson)) as Project;
+  project.cardSleeveThicknesses = { ...DEFAULT_CARD_SLEEVE_THICKNESSES };
   project.projectType = 'insert';
   project.name = project.name?.trim() || DEFAULT_PROJECT_NAME;
   project.diceSizes ??= createDefaultDiceSizes();
@@ -2612,7 +2614,7 @@ export function addBox(layerId?: string, trayType: TrayType = 'counter'): Box {
   const box = createDefaultBox(`Box ${boxNumber}`);
   if (trayType === 'empty') box.fillSolidEmpty = false;
 
-  if (trayType !== 'empty' && trayType !== 'miniatureRack' && trayType !== 'miniatureTray' && trayType !== 'cardStorage') {
+  if (trayType !== 'empty' && trayType !== 'miniatureRack' && trayType !== 'miniatureTray' && trayType !== 'cardStorage' && trayType !== 'snapCardBox') {
     const color = getNextTrayColor(project.layers);
     let tray: Tray;
     if (trayType === 'cardDraw' || trayType === 'card') {
@@ -2967,6 +2969,7 @@ function getGlobalParamsFromExisting(): Partial<CounterTrayParams> {
 export type TrayType =
   | 'dice'
   | 'cardStorage'
+  | 'snapCardBox'
   | 'miniatureRack'
   | 'miniatureTray'
   | 'tile'
@@ -2994,6 +2997,11 @@ export function addLooseTray(layerId?: string, trayType: TrayType = 'counter'): 
     tray = { id: generateId(), type: 'dice', name: `Dice Tray ${trayNumber}`, color,
       autoHeight: false, showEmboss: false, rotationOverride: 'auto',
       params: { ...defaultDiceTrayParams, ...(die ? { diceKind: die.kind, size: die.size } : {}) } };
+  } else if (trayType === 'snapCardBox') {
+    const name = `Snap Card Box ${trayNumber}`;
+    tray = { id: generateId(), type: 'cardStorage', name, color,
+      autoHeight: false, showEmboss: false, rotationOverride: 'auto',
+      params: snapCardStorageParams(getDefaultCardSizeId(project.cardSizes), name) };
   } else if (trayType === 'cardStorage') {
     tray = { id: generateId(), type: 'cardStorage', name: `Card Storage ${trayNumber}`, color,
       autoHeight: false, showEmboss: false, rotationOverride: 'auto',
@@ -3059,7 +3067,7 @@ export function deleteLooseTray(trayId: string): void {
 
 // Tray operations (within boxes)
 export function addTray(boxId: string, trayType: TrayType = 'counter'): Tray | null {
-  if (trayType === 'cardStorage') return null;
+  if (trayType === 'cardStorage' || trayType === 'snapCardBox') return null;
   // Find the box across all layers
   for (const layer of project.layers) {
     const box = layer.boxes.find((b) => b.id === boxId);
