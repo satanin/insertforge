@@ -303,8 +303,9 @@ export function createCardStorageParts(p: CardStorageParams, cards: CardSize[], 
   const { width: W, depth: D, wallHeight: H } = r;
   if (p.snapBox) {
     const text = p.lidText?.trim();
+    const inlay = p.lidTextMode === 'inlay';
     const parts: CardStoragePart[] = createSnapBox({ ...p.snapBox, width: W, depth: D, height: r.height, floor: p.floorThickness },
-      text ? createDividerTextGeometry(text, 1.2, snapTextDepth, p.snapBox.font, p.snapBox.font === 'cinzel-black') : null, p.lidTextMode === 'inlay');
+      text ? createDividerTextGeometry(text, 1.2, snapTextDepth(inlay), p.snapBox.font, p.snapBox.font === 'cinzel-black') : null, inlay);
     if (bodyColor) for (const part of parts) part.geometry.color = storageColor(bodyColor);
     if (parts[1].text) parts[1].text.color = storageColor(lidTextColor(p));
     return parts;

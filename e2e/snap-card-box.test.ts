@@ -6,7 +6,7 @@ test('Snap Card Box persists the pocket and exports both halves', async ({ page 
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
   await page.getByRole('button', { name: '+ Add loose tray', exact: true }).first().click();
-  await page.getByRole('button', { name: /^Snap Card Box Experimental/ }).click();
+  await page.getByRole('button', { name: /^Snap Card Box Two halves/ }).click();
   const editor = page.locator('.storageEditor');
   const format = editor.getByRole('combobox', { name: 'Card size', exact: true });
   await format.selectOption({ label: 'Standard American' });

@@ -8,7 +8,8 @@ const { subtract, union, intersect } = jscad.booleans;
 
 // Stash interface. All lengths are mm. Origin at the lower left of the assembled box.
 export const snapOverlap = 6;
-export const snapTextDepth = 0.2;
+// Match the 3MF profile's first layer plus one regular layer for opaque lettering.
+export const snapTextDepth = (inlay: boolean) => inlay ? 0.36 : 0.2;
 export interface SnapBoxOptions {
   magnetDepth: 0 | 1 | 2;
   pocketDiameter: number;
@@ -43,7 +44,7 @@ export function resolveSnapBox(p: SnapBoxDimensions) {
   return { half, roof, errors };
 }
 
-/** Reusable outside the layer editor. Supply an optional flat label at Z=0, thickness snapTextDepth. */
+/** Reusable outside the layer editor. Supply an optional flat label at Z=0, thickness snapTextDepth(inlay). */
 export function createSnapBox(p: SnapBoxDimensions, label?: Geom3 | null, inlay = false) {
   const { half, roof, errors } = resolveSnapBox(p);
   if (errors.length) throw new Error(errors.join(' '));
@@ -107,7 +108,7 @@ export function createSnapBox(p: SnapBoxDimensions, label?: Geom3 | null, inlay 
     const [a, b] = jscad.measurements.measureBoundingBox(label);
     const factor = Math.min(1, (width - 10) / (b[0] - a[0]), (depth - 10) / (b[1] - a[1]));
     const letters = translate(
-      [x - ((a[0] + b[0]) * factor) / 2, y - ((a[1] + b[1]) * factor) / 2, height - snapTextDepth],
+      [x - ((a[0] + b[0]) * factor) / 2, y - ((a[1] + b[1]) * factor) / 2, height - snapTextDepth(inlay)],
       scale([factor, factor, 1], label)
     );
     lid = subtract(lid, letters);

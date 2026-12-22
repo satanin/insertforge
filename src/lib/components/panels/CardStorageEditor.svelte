@@ -546,7 +546,7 @@
       <h3>Export parts</h3>
       {#if snap}
         <HelpTip label="Help: Box export">
-          3MF uses separate plates for the base and lid, with 0.16 mm layers and a 0.20 mm first layer for the inlay.
+          3MF uses separate plates for the base and lid, with two colour layers for the inlay (0.20 + 0.16 mm).
           Open as a project in Bambu Studio and check the printer and filaments. Use Engraved for visible text in STL.
         </HelpTip>
       {:else}

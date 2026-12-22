@@ -1157,7 +1157,7 @@
                 onmouseenter={(e) => handleTrayTypeHover('snapCardBox', e.currentTarget)}
                 onmouseleave={handleTrayTypeLeave}
               >
-                <Text weight={500}>Snap Card Box <span class="experimentalBadge">Experimental</span></Text>
+                <Text weight={500}>Snap Card Box</Text>
                 <Text size="0.75rem" color="var(--fgMuted)">Two halves, labelled lid and optional Ø10 × 2 mm magnet</Text>
               </button>
               <button

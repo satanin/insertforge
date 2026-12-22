@@ -68,6 +68,7 @@ describe('Snap Card Box', () => {
     expect(getCardStoragePositions(params, cards)[0]).toMatchObject({ count: 100, z: 2, cardDividerTiltAngle: 0 });
     const [, lid] = createCardStorageParts(params, cards);
     expect(measureBoundingBox(lid.text!)[0][2]).toBeCloseTo(0);
+    expect(measureBoundingBox(lid.text!)[1][2]).toBeCloseTo(0.36);
     expect(measureBoundingBox(lid.assembledText!)[1][2]).toBeCloseTo(66);
     expect(createCardStorageParts({ ...params, lidTextMode: 'emboss' }, cards)[1].text).toBeUndefined();
   });
